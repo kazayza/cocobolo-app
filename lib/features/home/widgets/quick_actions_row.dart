@@ -43,10 +43,23 @@ class QuickActionsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final actions = HomeQuickAction.available(
+    // التصميم المعتمد: أربعة أزرار كحد أقصى بترتيب ثابت —
+    // عميل محتمل، عرض سعر، مصروف، تكليف — وكل زر يظهر فقط
+    // إن ملك المستخدم صلاحيته، وما لا صلاحية له لا يترك فراغًا.
+    const allowedOrder = [
+      'add_lead',
+      'add_quotation',
+      'add_expense',
+      'add_task',
+    ];
+    final available = HomeQuickAction.available(
       PermissionService(),
       employeeId: employeeId ?? PermissionService().employeeId,
     );
+    final actions = [
+      for (final key in allowedOrder)
+        ...available.where((a) => a.action == key),
+    ];
     if (actions.isEmpty) return const SizedBox.shrink();
 
     return Column(

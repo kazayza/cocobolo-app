@@ -27,6 +27,10 @@ class ApiClient {
   ApiClient._();
   static final ApiClient instance = ApiClient._();
 
+  /// مهلة موحدة لكل الطلبات: بدونها قد يعلّق طلب واحد على شبكة ضعيفة
+  /// إلى الأبد (مثال: استعادة الجلسة عند فتح إشعار من بدء بارد).
+  static const Duration requestTimeout = Duration(seconds: 15);
+
   Map<String, String> _headers({Map<String, String>? extra}) {
     final token = SessionService.instance.accessToken;
     return {
@@ -64,17 +68,23 @@ class ApiClient {
     final cacheKey =
         '$path${query != null ? '?${query.entries.map((e) => '${e.key}=${e.value}').join('&')}' : ''}';
 
+    // تهيئة مخزن الكاش حتى تنجح القراءة المتزامنة من أول مرة
+    await OfflineCacheService.instance.warmUp();
+
     // الشاشات التشغيلية الحساسة تطلب نسخة حديثة، مع بقاء الكاش كـfallback عند انقطاع الشبكة.
+    // القراءة ديناميكية النوع: استجابات القوائم (JSON array) كانت تسقط
+    // سابقًا عند إسنادها إلى Map فلا يتحقق أي فتح فوري من الكاش أصلًا.
     if (!forceRefresh) {
-      final cached =
-          OfflineCacheService.instance.get<Map<String, dynamic>>(cacheKey);
+      final cached = OfflineCacheService.instance.get<dynamic>(cacheKey);
       if (cached != null) {
         return _buildResponse(cached);
       }
     }
 
     try {
-      final response = await http.get(uri(path, query), headers: _headers());
+      final response = await http
+          .get(uri(path, query), headers: _headers())
+          .timeout(requestTimeout);
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         // تخزين الاستجابة الناجحة للاستخدام أوفلاين لاحقاً
@@ -87,8 +97,7 @@ class ApiClient {
       return response;
     } catch (e) {
       // عند فشل الاتصال، إرجاع البيانات المخزنة إذا وجدت
-      final cached2 =
-          OfflineCacheService.instance.get<Map<String, dynamic>>(cacheKey);
+      final cached2 = OfflineCacheService.instance.get<dynamic>(cacheKey);
       if (cached2 != null) {
         return _buildResponse(cached2);
       }
@@ -96,7 +105,7 @@ class ApiClient {
     }
   }
 
-  http.Response _buildResponse(Map<String, dynamic> data) {
+  http.Response _buildResponse(dynamic data) {
     return http.Response(
       jsonEncode(data),
       200,
@@ -105,23 +114,43 @@ class ApiClient {
     );
   }
 
-  Future<http.Response> post(String path, {Object? body}) => http.post(
-        uri(path),
-        headers: _headers(),
-        body: body == null ? null : jsonEncode(body),
-      );
+  /// إبطال كاش مسار وما تحته (تستخدمه الشاشات بعد أي كتابة حتى لا
+  /// تعرض نسخة قديمة عند الفتح الفوري التالي).
+  Future<void> invalidateCache(String pathPrefix) =>
+      OfflineCacheService.instance.removeByPrefix(pathPrefix);
 
-  Future<http.Response> put(String path, {Object? body}) => http.put(
-        uri(path),
-        headers: _headers(),
-        body: body == null ? null : jsonEncode(body),
-      );
+  /// هل توجد نسخة مخزنة غير منتهية لهذا الطلب بعينه؟ تستخدمه الشاشات
+  /// لتقرر إطلاق تحديث خلفي صامت بعد فتح فوري من الكاش.
+  Future<bool> hasCached(String path, {Map<String, dynamic>? query}) async {
+    await OfflineCacheService.instance.warmUp();
+    final cacheKey =
+        '$path${query != null ? '?${query.entries.map((e) => '${e.key}=${e.value}').join('&')}' : ''}';
+    return OfflineCacheService.instance.has(cacheKey);
+  }
 
-  Future<http.Response> delete(String path, {Object? body}) => http.delete(
+  Future<http.Response> post(String path, {Object? body}) => http
+      .post(
         uri(path),
         headers: _headers(),
         body: body == null ? null : jsonEncode(body),
-      );
+      )
+      .timeout(requestTimeout);
+
+  Future<http.Response> put(String path, {Object? body}) => http
+      .put(
+        uri(path),
+        headers: _headers(),
+        body: body == null ? null : jsonEncode(body),
+      )
+      .timeout(requestTimeout);
+
+  Future<http.Response> delete(String path, {Object? body}) => http
+      .delete(
+        uri(path),
+        headers: _headers(),
+        body: body == null ? null : jsonEncode(body),
+      )
+      .timeout(requestTimeout);
 
   dynamic decode(http.Response response, {bool allowEmpty = false}) {
     dynamic data;

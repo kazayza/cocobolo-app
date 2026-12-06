@@ -16,7 +16,11 @@ import '../services/theme_service.dart';
 class SplashScreen extends StatefulWidget {
   final VoidCallback? onFinished;
 
-  const SplashScreen({super.key, this.onFinished});
+  /// تقصير الانتظار: يُستخدم فقط عند وجود حمول إشعار معلّق من بدء بارد،
+  /// حتى يفتح هدف الإشعار بسرعة. البدء العادي لا يتغيّر إطلاقًا.
+  final bool fastFinish;
+
+  const SplashScreen({super.key, this.onFinished, this.fastFinish = false});
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -33,6 +37,23 @@ class _SplashScreenState extends State<SplashScreen>
   late final Animation<double> _subtitleFade;
 
   Timer? _timer;
+  bool _finished = false;
+
+  void _finish() {
+    if (_finished || !mounted) return;
+    _finished = true;
+    widget.onFinished?.call();
+  }
+
+  @override
+  void didUpdateWidget(covariant SplashScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // اكتُشف الحمول المعلّق بعد بدء الشاشة أصلًا: لا ننتظر المؤقّت الطويل.
+    if (widget.fastFinish && !oldWidget.fastFinish && !_finished) {
+      _timer?.cancel();
+      _timer = Timer(const Duration(milliseconds: 300), _finish);
+    }
+  }
 
   @override
   void initState() {
@@ -83,12 +104,12 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller.forward();
 
-    // بعد الانتهاء → نستدعي onFinished (أو ننتظر 3 ثواني)
-    _timer = Timer(const Duration(milliseconds: 4500), () {
-      if (mounted && widget.onFinished != null) {
-        widget.onFinished!();
-      }
-    });
+    // بعد الانتهاء → نستدعي onFinished.
+    // المدة الكاملة 4500ms للبدء العادي؛ ومع حمول إشعار معلّق تُختصر.
+    _timer = Timer(
+      Duration(milliseconds: widget.fastFinish ? 700 : 4500),
+      _finish,
+    );
   }
 
   @override

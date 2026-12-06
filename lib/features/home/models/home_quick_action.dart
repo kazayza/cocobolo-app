@@ -35,7 +35,7 @@ class HomeQuickAction {
     if (permissions.canAdd(FormNames.leadsCrm)) {
       actions.add(
         const HomeQuickAction(
-          title: 'إضافة Lead',
+          title: 'عميل محتمل',
           action: 'add_lead',
           icon: Icons.person_search_rounded,
         ),
@@ -46,9 +46,20 @@ class HomeQuickAction {
     if (permissions.canAdd(FormNames.expensesAdd)) {
       actions.add(
         const HomeQuickAction(
-          title: 'إضافة مصروف',
+          title: 'مصروف',
           action: 'add_expense',
           icon: Icons.account_balance_wallet_rounded,
+        ),
+      );
+    }
+
+    // عرض سعر جديد
+    if (permissions.canAdd(FormNames.quotationsList)) {
+      actions.add(
+        const HomeQuickAction(
+          title: 'عرض سعر',
+          action: 'add_quotation',
+          icon: Icons.request_quote_rounded,
         ),
       );
     }
@@ -57,7 +68,7 @@ class HomeQuickAction {
     if (permissions.canAdd(FormNames.dailyTasks)) {
       actions.add(
         const HomeQuickAction(
-          title: 'إضافة مهمة',
+          title: 'تكليف',
           action: 'add_task',
           icon: Icons.add_task_rounded,
         ),

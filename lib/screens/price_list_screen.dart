@@ -18,7 +18,6 @@ import '../services/theme_service.dart';
 import '../widgets/app_states.dart';
 import '../widgets/design_kit.dart';
 import '../widgets/premium_ui.dart';
-import 'price_requests_screen.dart';
 import 'product_details_screen.dart';
 
 import '../widgets/app_drawer.dart';
@@ -334,19 +333,9 @@ class _PriceListScreenState extends State<PriceListScreen> {
                 style: AppTextStyles.titleLarge(_isDark),
               ),
               actions: <Widget>[
-                if (_canRequestPriceChange || _canReviewRequests)
-                  IconButton(
-                    tooltip: 'طلبات تعديل الأسعار',
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => PriceRequestsScreen(
-                          username: widget.username,
-                        ),
-                      ),
-                    ).then((_) => _loadData(showLoader: false)),
-                    icon: const Icon(Icons.pending_actions_rounded),
-                  ),
+                // أيقونة «طلبات تعديل الأسعار» محذوفة من كل المداخل
+                // المرئية بقرار المالك (2026-12-02) — الشاشة باقية
+                // لمن يملك صلاحيتها.
                 if (_canExport)
                   IconButton(
                     tooltip: 'تصدير Excel',

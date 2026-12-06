@@ -1,70 +1,156 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/navigation/app_navigator.dart';
 import '../../../providers/auth_provider.dart';
-import '../../../screens/clients_screen.dart';
-import '../../../screens/employees_screen.dart';
-import '../../../screens/expenses/expense_dashboard_screen.dart';
-import '../../../screens/leads_screen.dart';
-import '../../../screens/opportunities_screen.dart';
-import '../../../screens/pipeline_screen.dart';
-import '../../../screens/price_requests_screen.dart';
-import '../../../screens/products_screen.dart';
 import '../../../screens/reports/crm_dashboard_screen.dart';
-import '../../../screens/tasks_screen.dart';
-import '../models/home_dashboard_config.dart';
-import 'home_accent.dart';
+import '../../../screens/employees_screen.dart';
+import '../../../screens/financial_reports_screen.dart';
+import '../../../screens/inventory/stock_levels_screen.dart';
+import '../../../services/app_colors.dart';
+import '../../../services/permission_service.dart';
+import '../providers/home_provider.dart';
 import 'section_header.dart';
 
-/// شبكة الوحدات — كل وحدة بلونها المميز + توجيه حقيقي للشاشة
+/// ─────────────────────────────────────────────────────────────
+///  «الأقسام» — شبكة ٢×٢ بالتصميم المعتمد:
+///  المبيعات و CRM / المخزون / الموظفين والحضور / التقارير
+///  كل بطاقة بسطر حالة حي من ملخص اللوحة،
+///  والبطاقات مصفّاة بصلاحيات المستخدم.
+/// ─────────────────────────────────────────────────────────────
 class ModulesSection extends StatelessWidget {
-  final HomeDashboardConfig config;
+  const ModulesSection({super.key});
 
-  const ModulesSection({super.key, required this.config});
+  @override
+  Widget build(BuildContext context) {
+    final perms = PermissionService();
+    final summary = context.watch<HomeProvider>().summary;
 
-  void _openModule(BuildContext context, HomeDashboardCard card) {
+    final cards = <_SectionCardData>[
+      if (perms.canView(FormNames.managerSales) ||
+          perms.canView(FormNames.partiesList) ||
+          perms.canView(FormNames.quotationsList))
+        _SectionCardData(
+          title: 'المبيعات و CRM',
+          status: _salesStatus(summary),
+          icon: Icons.groups_2_outlined,
+          formName: FormNames.managerSales,
+        ),
+      if (perms.canView(FormNames.stockLevels) ||
+          perms.canView(FormNames.productsList))
+        _SectionCardData(
+          title: 'المخزون',
+          status: _stockStatus(summary),
+          icon: Icons.inventory_2_outlined,
+          formName: FormNames.stockLevels,
+        ),
+      if (perms.canView(FormNames.employeesList) ||
+          perms.canView(FormNames.empAttendance))
+        _SectionCardData(
+          title: 'الموظفين والحضور',
+          status: _hrStatus(summary),
+          icon: Icons.badge_outlined,
+          formName: FormNames.employeesList,
+        ),
+      if (perms.isAdmin ||
+          perms.isAccountManager ||
+          perms.canView('frmIncomeStatement') ||
+          perms.canView('frm_CashFlowNew') ||
+          perms.canView('rpt_IncomeStatement') ||
+          perms.canView(FormNames.cashBoxDashboard))
+        _SectionCardData(
+          title: 'التقارير',
+          status: _reportsStatus(summary),
+          icon: Icons.assessment_outlined,
+          formName: FormNames.financialReports,
+        ),
+    ];
+
+    if (cards.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader(title: 'الأقسام'),
+        const SizedBox(height: 12),
+        GridView.builder(
+          itemCount: cards.length,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            childAspectRatio: 1.35,
+          ),
+          itemBuilder: (context, index) => _SectionCard(
+            data: cards[index],
+            onTap: () => _openSection(context, cards[index].formName),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static String _salesStatus(Map<String, dynamic> summary) {
+    final open = summary['openInvoices'];
+    final quotes = summary['quotationsToday'];
+    if (open != null || quotes != null) {
+      final parts = <String>[
+        if (open != null) '$open فاتورة مفتوحة',
+        if (quotes != null) '$quotes عروض أسعار اليوم',
+      ];
+      return parts.join('، ');
+    }
+    final leads = summary['leads'];
+    final opps = summary['opportunities'];
+    final parts = <String>[
+      if (leads != null && leads != 0) '$leads عميل محتمل',
+      if (opps != null && opps != 0) '$opps فرصة مفتوحة',
+    ];
+    return parts.isEmpty ? 'متابعة المبيعات اليومية' : parts.join('، ');
+  }
+
+  static String _stockStatus(Map<String, dynamic> summary) {
+    final low = summary['lowStock'];
+    if (low is num && low > 0) return '$low أصناف منخفضة';
+    return 'لا أصناف منخفضة';
+  }
+
+  static String _hrStatus(Map<String, dynamic> summary) {
+    final present = summary['presentToday'];
+    final total = summary['employees'];
+    if (present != null && total != null) return '$present حاضر من $total اليوم';
+    if (total != null) return '$total موظف';
+    return 'متابعة الحضور اليومي';
+  }
+
+  static String _reportsStatus(Map<String, dynamic> summary) {
+    final ready = summary['latestReadyReport'];
+    if (ready != null && '$ready'.isNotEmpty) return '$ready';
+    return 'التقارير المالية والمحاسبية';
+  }
+
+  void _openSection(BuildContext context, String formName) {
     final auth = AuthProvider();
     final userId = auth.userId;
     final username = auth.username ?? '';
     if (userId == null) return;
 
-    final Widget screen = switch (card.type) {
-      HomeDashboardCardType.clients => ClientsScreen(
+    final Widget screen = switch (formName) {
+      FormNames.managerSales => CrmDashboardScreen(
         userId: userId,
         username: username,
       ),
-      HomeDashboardCardType.leads => LeadsScreen(
+      FormNames.stockLevels => StockLevelsScreen(
         userId: userId,
         username: username,
       ),
-      HomeDashboardCardType.opportunities => OpportunitiesScreen(
+      FormNames.employeesList => EmployeesScreen(
         userId: userId,
         username: username,
       ),
-      HomeDashboardCardType.crm => CrmDashboardScreen(
-        userId: userId,
-        username: username,
-      ),
-      HomeDashboardCardType.pipeline => PipelineScreen(
-        userId: userId,
-        username: username,
-      ),
-      HomeDashboardCardType.inventory => ProductsScreen(
-        userId: userId,
-        username: username,
-      ),
-      HomeDashboardCardType.priceRequests => PriceRequestsScreen(
-        username: username,
-      ),
-      HomeDashboardCardType.expenses => ExpenseDashboardScreen(
-        userId: userId,
-        username: username,
-      ),
-      HomeDashboardCardType.employees => EmployeesScreen(
-        userId: userId,
-        username: username,
-      ),
-      HomeDashboardCardType.tasks => TasksScreen(
+      _ => FinancialReportsScreen(
         userId: userId,
         username: username,
       ),
@@ -72,112 +158,72 @@ class ModulesSection extends StatelessWidget {
 
     navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => screen));
   }
-
-  @override
-  Widget build(BuildContext context) {
-    if (config.cards.isEmpty) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SectionHeader(
-          title: 'الوحدات',
-          subtitle: 'دخول سريع لكل الأقسام المتاحة لك',
-        ),
-        const SizedBox(height: 14),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-
-            final columns = width >= 1400
-                ? 5
-                : width >= 1000
-                ? 4
-                : width >= 650
-                ? 3
-                : 2;
-
-            return GridView.builder(
-              itemCount: config.cards.length,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: columns,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: 1.2,
-              ),
-              itemBuilder: (context, index) {
-                final card = config.cards[index];
-                return _ModuleCard(
-                  card: card,
-                  onTap: () => _openModule(context, card),
-                );
-              },
-            );
-          },
-        ),
-      ],
-    );
-  }
 }
 
-class _ModuleCard extends StatelessWidget {
-  final HomeDashboardCard card;
+class _SectionCardData {
+  final String title;
+  final String status;
+  final IconData icon;
+  final String formName;
+
+  const _SectionCardData({
+    required this.title,
+    required this.status,
+    required this.icon,
+    required this.formName,
+  });
+}
+
+class _SectionCard extends StatelessWidget {
+  final _SectionCardData data;
   final VoidCallback onTap;
 
-  const _ModuleCard({required this.card, required this.onTap});
+  const _SectionCard({required this.data, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final accent = HomeAccent.of(card.type);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Card(
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      color: HomeAccent.tintedSurface(context, accent),
+    return Material(
+      color: AppColors.classicCard(isDark),
+      borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: HomeAccent.border(context, accent)),
-      ),
       child: InkWell(
         onTap: onTap,
-        child: Padding(
+        child: Container(
           padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.classicBorder(isDark)),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: HomeAccent.gradient(accent),
-                  ),
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Icon(card.icon, color: Colors.white, size: 23),
+              Icon(
+                data.icon,
+                size: 22,
+                color: AppColors.classicText(isDark),
               ),
               const Spacer(),
               Text(
-                card.title,
+                data.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
+                style: TextStyle(
                   fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.classicText(isDark),
                 ),
               ),
               const SizedBox(height: 3),
               Text(
-                card.subtitle,
+                data.status,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppColors.classicText2(isDark),
+                ),
               ),
             ],
           ),

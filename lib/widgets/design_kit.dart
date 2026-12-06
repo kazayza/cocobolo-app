@@ -56,9 +56,10 @@ class AppCard extends StatelessWidget {
                 : theme.colorScheme.surfaceContainerLow),
         borderRadius: AppRadius.all(radius),
         border: Border.all(
-          color: isDark
-              ? AppColors.premiumStroke(true)
-              : theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+          // حدّ البطاقة من الهوية مباشرة بالوضعين: ذهبي شعري ليلًا
+          // وبيج ذهبي نهارًا («الكلاسي الهادئ») — لا من حاويات الثيم
+          // المولّدة من لون التمييز حتى لا يتغير بإعداد المستخدم.
+          color: AppColors.cardBorder(isDark),
         ),
         boxShadow: [
           BoxShadow(
@@ -270,12 +271,18 @@ class StatusBadge extends StatelessWidget {
             Icon(icon, size: small ? 11 : 13, color: fg),
             const SizedBox(width: 5),
           ],
-          Text(
-            label,
-            style: TextStyle(
-              color: fg,
-              fontSize: small ? 10.5 : 11.5,
-              fontWeight: FontWeight.w800,
+          // مرونة ضد الفيضان في الخانات الضيقة (بطاقات الشبكة مثلًا):
+          // النص يُقتطع بنقاط بدل كسر التخطيط.
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: fg,
+                fontSize: small ? 10.5 : 11.5,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
         ],

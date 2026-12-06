@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/home_dashboard_model.dart';
 import '../services/home_service.dart';
@@ -66,6 +69,18 @@ class HomeProvider extends ChangeNotifier {
 
     notifyListeners();
 
+    // ترطيب فوري من آخر لقطة محفوظة لهذا المستخدم على الجهاز:
+    // تظهر البيانات السابقة مباشرة (بلا هيكل تحميل)، ثم يُحدّثها
+    // طلب الشبكة بصمت في الخلفية دون أن تختفي أبدًا.
+    if (_dashboard == null) {
+      final snapshot = await _readSnapshot(userId);
+      if (snapshot != null) {
+        _dashboard = snapshot;
+        _isOffline = true;
+        notifyListeners();
+      }
+    }
+
     try {
       final result = await service.loadDashboard(
         userId: userId,
@@ -75,9 +90,18 @@ class HomeProvider extends ChangeNotifier {
       _dashboard = result;
       _isOffline = false;
       _hasError = false;
+      await _persistSnapshot(userId, result);
     } catch (e) {
-      _hasError = true;
-      _errorMessage = e.toString();
+      if (_dashboard != null) {
+        // توجد بيانات معروضة (لقطة محفوظة): تبقى كما هي بصمت
+        // مع علم عدم الاتصال، ولا تتحول الشاشة إلى حالة خطأ.
+        _isOffline = true;
+        _hasError = false;
+        _errorMessage = null;
+      } else {
+        _hasError = true;
+        _errorMessage = e.toString();
+      }
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -106,6 +130,7 @@ class HomeProvider extends ChangeNotifier {
       _dashboard = result;
       _isOffline = false;
       _hasError = false;
+      await _persistSnapshot(userId, result);
     } catch (e) {
       _hasError = true;
       _errorMessage = e.toString();
@@ -207,5 +232,80 @@ class HomeProvider extends ChangeNotifier {
     _errorMessage = null;
 
     notifyListeners();
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // لقطة اللوحة المحفوظة على الجهاز (التحميل الصامت)
+  // آخر لوحة حُمّلت بنجاح تُحفظ بمفتاح خاص بالمستخدم، وتُستعاد
+  // فور بدء التحميل التالي فلا تظهر الشاشة فارغة أبدًا.
+  // ═══════════════════════════════════════════════════════════════
+
+  static String _snapshotKey(int userId) =>
+      'home_dashboard_snapshot_v1_$userId';
+
+  /// حفظ آخر لوحة محمّلة بنجاح على الجهاز.
+  Future<void> _persistSnapshot(
+    int userId,
+    HomeDashboardModel dashboard,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _snapshotKey(userId),
+        jsonEncode(_snapshotToJson(dashboard)),
+      );
+    } catch (_) {
+      // فشل الحفظ لا يؤثر في عمل الشاشة إطلاقًا.
+    }
+  }
+
+  /// قراءة اللقطة المحفوظة للمستخدم إن وُجدت وكانت صالحة.
+  Future<HomeDashboardModel?> _readSnapshot(int userId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_snapshotKey(userId));
+      if (raw == null || raw.isEmpty) return null;
+
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+
+      return HomeDashboardModel.fromJson(
+        Map<String, dynamic>.from(decoded),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// تحويل اللوحة إلى خريطة قابلة للحفظ — بمفاتيح معيارية يقرؤها
+  /// HomeDashboardModel.fromJson كما هي عند الاستعادة.
+  Map<String, dynamic> _snapshotToJson(HomeDashboardModel dashboard) {
+    return {
+      'summary': dashboard.summary,
+      'urgentTasks': [
+        for (final task in dashboard.urgentTasks)
+          {
+            'id': task.id,
+            'title': task.title,
+            'description': task.description,
+            'priority': task.priority,
+            'isCompleted': task.isCompleted,
+            'dueDate': task.dueDate?.toIso8601String(),
+          },
+      ],
+      'recentActivities': [
+        for (final activity in dashboard.recentActivities)
+          {
+            'id': activity.id,
+            'title': activity.title,
+            'description': activity.description,
+            'amount': activity.amount,
+            'date': activity.date?.toIso8601String(),
+          },
+      ],
+      'unreadCount': dashboard.unreadCount,
+      'lastUpdated': dashboard.lastUpdated?.toIso8601String(),
+      'isOffline': false,
+    };
   }
 }

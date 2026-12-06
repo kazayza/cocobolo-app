@@ -1,22 +1,22 @@
 import 'dart:async';
-import '../../../services/app_colors.dart';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
 
+import '../../../services/app_colors.dart';
+import '../../../services/cashbox_service.dart';
 import '../../../services/permission_service.dart';
-import '../models/home_dashboard_config.dart';
 import '../providers/home_provider.dart';
-import 'home_accent.dart';
-import 'section_header.dart';
 
 /// ─────────────────────────────────────────────────────────────
-///  كاروسيل مالي متحرك — كروت بعرض الشاشة قابلة للسحب
-///  💰 رصيد الخزينة • 📈 المبيعات • 💸 مصروفات الشهر
-///  - تمرير تلقائي (Auto-play) + سحب يدوي + نقاط تنقل
-///  - كل كارت يظهر حسب صلاحيات المستخدم
-///  - على الشاشات الواسعة: الكروت جنب بعض بدل التمرير
+///  كاروسيل المالية — التصميم المعتمد «الكلاسي الهادئ»
+///  البطاقة ١ «الخزينة الرئيسية»: الرصيد بالذهبي + وارد/صادر/تحصيلات اليوم
+///  البطاقة ٢ «مصروفات اليوم»: الإجمالي بالحبر + أكبر البنود (إن توفرت)
+///  البطاقة ٣ «تحصيلات اليوم»: الإجمالي بالذهبي + نقدي/تحويل بنكي (إن توفرت)
+///  - بطاقات بعرض الشاشة كاملًا، بلا لمحة جانبية من البطاقة التالية
+///  - نقاط تنقّل أسفلها (النقطة النشطة ذهبية ممدودة)
+///  - من لا يملك صلاحية رؤية المبالغ لا تظهر له البطاقات كلها
 /// ─────────────────────────────────────────────────────────────
 class FinanceCarousel extends StatefulWidget {
   const FinanceCarousel({super.key});
@@ -26,21 +26,48 @@ class FinanceCarousel extends StatefulWidget {
 }
 
 class _FinanceCarouselState extends State<FinanceCarousel> {
-  final PageController _controller = PageController(viewportFraction: 0.92);
+  final PageController _controller = PageController();
   Timer? _autoPlay;
   int _currentPage = 0;
+
+  /// وارد/صادر اليوم من منحنى الخزينة (نفس مصدر رسم الأسبوع)
+  double? _todayIn;
+  double? _todayOut;
 
   @override
   void initState() {
     super.initState();
+    _loadTodayCashflow();
     _startAutoPlay();
+  }
+
+  Future<void> _loadTodayCashflow() async {
+    if (!PermissionService().canView(FormNames.cashBoxDashboard)) return;
+    try {
+      final rows = await CashboxService.getChartData(days: 1);
+      if (!mounted || rows.isEmpty) return;
+      final row = rows.last;
+      setState(() {
+        _todayIn = _toDouble(row['TotalIn']);
+        _todayOut = _toDouble(row['TotalOut']);
+      });
+    } catch (_) {
+      // فشل الجلب يبقي الرقائق مخفية بصمت
+    }
+  }
+
+  static double _toDouble(dynamic v) {
+    if (v is num) return v.toDouble();
+    return double.tryParse('${v ?? ''}') ?? 0;
   }
 
   void _startAutoPlay() {
     _autoPlay?.cancel();
-    _autoPlay = Timer.periodic(const Duration(seconds: 5), (_) {
+    _autoPlay = Timer.periodic(const Duration(seconds: 6), (_) {
       if (!mounted || !_controller.hasClients) return;
-      final next = (_currentPage + 1) % _cardCount();
+      final count = _visibleCards().length;
+      if (count < 2) return;
+      final next = (_currentPage + 1) % count;
       _controller.animateToPage(
         next,
         duration: const Duration(milliseconds: 550),
@@ -54,13 +81,17 @@ class _FinanceCarouselState extends State<FinanceCarousel> {
     _autoPlay = null;
   }
 
-  int _cardCount() {
+  /// البطاقات الظاهرة حسب صلاحيات رؤية المبالغ المعتمدة في المشروع
+  List<_FinanceCardKind> _visibleCards() {
     final perms = PermissionService();
-    var count = 0;
-    if (perms.canView(FormNames.cashBoxDashboard)) count++;
-    if (perms.canSeeAllSales) count++;
-    if (perms.canView(FormNames.expensesList)) count++;
-    return count;
+    return [
+      if (perms.canView(FormNames.cashBoxDashboard))
+        _FinanceCardKind.mainCashbox,
+      if (perms.canView(FormNames.expensesList))
+        _FinanceCardKind.todayExpenses,
+      if (perms.canView(FormNames.cashBoxDashboard))
+        _FinanceCardKind.todayCollections,
+    ];
   }
 
   @override
@@ -72,129 +103,78 @@ class _FinanceCarouselState extends State<FinanceCarousel> {
 
   @override
   Widget build(BuildContext context) {
-    final perms = PermissionService();
-    final cards = <Widget>[];
-
-    if (perms.canView(FormNames.cashBoxDashboard)) {
-      cards.add(_FinanceCard.cashbox(context));
-    }
-    if (perms.canSeeAllSales) {
-      cards.add(_FinanceCard.sales(context));
-    }
-    if (perms.canView(FormNames.expensesList)) {
-      cards.add(_FinanceCard.expenses(context));
-    }
-
+    final cards = _visibleCards();
     if (cards.isEmpty) return const SizedBox.shrink();
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(
-          title: 'ملخص الأعمال',
-          subtitle: 'اسحب يميناً أو يساراً لاستعراض المؤشرات',
-        ),
-        const SizedBox(height: 14),
-        // ── شاشات واسعة: الكروت جنب بعض ─────────────────
-        LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth >= 900) {
-              return Row(
-                children: [
-                  for (var i = 0; i < cards.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 14),
-                    Expanded(child: cards[i]),
-                  ],
-                ],
-              );
-            }
-
-            // ── موبايل/تابلت: كاروسيل متحرك ─────────────
-            return Column(
-              children: [
-                // Listener لوقف التمرير التلقائي أثناء السحب اليدوي
-                Listener(
-                  onPointerDown: (_) => _stopAutoPlay(),
-                  onPointerUp: (_) {
-                    Future.delayed(const Duration(seconds: 4), () {
-                      if (mounted) _startAutoPlay();
-                    });
-                  },
-                  onPointerCancel: (_) {
-                    Future.delayed(const Duration(seconds: 4), () {
-                      if (mounted) _startAutoPlay();
-                    });
-                  },
-                  child: SizedBox(
-                    height: 180,
-                    child: PageView.builder(
-                      controller: _controller,
-                      itemCount: cards.length,
-                      onPageChanged: (i) {
-                        setState(() => _currentPage = i);
-                        _startAutoPlay();
-                      },
-                      itemBuilder: (context, i) => Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 5),
-                        child: cards[i],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                // نقاط التنقل
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var i = 0; i < cards.length; i++)
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 250),
-                        margin: const EdgeInsets.symmetric(horizontal: 3),
-                        width: i == _currentPage ? 22 : 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: i == _currentPage
-                              ? HomeAccent.gold
-                              : Theme.of(context).colorScheme.onSurfaceVariant
-                                    .withValues(alpha: 0.3),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            );
+        Listener(
+          onPointerDown: (_) => _stopAutoPlay(),
+          onPointerUp: (_) {
+            Future.delayed(const Duration(seconds: 4), () {
+              if (mounted) _startAutoPlay();
+            });
           },
+          onPointerCancel: (_) {
+            Future.delayed(const Duration(seconds: 4), () {
+              if (mounted) _startAutoPlay();
+            });
+          },
+          child: SizedBox(
+            height: 210,
+            child: PageView.builder(
+              controller: _controller,
+              itemCount: cards.length,
+              onPageChanged: (i) {
+                setState(() => _currentPage = i);
+                _startAutoPlay();
+              },
+              itemBuilder: (context, i) => _FinanceCard(
+                kind: cards[i],
+                todayIn: _todayIn,
+                todayOut: _todayOut,
+              ),
+            ),
+          ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
+        // نقاط التنقل — النقطة النشطة ذهبية ممدودة
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < cards.length; i++)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: i == _currentPage ? 20 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: i == _currentPage
+                      ? AppColors.gold
+                      : AppColors.classicBorder(
+                          Theme.of(context).brightness == Brightness.dark,
+                        ),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+          ],
+        ),
       ],
     );
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// الكروت
-// ═══════════════════════════════════════════════════════════
+enum _FinanceCardKind { mainCashbox, todayExpenses, todayCollections }
 
 class _FinanceCard extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final String value;
-  final IconData icon;
-  final List<Color> gradient;
-  final Color accent;
-  final String? footer;
-  final String? changePercent;
+  final _FinanceCardKind kind;
+  final double? todayIn;
+  final double? todayOut;
 
   const _FinanceCard({
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    required this.icon,
-    required this.gradient,
-    required this.accent,
-    this.footer,
-    this.changePercent,
+    required this.kind,
+    this.todayIn,
+    this.todayOut,
   });
 
   static final NumberFormat _fmt = NumberFormat('#,##0');
@@ -206,239 +186,295 @@ class _FinanceCard extends StatelessWidget {
     return s.isEmpty ? '--' : s;
   }
 
-  /// نسبة التغير بين الشهر الحالي والسابق
-  static String? _percentChange(dynamic current, dynamic previous) {
-    final cur = current is num
-        ? current.toDouble()
-        : double.tryParse(current?.toString() ?? '') ?? 0;
-    final prev = previous is num
-        ? previous.toDouble()
-        : double.tryParse(previous?.toString() ?? '') ?? 0;
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final summary = context.watch<HomeProvider>().summary;
+    final dateChip = DateFormat('MMMM', 'ar').format(DateTime.now());
 
-    if (prev <= 0) {
-      return cur > 0 ? null : null; // مفيش مقارنة واضحة
+    final String title;
+    final IconData icon;
+    final String total;
+    final bool goldTotal;
+    switch (kind) {
+      case _FinanceCardKind.mainCashbox:
+        title = 'الخزينة الرئيسية';
+        icon = Icons.account_balance_outlined;
+        total = _num(summary['cashboxBalance']);
+        goldTotal = true;
+      case _FinanceCardKind.todayExpenses:
+        title = 'مصروفات اليوم';
+        icon = Icons.account_balance_wallet_outlined;
+        total = _num(summary['todayExpenses']);
+        goldTotal = false;
+      case _FinanceCardKind.todayCollections:
+        title = 'تحصيلات اليوم';
+        icon = Icons.savings_outlined;
+        total = summary['collectionsToday'] != null
+            ? _num(summary['collectionsToday'])
+            : (todayIn != null ? _num(todayIn) : '--');
+        goldTotal = true;
     }
-    final pct = ((cur - prev) / prev) * 100;
-    return '${pct >= 0 ? '+' : ''}${pct.toStringAsFixed(1)}%';
-  }
 
-  // ── 💰 رصيد الخزينة ───────────────────────────────────
-  static _FinanceCard cashbox(BuildContext context) {
-    final provider = context.watch<HomeProvider>();
-    final balance = provider.summary['cashboxBalance'];
-    final count = provider.summary['cashboxCount'];
-
-    return _FinanceCard(
-      title: 'رصيد الخزينة',
-      subtitle: count != null ? 'مجموع $count خزائن' : 'إجمالي الأرصدة',
-      value: _num(balance),
-      icon: Icons.savings_rounded,
-      gradient: const [Color(0xFF0E4D45), Color(0xFF1B6E63)],
-      accent: HomeAccent.teal,
-      footer: 'محدث مع آخر تحديث للبيانات',
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 2),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.classicCard(isDark),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.classicBorder(isDark)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // العنوان + شريحة التاريخ
+          Row(
+            children: [
+              Icon(icon, size: 18, color: AppColors.classicText(isDark)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.classicText(isDark),
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.classicInner(isDark),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  dateChip,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.classicText2(isDark),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // الإجمالي الكبير
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    total,
+                    style: TextStyle(
+                      fontSize: 30,
+                      fontWeight: FontWeight.w900,
+                      height: 1,
+                      color: goldTotal
+                          ? AppColors.classicGold(isDark)
+                          : AppColors.classicText(isDark),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Text(
+                  'ج.م',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.classicText2(isDark),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Container(
+            width: 36,
+            height: 3,
+            decoration: BoxDecoration(
+              color: AppColors.classicGold(isDark),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const Spacer(),
+          // تفاصيل كل بطاقة
+          _buildDetails(isDark, summary),
+        ],
+      ),
     );
   }
 
-  // ── 📈 مبيعات الشهر ───────────────────────────────────
-  static _FinanceCard sales(BuildContext context) {
-    final provider = context.watch<HomeProvider>();
-    final month = provider.summary['salesMonth'];
-    final today = provider.summary['salesToday'];
-    final prev = provider.summary['salesPrevMonth'];
-
-    return _FinanceCard(
-      title: 'مبيعات الشهر',
-      subtitle: today != null && (today as num) > 0
-          ? 'منها ${_num(today)} اليوم'
-          : 'إجمالي مبيعات الشهر الحالي',
-      value: _num(month),
-      icon: Icons.trending_up_rounded,
-      gradient: const [HomeAccent.navyDark, HomeAccent.navyLight],
-      accent: HomeAccent.gold,
-      changePercent: _percentChange(month, prev),
-      footer: 'مقارنة بالشهر السابق',
-    );
+  Widget _buildDetails(bool isDark, Map<String, dynamic> summary) {
+    switch (kind) {
+      case _FinanceCardKind.mainCashbox:
+        return Row(
+          children: [
+            _MiniStat(
+              label: 'وارد اليوم',
+              value: todayIn != null ? '${_num(todayIn)}+' : '--',
+              isDark: isDark,
+            ),
+            const SizedBox(width: 8),
+            _MiniStat(
+              label: 'صادر اليوم',
+              value: todayOut != null ? '${_num(todayOut)}-' : '--',
+              isDark: isDark,
+            ),
+            const SizedBox(width: 8),
+            _MiniStat(
+              label: 'تحصيلات',
+              value: summary['collectionsToday'] != null
+                  ? '${_num(summary['collectionsToday'])}+'
+                  : '--',
+              isDark: isDark,
+            ),
+          ],
+        );
+      case _FinanceCardKind.todayExpenses:
+        // أكبر بنود اليوم — تُعرض فقط إن وفّرها ملخص اللوحة
+        final top = summary['todayExpensesTop'];
+        final rows = top is List ? top.take(4).toList() : const [];
+        if (rows.isEmpty) {
+          return Text(
+            'إجمالي مصروفات اليوم الحالي',
+            style: TextStyle(
+              fontSize: 11.5,
+              color: AppColors.classicText2(isDark),
+            ),
+          );
+        }
+        return Column(
+          children: [
+            for (final row in rows)
+              if (row is Map)
+                _DetailRow(
+                  label: '${row['name'] ?? row['label'] ?? ''}',
+                  value: _num(row['amount'] ?? row['total']),
+                  isDark: isDark,
+                ),
+          ],
+        );
+      case _FinanceCardKind.todayCollections:
+        // نقدي / تحويل بنكي — تُعرض فقط إن وفّرهما ملخص اللوحة
+        final cash = summary['collectionsTodayCash'];
+        final bank = summary['collectionsTodayBank'];
+        if (cash == null && bank == null) {
+          return Text(
+            'إجمالي تحصيلات اليوم الحالي',
+            style: TextStyle(
+              fontSize: 11.5,
+              color: AppColors.classicText2(isDark),
+            ),
+          );
+        }
+        return Column(
+          children: [
+            _DetailRow(label: 'نقدي', value: _num(cash), isDark: isDark),
+            _DetailRow(
+              label: 'تحويل بنكي',
+              value: _num(bank),
+              isDark: isDark,
+            ),
+          ],
+        );
+    }
   }
+}
 
-  // ── 💸 مصروفات الشهر ──────────────────────────────────
-  static _FinanceCard expenses(BuildContext context) {
-    final provider = context.watch<HomeProvider>();
-    final month = provider.summary['monthExpenses'];
-    final today = provider.summary['todayExpenses'];
+class _MiniStat extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool isDark;
 
-    return _FinanceCard(
-      title: 'مصروفات الشهر',
-      subtitle: today != null && (today as num) > 0
-          ? 'منها ${_num(today)} اليوم'
-          : 'إجمالي الشهر الحالي',
-      value: _num(month),
-      icon: Icons.account_balance_wallet_rounded,
-      gradient: const [Color(0xFF7A1F1F), Color(0xFFB23B3B)],
-      accent: const Color(0xFFEF5350),
-      footer: 'الشهر الحالي',
-    );
-  }
+  const _MiniStat({
+    required this.label,
+    required this.value,
+    required this.isDark,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: gradient,
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+        decoration: BoxDecoration(
+          color: AppColors.classicInner(isDark),
+          borderRadius: BorderRadius.circular(12),
         ),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: accent.withValues(alpha: 0.25),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        child: Column(
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10,
+                color: AppColors.classicText2(isDark),
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.classicText(isDark),
+              ),
+            ),
+          ],
+        ),
       ),
-      child: Stack(
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool isDark;
+
+  const _DetailRow({
+    required this.label,
+    required this.value,
+    required this.isDark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
         children: [
-          // توهج زخرفي
-          Positioned(
-            top: -30,
-            right: -25,
-            child: Container(
-              width: 110,
-              height: 110,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: accent.withValues(alpha: 0.18),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: AppColors.classicText(isDark),
               ),
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(icon, color: Colors.white, size: 24),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.7),
-                            fontSize: 11.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const Spacer(),
-              if (changePercent != null) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: (changePercent!.startsWith('+'))
-                        ? AppColors.success.withValues(alpha: 0.25)
-                        : AppColors.error.withValues(alpha: 0.25),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        changePercent!.startsWith('+')
-                            ? Icons.arrow_upward_rounded
-                            : Icons.arrow_downward_rounded,
-                        size: 14,
-                        color: changePercent!.startsWith('+')
-                            ? const Color(0xFF81C784)
-                            : const Color(0xFFEF9A9A),
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        changePercent!,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: changePercent!.startsWith('+')
-                              ? const Color(0xFF81C784)
-                              : const Color(0xFFEF9A9A),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              // القيمة الكبيرة
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  textDirection: TextDirection.rtl,
-                  children: [
-                    Text(
-                      value,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 34,
-                        fontWeight: FontWeight.w900,
-                        height: 1,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 3),
-                      child: Text(
-                        'ج.م',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.7),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              if (footer != null)
-                Text(
-                  footer!,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.55),
-                    fontSize: 10.5,
-                  ),
-                ),
-            ],
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.classicText(isDark),
+            ),
           ),
         ],
       ),

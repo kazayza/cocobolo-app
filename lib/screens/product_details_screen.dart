@@ -4,12 +4,14 @@ import '../services/design_tokens.dart';
 import '../widgets/design_kit.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../constants.dart';
 import 'add_product_screen.dart';
 import '../services/permission_service.dart';
+import '../services/product_extras_service.dart';
+import '../services/theme_service.dart';
+import '../widgets/factory_alternatives_section.dart';
 import '../screens/price_history_screen.dart';
 import '../screens/price_requests_screen.dart';
 import '../screens/pdf_viewer_screen.dart';
@@ -30,6 +32,58 @@ class ProductDetailsScreen extends StatefulWidget {
 }
 
 class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
+  // ألوان الهوية «الكلاسي الهادئ» بالوضعين — لا ألوان ثابتة داكنة
+  bool get _isDark => ThemeService().isDarkMode;
+  Color get _textColor => AppColors.text(_isDark);
+  Color get _secondaryColor => AppColors.textSecondary(_isDark);
+  Color get _hintColor => AppColors.textHint(_isDark);
+  Color get _successColor =>
+      _isDark ? AppColors.successLight : AppColors.success;
+  Color get _infoColor => _isDark ? AppColors.infoLight : AppColors.info;
+
+  /// اسم حالة التسعير بالعربية — نفس خريطة شاشة المنتجات حرفيًا
+  String _pricingStatusLabel(String? name) {
+    switch (name) {
+      case 'Draft':
+        return 'مسودة';
+      case 'WaitingForPricing':
+        return 'بانتظار التسعير';
+      case 'Priced':
+        return 'تم التسعير';
+      case 'PriceChangeRequested':
+        return 'طلب تعديل سعر';
+      case 'PriceApproved':
+        return 'تمت الموافقة';
+      case 'PriceRejected':
+        return 'مرفوض';
+      case 'SalePriceChangeRequested':
+        return 'طلب تعديل سعر بيع';
+      case 'CostChangeRequested':
+        return 'طلب تعديل تكلفة';
+      default:
+        return name == null || name.trim().isEmpty ? 'غير محدد' : name;
+    }
+  }
+
+  /// لون حالة التسعير — نفس خريطة شاشة المنتجات حرفيًا
+  Color _pricingStatusColor(String? statusName) {
+    switch (statusName) {
+      case 'Priced':
+      case 'PriceApproved':
+        return _successColor;
+      case 'WaitingForPricing':
+        return _isDark ? AppColors.warningLight : AppColors.warning;
+      case 'PriceChangeRequested':
+      case 'SalePriceChangeRequested':
+      case 'CostChangeRequested':
+        return _infoColor;
+      case 'PriceRejected':
+        return _isDark ? AppColors.errorLight : AppColors.error;
+      default:
+        return _isDark ? AppColors.neutralLight : AppColors.neutral;
+    }
+  }
+
   Map<String, dynamic>? product;
   List<dynamic> images = [];
   List<dynamic> components = [];
@@ -37,6 +91,16 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   int currentImageIndex = 0;
   final PageController _pageController = PageController();
   bool _hasPdf = false;
+
+  // ═══ إعادة التصميم — اتجاه (ب): تبويبات ═══
+  // ٠ نظرة عامة · ١ الأسعار · ٢ المكونات · ٣ السجل
+  int _tab = 0;
+  final _extras = ProductExtrasService();
+  List<PricingTransition> _transitions = [];
+  bool _executingTransition = false;
+  List<PriceChangeLogEntry>? _priceChangeLog;
+  List<Map<String, dynamic>>? _auditLog;
+  bool _logLoading = false;
 
   @override
   void initState() {
@@ -65,6 +129,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           _hasPdf = data['PDFFile'] != null;
           loading = false;
         });
+        _loadTransitions();
       }
     } catch (e) {
       print('Error fetching product: $e');
@@ -76,8 +141,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message, style: GoogleFonts.cairo()),
-        backgroundColor: Colors.red,
+        content: Text(message),
+        backgroundColor: AppColors.error,
       ),
     );
   }
@@ -85,7 +150,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F0F),
+      backgroundColor: AppColors.background(_isDark),
       body: loading
           ? const AppLoading()
           : product == null
@@ -99,11 +164,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.error_outline, size: 60, color: Colors.red[300]),
+          Icon(Icons.error_outline,
+              size: 60,
+              color: _isDark ? AppColors.errorLight : AppColors.error),
           const SizedBox(height: 16),
           Text(
             'فشل في تحميل المنتج',
-            style: GoogleFonts.cairo(color: Colors.white, fontSize: 18),
+            style: TextStyle(color: _textColor, fontSize: 18),
           ),
           const SizedBox(height: 16),
           ElevatedButton(
@@ -111,126 +178,992 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.gold,
             ),
-            child: Text('إعادة المحاولة', style: GoogleFonts.cairo(color: Colors.black)),
+            child:
+                Text('إعادة المحاولة', style: TextStyle(color: AppColors.navy)),
           ),
         ],
       ),
     );
   }
 
+  // ═══════════════════════════════════════════════════════════
+  // إعادة التصميم — اتجاه (ب) المعتمد من المالك: ترويسة مدمجة
+  // بنمط الموظفين (مصغّرة 64px بشارة الحالة على زاويتها + الاسم
+  // + المجموعة والرقم + سطر الرصيد الذهبي) + تبويبات أربعة.
+  // كل إجراءات الشاشة السابقة باقية في أماكنها بالتبويبات.
+  // ═══════════════════════════════════════════════════════════
+
   Widget _buildContent() {
-    return CustomScrollView(
-      slivers: [
-        // AppBar مع الصور
-        _buildSliverAppBar(),
-
-        // تفاصيل المنتج
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // اسم المنتج والسعر
-                _buildHeader(),
-
-                const SizedBox(height: 24),
-
-                  // أزرار إجراءات الأسعار
-                _buildPriceActionsSection(),
-                const SizedBox(height: 24),
-
-                // معلومات أساسية
-                _buildInfoSection(),
-
-                const SizedBox(height: 24),
-
-                // الوصف
-                if (product!['ProductDescription'] != null &&
-                    product!['ProductDescription'].toString().isNotEmpty)
-                  _buildDescriptionSection(),
-
-                const SizedBox(height: 24),
-
-                // وصف التصنيع
-                if (product!['ManufacturingDescription'] != null &&
-                    product!['ManufacturingDescription'].toString().isNotEmpty)
-                  _buildManufacturingSection(),
-
-                const SizedBox(height: 24),
-
-                // المكونات
-                if (components.isNotEmpty) _buildComponentsSection(),
-
-                const SizedBox(height: 24),
-                     // PDF
-                if (_hasPdf) _buildPDFSection(),
-
-                if (_hasPdf) const SizedBox(height: 24),
-              ],
-            ),
+    return Column(
+      children: [
+        _buildCompactHeader(),
+        _buildTabsBar(),
+        Expanded(
+          child: IndexedStack(
+            index: _tab,
+            children: [
+              _buildOverviewTab(),
+              _buildPricesTab(),
+              _buildComponentsTab(),
+              _buildLogTab(),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _buildSliverAppBar() {
+  Widget _buildCompactHeader() {
     final perm = PermissionService();
-
-    return SliverAppBar(
-      expandedHeight: 350,
-      pinned: true,
-      backgroundColor: AppColors.navy,
-      elevation: 0,
-      iconTheme: const IconThemeData(color: Colors.white),
-      actions: [
-        // زر تاريخ الأسعار (للكل ماعدا Account)
-        if (perm.canSeeFullProductPricing)
-          IconButton(
-            icon: const Icon(Icons.history, color: AppColors.gold),
-            tooltip: 'تاريخ الأسعار',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => PriceHistoryScreen(
-                    productId: widget.productId,
-                    productName: product?['ProductName'] ?? '',
+    final statusName = product!['PricingStatusName']?.toString();
+    final stock = product!['StockQuantity'] ?? 0;
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [AppColors.navyDark, AppColors.navyLight],
+        ),
+      ),
+      padding: EdgeInsets.fromLTRB(
+          16, MediaQuery.of(context).padding.top + 12, 16, 13),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              GestureDetector(
+                onTap: () => Navigator.pop(context),
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(
+                        color: AppColors.gold.withValues(alpha: 0.5)),
                   ),
+                  child: const Icon(Icons.arrow_forward_rounded,
+                      color: Colors.white, size: 19),
                 ),
-              );
-            },
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'تفاصيل المنتج',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800),
+                ),
+              ),
+              // تاريخ الأسعار (لأدوار التسعير الكامل)
+              if (perm.canSeeFullProductPricing)
+                IconButton(
+                  icon: const Icon(Icons.history, color: AppColors.gold),
+                  tooltip: 'تاريخ الأسعار',
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => PriceHistoryScreen(
+                          productId: widget.productId,
+                          productName: product?['ProductName'] ?? '',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              // التعديل (حسب الصلاحية)
+              if (perm.canEdit(FormNames.productsAdd) || perm.isFactory)
+                IconButton(
+                  icon: const Icon(Icons.edit, color: AppColors.gold),
+                  tooltip: 'تعديل المنتج',
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => AddProductScreen(
+                          username: widget.username,
+                          productId: widget.productId,
+                          existingProduct: product,
+                        ),
+                      ),
+                    ).then((_) => fetchProductDetails());
+                  },
+                ),
+            ],
           ),
-
-        // زر التعديل (حسب الصلاحية)
-        if (perm.canEdit(FormNames.productsAdd) || perm.isFactory)
-          IconButton(
-            icon: const Icon(Icons.edit, color: AppColors.gold),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => AddProductScreen(
-                    username: widget.username,
-                    productId: widget.productId,
-                    existingProduct: product,
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                          color: AppColors.gold.withValues(alpha: 0.45)),
+                      color: AppColors.navy,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(13),
+                      child: _buildHeaderThumbnail(),
+                    ),
                   ),
+                  if (statusName != null && statusName.isNotEmpty)
+                    Positioned(
+                      bottom: -9,
+                      right: -6,
+                      child: StatusBadge(
+                        label: _pricingStatusLabel(statusName),
+                        color: _pricingStatusColor(statusName),
+                        small: true,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      product!['ProductName'] ?? 'بدون اسم',
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          height: 1.3),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      '${product!['GroupName'] ?? ''} — رقم ${widget.productId}',
+                      style: const TextStyle(
+                          color: Color(0xFFA9BAD2),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500),
+                    ),
+                    const SizedBox(height: 7),
+                    Row(
+                      children: [
+                        const Icon(Icons.inventory_2_rounded,
+                            size: 14, color: AppColors.gold),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            'الرصيد: ${_formatNumber(stock)} قطعة',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                color: AppColors.gold,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              ).then((_) => fetchProductDetails());
-            },
+              ),
+            ],
           ),
-      ],
-      flexibleSpace: FlexibleSpaceBar(
-        background: _buildImageGallery(),
+          const SizedBox(height: 12),
+          Container(
+            height: 1,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(colors: [
+                AppColors.gold.withValues(alpha: 0),
+                AppColors.gold.withValues(alpha: 0.6),
+                AppColors.gold.withValues(alpha: 0),
+              ]),
+            ),
+          ),
+        ],
       ),
     );
+  }
+
+  Widget _buildHeaderThumbnail() {
+    if (images.isEmpty) {
+      return Icon(Icons.chair_rounded,
+          size: 30, color: Colors.white.withValues(alpha: 0.8));
+    }
+    final first = images.first;
+    if (first is Map && first['image'] != null) {
+      return Image.memory(
+        base64Decode(first['image'].toString()),
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Icon(Icons.chair_rounded,
+            size: 30, color: Colors.white.withValues(alpha: 0.8)),
+      );
+    }
+    if (first is Map && first['id'] != null) {
+      return Image.network(
+        '$baseUrl/api/product-image-by-id/${first['id']}',
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Icon(Icons.chair_rounded,
+            size: 30, color: Colors.white.withValues(alpha: 0.8)),
+      );
+    }
+    return Icon(Icons.chair_rounded,
+        size: 30, color: Colors.white.withValues(alpha: 0.8));
+  }
+
+  Widget _buildTabsBar() {
+    Widget tab(int index, String label, IconData icon) {
+      final active = _tab == index;
+      return GestureDetector(
+        onTap: () {
+          setState(() => _tab = index);
+          if (index == 3) _loadLogIfNeeded();
+        },
+        child: Container(
+          padding:
+              const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          decoration: BoxDecoration(
+            color: active ? AppColors.gold : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: active
+                  ? AppColors.gold
+                  : AppColors.cardBorder(_isDark),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon,
+                  size: 14,
+                  color: active ? AppColors.navy : _secondaryColor),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: active ? AppColors.navy : _secondaryColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      color: AppColors.surface(_isDark),
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            tab(0, 'نظرة عامة', Icons.visibility_rounded),
+            const SizedBox(width: 8),
+            tab(1, 'الأسعار', Icons.payments_rounded),
+            const SizedBox(width: 8),
+            tab(2, 'المكونات', Icons.extension_rounded),
+            const SizedBox(width: 8),
+            tab(3, 'السجل', Icons.history_rounded),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ─────────── تبويب: نظرة عامة ───────────
+  Widget _buildOverviewTab() {
+    final perm = PermissionService();
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      children: [
+        // معرض الصور (بكل وظائفه: تكبير وحذف)
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: SizedBox(height: 230, child: _buildImageGallery()),
+        ),
+        const SizedBox(height: 12),
+
+        // بطاقة بيانات المنتج
+        _buildSection(
+          'بيانات المنتج',
+          Icons.info_rounded,
+          _buildInfoSection(),
+        ),
+        const SizedBox(height: 12),
+
+        if (product!['ProductDescription'] != null &&
+            product!['ProductDescription'].toString().isNotEmpty)
+          _buildDescriptionSection(),
+        if (product!['ProductDescription'] != null &&
+            product!['ProductDescription'].toString().isNotEmpty)
+          const SizedBox(height: 12),
+
+        if (product!['ManufacturingDescription'] != null &&
+            product!['ManufacturingDescription'].toString().isNotEmpty)
+          _buildManufacturingSection(),
+        if (product!['ManufacturingDescription'] != null &&
+            product!['ManufacturingDescription'].toString().isNotEmpty)
+          const SizedBox(height: 12),
+
+        // بطاقة الأسعار حسب الصلاحية (ملخص — الكل في تبويب الأسعار)
+        _buildSection(
+          'الأسعار',
+          Icons.payments_rounded,
+          Column(
+            children: [
+              _buildPackagePriceCard(
+                title: 'ستاندرد',
+                cost: product!['PurchasePriceCClass'] ?? 0,
+                sale: product!['SuggestedSalePriceCClass'] ?? 0,
+                margin: _calcMargin(product!['PurchasePriceCClass'] ?? 0,
+                    product!['SuggestedSalePriceCClass'] ?? 0),
+                color: _infoColor,
+              ),
+              const SizedBox(height: 8),
+              _buildPackagePriceCard(
+                title: 'بريميوم',
+                cost: product!['PurchasePrice'] ?? 0,
+                sale: product!['SuggestedSalePrice'] ?? 0,
+                margin: _calcMargin(product!['PurchasePrice'] ?? 0,
+                    product!['SuggestedSalePrice'] ?? 0),
+                color: _isDark ? AppColors.gold : AppColors.goldDark,
+              ),
+              const SizedBox(height: 8),
+              _buildPackagePriceCard(
+                title: 'إيليت',
+                cost: product!['PurchasePriceElite'] ?? 0,
+                sale: product!['SuggestedSalePriceElite'] ?? 0,
+                margin: _calcMargin(product!['PurchasePriceElite'] ?? 0,
+                    product!['SuggestedSalePriceElite'] ?? 0),
+                color: _isDark ? AppColors.goldLight : AppColors.navy,
+              ),
+              if (perm.canSeeSaleOnlyProductPricing &&
+                  !perm.canSeeFullProductPricing) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(Icons.lock_rounded, size: 13, color: _hintColor),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        'التكلفة مخفية لدورك',
+                        style: TextStyle(
+                            color: _hintColor, fontSize: 11),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // إجراءات العمل: انتقالات حالة التسعير المتاحة لدور المستخدم
+        if (_transitions.isNotEmpty) ...[
+          _buildWorkflowActionsSection(),
+          const SizedBox(height: 12),
+        ],
+
+        // صف الإجراءات
+        Row(
+          children: [
+            if (perm.canEdit(FormNames.productsAdd) || perm.isFactory)
+              Expanded(
+                child: _buildGhostAction(
+                  label: 'تعديل',
+                  icon: Icons.edit_rounded,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => AddProductScreen(
+                          username: widget.username,
+                          productId: widget.productId,
+                          existingProduct: product,
+                        ),
+                      ),
+                    ).then((_) => fetchProductDetails());
+                  },
+                ),
+              ),
+            if (perm.canEdit(FormNames.productsAdd) || perm.isFactory)
+              const SizedBox(width: 10),
+            if (perm.canRequestPriceChange)
+              Expanded(
+                child: _buildGhostAction(
+                  label: 'طلب تعديل',
+                  icon: Icons.price_change_rounded,
+                  onTap: () => _showPriceChangeRequestDialog(),
+                ),
+              ),
+            if (perm.canRequestPriceChange) const SizedBox(width: 10),
+            if (perm.canEditSalePrice)
+              Expanded(
+                child: _buildGhostAction(
+                  label: 'تعديل البيع',
+                  icon: Icons.edit_note_rounded,
+                  onTap: () => _showEditSalePriceDialog(),
+                ),
+              ),
+            if (perm.canEditSalePrice) const SizedBox(width: 10),
+            Expanded(
+              child: _buildGhostAction(
+                label: 'السجل',
+                icon: Icons.history_rounded,
+                onTap: () {
+                  setState(() => _tab = 3);
+                  _loadLogIfNeeded();
+                },
+              ),
+            ),
+          ],
+        ),
+
+        if (_hasPdf) ...[
+          const SizedBox(height: 12),
+          _buildPDFSection(),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildGhostAction({
+    required String label,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          color: AppColors.surface(_isDark),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.cardBorder(_isDark)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon,
+                size: 16,
+                color: _isDark ? AppColors.gold : AppColors.goldDark),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                  color: _textColor,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ─────────── تبويب: الأسعار ───────────
+  Widget _buildPricesTab() {
+    final perm = PermissionService();
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      children: [
+        _buildSection(
+          'تسعير الباقات',
+          Icons.payments_rounded,
+          _PricingCarousel(
+            costStandard: product!['PurchasePriceCClass'] ?? 0,
+            saleStandard: product!['SuggestedSalePriceCClass'] ?? 0,
+            marginStandard: _calcMargin(
+                product!['PurchasePriceCClass'] ?? 0,
+                product!['SuggestedSalePriceCClass'] ?? 0),
+            costPremium: product!['PurchasePrice'] ?? 0,
+            salePremium: product!['SuggestedSalePrice'] ?? 0,
+            marginPremium: _calcMargin(product!['PurchasePrice'] ?? 0,
+                product!['SuggestedSalePrice'] ?? 0),
+            costElite: product!['PurchasePriceElite'] ?? 0,
+            saleElite: product!['SuggestedSalePriceElite'] ?? 0,
+            marginElite: _calcMargin(product!['PurchasePriceElite'] ?? 0,
+                product!['SuggestedSalePriceElite'] ?? 0),
+            hasElite: (product!['PurchasePriceElite'] ?? 0) != 0 ||
+                (product!['SuggestedSalePriceElite'] ?? 0) != 0,
+          ),
+        ),
+        const SizedBox(height: 6),
+        _buildPriceActionsSection(),
+        if (perm.canSeeFullProductPricing ||
+            perm.canSeeCostOnlyProductPricing) ...[
+          const SizedBox(height: 12),
+          _buildCostSheetReadOnlySection(),
+        ],
+        if (perm.canSeeFactoryAlternatives) ...[
+          const SizedBox(height: 12),
+          FactoryAlternativesSection(
+            productId: widget.productId,
+            readOnly: true,
+            onProductChanged: () => fetchProductDetails(),
+          ),
+        ],
+      ],
+    );
+  }
+
+  // ─────────── تبويب: المكونات ───────────
+  Widget _buildComponentsTab() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      children: [
+        if (components.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 32),
+            child: Center(
+              child: Text(
+                'لا توجد مكونات مسجلة لهذا المنتج',
+                style: TextStyle(color: _secondaryColor, fontSize: 13.5),
+              ),
+            ),
+          )
+        else
+          _buildComponentsSection(),
+      ],
+    );
+  }
+
+  // ─────────── تبويب: السجل ───────────
+  Widget _buildLogTab() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      children: [
+        _buildSection(
+          'سجل تغييرات التسعير',
+          Icons.price_change_outlined,
+          _buildPriceChangeLogBody(),
+        ),
+        const SizedBox(height: 12),
+        _buildSection(
+          'سجل الأحداث',
+          Icons.history_rounded,
+          _buildAuditLogBody(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPriceChangeLogBody() {
+    if (_logLoading && _priceChangeLog == null) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final entries = _priceChangeLog ?? const [];
+    if (entries.isEmpty) {
+      return Text(
+        'لا توجد تغييرات تسعير مسجلة',
+        style: TextStyle(color: _secondaryColor, fontSize: 12.5),
+      );
+    }
+    return Column(
+      children: [
+        for (int i = 0; i < entries.length; i++) ...[
+          if (i > 0) Divider(height: 14, color: AppColors.divider(_isDark)),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      entries[i].priceTypeLabel,
+                      style: TextStyle(
+                          color: _textColor,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700),
+                    ),
+                    if (entries[i].changeReason != null &&
+                        entries[i].changeReason!.isNotEmpty)
+                      Text(
+                        entries[i].changeReason!,
+                        style: TextStyle(
+                            color: _secondaryColor, fontSize: 11),
+                      ),
+                    Text(
+                      '${entries[i].changedBy ?? ''} — ${entries[i].changedAt ?? ''}',
+                      style:
+                          TextStyle(color: _hintColor, fontSize: 10.5),
+                    ),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    _formatNumber(entries[i].oldPrice),
+                    style: TextStyle(
+                        color: _secondaryColor,
+                        fontSize: 12,
+                        decoration: TextDecoration.lineThrough),
+                  ),
+                  Text(
+                    _formatNumber(entries[i].newPrice),
+                    style: TextStyle(
+                        color: AppColors.price(_isDark),
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildAuditLogBody() {
+    if (_logLoading && _auditLog == null) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final entries = _auditLog ?? const [];
+    if (entries.isEmpty) {
+      return Text(
+        'لا توجد أحداث مسجلة',
+        style: TextStyle(color: _secondaryColor, fontSize: 12.5),
+      );
+    }
+    return Column(
+      children: [
+        for (int i = 0; i < entries.length; i++) ...[
+          if (i > 0) Divider(height: 14, color: AppColors.divider(_isDark)),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.circle,
+                  size: 7,
+                  color: _isDark ? AppColors.gold : AppColors.goldDark),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      entries[i]['action']?.toString() ?? '',
+                      style: TextStyle(
+                          color: _textColor,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700),
+                    ),
+                    if (entries[i]['details'] != null &&
+                        entries[i]['details'].toString().isNotEmpty)
+                      Text(
+                        entries[i]['details'].toString(),
+                        style: TextStyle(
+                            color: _secondaryColor, fontSize: 11),
+                      ),
+                    Text(
+                      '${entries[i]['user'] ?? ''} — ${entries[i]['date'] ?? ''}',
+                      style:
+                          TextStyle(color: _hintColor, fontSize: 10.5),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _loadLogIfNeeded() async {
+    if (_priceChangeLog != null || _logLoading) return;
+    setState(() => _logLoading = true);
+    final results = await Future.wait([
+      _extras.fetchPriceChangeLog(widget.productId),
+      _extras.fetchAuditLog(widget.productId),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _priceChangeLog = results[0] as List<PriceChangeLogEntry>;
+      _auditLog = results[1] as List<Map<String, dynamic>>;
+      _logLoading = false;
+    });
+  }
+
+  // ═══════════════ إجراءات العمل (انتقالات التسعير) ═══════════════
+
+  Future<void> _loadTransitions() async {
+    final items = await _extras.fetchTransitions(widget.productId);
+    if (!mounted) return;
+    setState(() => _transitions = items);
+  }
+
+  Widget _buildWorkflowActionsSection() {
+    final statusName = product!['PricingStatusName']?.toString();
+    return _buildSection(
+      'إجراءات العمل',
+      Icons.play_circle_outline_rounded,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'الحالة الحالية: ${_pricingStatusLabel(statusName)} — الإجراءات التالية متاحة لدورك كما في بلازور.',
+            style: TextStyle(color: _secondaryColor, fontSize: 11.5),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _transitions
+                .map(
+                  (t) => InkWell(
+                    onTap: _executingTransition
+                        ? null
+                        : () => _confirmTransition(t),
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 13, vertical: 9),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: (_isDark
+                                  ? AppColors.gold
+                                  : AppColors.goldDark)
+                              .withValues(alpha: 0.55),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.arrow_circle_left_outlined,
+                              size: 15,
+                              color: _isDark
+                                  ? AppColors.gold
+                                  : AppColors.goldDark),
+                          const SizedBox(width: 6),
+                          Text(
+                            t.label,
+                            style: TextStyle(
+                                color: _textColor,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmTransition(PricingTransition t) async {
+    final statusName = product!['PricingStatusName']?.toString();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface(_isDark),
+        title: Text('تنفيذ إجراء عمل',
+            style: TextStyle(color: _textColor, fontSize: 16)),
+        content: Text(
+          'سيتحول المنتج من «${_pricingStatusLabel(statusName)}» إلى «${t.toStatusLabel}».'
+          '${t.requiresApproval ? '\nهذا الانتقال يتطلب اعتمادًا لاحقًا كما هو معرف في بلازور.' : ''}',
+          style: TextStyle(color: _secondaryColor, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child:
+                Text('إلغاء', style: TextStyle(color: _secondaryColor)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('تنفيذ',
+                style: TextStyle(
+                    color: _isDark ? AppColors.gold : AppColors.goldDark,
+                    fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => _executingTransition = true);
+    final result =
+        await _extras.executeTransition(widget.productId, t.transitionId);
+    if (!mounted) return;
+    setState(() => _executingTransition = false);
+    if (result.success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.message),
+          backgroundColor: AppColors.success,
+        ),
+      );
+      // تحديث فوري لحالة المنتج والانتقالات المتاحة
+      setState(() {
+        _priceChangeLog = null;
+        _auditLog = null;
+      });
+      await fetchProductDetails();
+    } else {
+      _showError(result.message);
+    }
+  }
+
+  // ═══════════════ ورقة تكلفة المصنع — قراءة فقط ═══════════════
+
+  Widget _buildCostSheetReadOnlySection() {
+    return _buildSection(
+      'ورقة تكلفة المصنع',
+      Icons.calculate_outlined,
+      FutureBuilder<Map<String, dynamic>?>(
+        future: _fetchCostSheet(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 14),
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+          final sheets = snapshot.data?['sheets'];
+          if (sheets is! Map || sheets.isEmpty) {
+            return Text(
+              'لا توجد ورقة تكلفة محفوظة — تُحرَّر من شاشة تعديل المنتج',
+              style: TextStyle(color: _secondaryColor, fontSize: 12.5),
+            );
+          }
+          const tierLabels = {
+            'CClass': 'ستاندرد',
+            'Premium': 'بريميوم',
+            'Elite': 'إيليت',
+          };
+          final rows = <Widget>[];
+          sheets.forEach((key, value) {
+            if (value is! Map) return;
+            final lines = (value['lines'] as List?) ?? const [];
+            if (lines.isEmpty &&
+                (value['packaging'] ?? 0) == 0 &&
+                (value['internalTransport'] ?? 0) == 0 &&
+                (value['delivery'] ?? 0) == 0) {
+              return;
+            }
+            double toNum(dynamic v) =>
+                v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+            final direct = lines.fold<double>(
+                0, (sum, l) => sum + toNum((l as Map)['amount']));
+            final base = direct +
+                toNum(value['packaging']) +
+                toNum(value['internalTransport']);
+            final indirect = _round2(base * 0.15);
+            final profit = _round2((base + indirect) * 0.05);
+            final deviation = _round2(base * 0.02);
+            final grandTotal = _round2(base +
+                indirect +
+                profit +
+                deviation +
+                toNum(value['delivery']));
+            rows.add(
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        StatusBadge(
+                          label: tierLabels[key] ?? key.toString(),
+                          color:
+                              _isDark ? AppColors.gold : AppColors.goldDark,
+                          small: true,
+                        ),
+                        const Spacer(),
+                        Text(
+                          'الإجمالي: ${_formatNumber(grandTotal)}',
+                          style: TextStyle(
+                              color: AppColors.price(_isDark),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    for (final l in lines)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                (l as Map)['name']?.toString() ?? '',
+                                style: TextStyle(
+                                    color: _secondaryColor, fontSize: 12),
+                              ),
+                            ),
+                            Text(
+                              _formatNumber(toNum(l['amount'])),
+                              style: TextStyle(
+                                  color: _textColor, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                    Text(
+                      'الأساس ${_formatNumber(base)} + غير مباشرة ١٥٪ + ربح ٥٪ + انحراف ٢٪ + توصيل ${_formatNumber(toNum(value['delivery']))}',
+                      style:
+                          TextStyle(color: _hintColor, fontSize: 10.5),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          });
+          if (rows.isEmpty) {
+            return Text(
+              'لا توجد ورقة تكلفة محفوظة — تُحرَّر من شاشة تعديل المنتج',
+              style: TextStyle(color: _secondaryColor, fontSize: 12.5),
+            );
+          }
+          return Column(children: rows);
+        },
+      ),
+    );
+  }
+
+  double _round2(double value) => (value * 100).round() / 100;
+
+  Future<Map<String, dynamic>?> _fetchCostSheet() async {
+    try {
+      final res = await http.get(
+        Uri.parse('$baseUrl/api/products/${widget.productId}/cost-sheet'),
+        headers: SessionService.instance.authHeaders,
+      );
+      if (res.statusCode != 200) return null;
+      final body = jsonDecode(res.body);
+      final data = body is Map ? body['data'] : null;
+      return data is Map ? Map<String, dynamic>.from(data) : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Widget _buildImageGallery() {
     if (images.isEmpty) {
       return Container(
-        color: const Color(0xFF1A1A1A),
+        color: AppColors.surface(_isDark),
         child: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -238,12 +1171,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               Icon(
                 Icons.image_not_supported_outlined,
                 size: 80,
-                color: Colors.grey[600],
+                color: _hintColor,
               ),
               const SizedBox(height: 16),
               Text(
                 'لا توجد صور',
-                style: GoogleFonts.cairo(color: Colors.grey[500], fontSize: 16),
+                style: TextStyle(color: _secondaryColor, fontSize: 16),
               ),
             ],
           ),
@@ -265,7 +1198,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             return GestureDetector(
               onTap: () => _showFullImage(image),
               child: Container(
-                color: const Color(0xFF1A1A1A),
+                color: AppColors.surface(_isDark),
                 child: image['image'] != null
                     ? Image.memory(
                         base64Decode(image['image']),
@@ -326,7 +1259,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
         // عداد الصور
         Positioned(
-          top: 100,
+          top: 12,
           right: 16,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -336,7 +1269,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             ),
             child: Text(
               '${currentImageIndex + 1} / ${images.length}',
-              style: GoogleFonts.cairo(color: Colors.white, fontSize: 12),
+              style: TextStyle(color: Colors.white, fontSize: 12),
             ),
           ),
         ),
@@ -345,7 +1278,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         if (images[currentImageIndex] is Map &&
             (images[currentImageIndex] as Map)['id'] != null)
           Positioned(
-            top: 100,
+            top: 12,
             left: 16,
             child: IconButton(
               style: IconButton.styleFrom(backgroundColor: Colors.black54),
@@ -366,17 +1299,17 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('حذف الصورة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-        content: Text('سيتم حذف هذه الصورة من المنتج نهائيًا. متابعة؟', style: GoogleFonts.cairo()),
+        title: Text('حذف الصورة', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Text('سيتم حذف هذه الصورة من المنتج نهائيًا. متابعة؟', style: TextStyle()),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text('إلغاء', style: GoogleFonts.cairo()),
+            child: Text('إلغاء', style: TextStyle()),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text('حذف', style: GoogleFonts.cairo(color: Colors.white)),
+            child: Text('حذف', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -399,8 +1332,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('تم حذف الصورة', style: GoogleFonts.cairo()),
-          backgroundColor: Colors.green,
+          content: Text('تم حذف الصورة'),
+          backgroundColor: AppColors.success,
         ),
       );
       setState(() {
@@ -415,11 +1348,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
   Widget _buildImagePlaceholder() {
     return Container(
-      color: const Color(0xFF1A1A1A),
+      color: AppColors.surface(_isDark),
       child: Icon(
         Icons.image_outlined,
         size: 80,
-        color: Colors.grey[700],
+        color: _hintColor,
       ),
     );
   }
@@ -476,7 +1409,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   ),
                   child: Text(
                     image['note'],
-                    style: GoogleFonts.cairo(color: Colors.white),
+                    style: TextStyle(color: _textColor),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -505,61 +1438,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     return ((s - c) / c) * 100;
   }
   
-  Widget _buildHeader() {
-    final costPremium = product!['PurchasePrice'] ?? 0;
-    final salePremium = product!['SuggestedSalePrice'] ?? 0;
-    final marginPremium = _calcMargin(costPremium, salePremium);
-
-    final costStandard = product!['PurchasePriceCClass'] ?? 0;
-    final saleStandard = product!['SuggestedSalePriceCClass'] ?? 0;
-    final marginStandard = _calcMargin(costStandard, saleStandard);
-
-    final costElite = product!['PurchasePriceElite'] ?? 0;
-    final saleElite = product!['SuggestedSalePriceElite'] ?? 0;
-    final marginElite = _calcMargin(costElite, saleElite);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // اسم المنتج
-        Text(
-          product!['ProductName'] ?? 'بدون اسم',
-          style: GoogleFonts.cairo(
-            color: Colors.white,
-            fontSize: 26,
-            fontWeight: FontWeight.bold,
-          ),
-        ).animate().fadeIn(duration: 400.ms).slideX(begin: -0.1, end: 0),
-
-        const SizedBox(height: 12),
-
-        // المجموعة
-        StatusBadge(
-          label: product!['GroupName'] ?? '',
-          color: AppColors.gold,
-          icon: Icons.category,
-        ).animate().fadeIn(delay: 100.ms).slideX(begin: -0.1, end: 0),
-
-        const SizedBox(height: 16),
-
-        // أسعار الباقات الثلاث: Standard / Premium / Elite
-        // — كاروسيل الباقات (Standard / Premium / Elite) زي كروت الهوم
-        _PricingCarousel(
-          costStandard: costStandard,
-          saleStandard: saleStandard,
-          marginStandard: marginStandard,
-          costPremium: costPremium,
-          salePremium: salePremium,
-          marginPremium: marginPremium,
-          costElite: costElite,
-          saleElite: saleElite,
-          marginElite: marginElite,
-          hasElite: costElite != 0 || saleElite != 0,
-        ).animate().fadeIn(delay: 200.ms).slideY(begin: 0.1, end: 0),
-      ],
-    );
-  }
-  
   Widget _buildPriceActionsSection() {
     final perm = PermissionService();
     final List<Widget> buttons = [];
@@ -571,7 +1449,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           child: _buildActionButton(
             icon: Icons.price_change,
             label: 'طلب تعديل سعر',
-            color: Colors.orangeAccent,
+            color: _isDark ? AppColors.warningLight : AppColors.warning,
             onTap: () => _showPriceChangeRequestDialog(),
           ),
         ),
@@ -585,7 +1463,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           child: _buildActionButton(
             icon: Icons.edit_note,
             label: 'تعديل سعر البيع',
-            color: AppColors.gold,
+            color: _isDark ? AppColors.gold : AppColors.goldDark,
             onTap: () => _showEditSalePriceDialog(),
           ),
         ),
@@ -599,7 +1477,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           child: _buildActionButton(
             icon: Icons.history,
             label: 'تاريخ الأسعار',
-            color: Colors.blueAccent,
+            color: _infoColor,
             onTap: () {
               Navigator.push(
                 context,
@@ -641,15 +1519,15 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
+        backgroundColor: AppColors.surface(_isDark),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
-            const Icon(Icons.price_change, color: Colors.orangeAccent, size: 24),
+            Icon(Icons.price_change, color: _isDark ? AppColors.warningLight : AppColors.warning, size: 24),
             const SizedBox(width: 10),
             Text(
               'طلب تعديل سعر',
-              style: GoogleFonts.cairo(color: Colors.white, fontWeight: FontWeight.bold),
+              style: TextStyle(color: _textColor, fontWeight: FontWeight.bold),
             ),
           ],
         ),
@@ -667,16 +1545,16 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         children: [
                           Expanded(
                             child: _buildTypeChip(
-                              'Standard',
+                              'ستاندرد',
                               priceType == 'Standard',
-                              const Color(0xFF42A5F5),
+                              _infoColor,
                               () => priceTypeController.value = 'Standard',
                             ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: _buildTypeChip(
-                              'Premium',
+                              'بريميوم',
                               priceType == 'Premium',
                               AppColors.gold,
                               () => priceTypeController.value = 'Premium',
@@ -689,9 +1567,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         children: [
                           Expanded(
                             child: _buildTypeChip(
-                              'Elite',
+                              'إيليت',
                               priceType == 'Elite',
-                              Colors.greenAccent,
+                              (_isDark ? AppColors.goldLight : AppColors.navy),
                               () => priceTypeController.value = 'Elite',
                             ),
                           ),
@@ -716,16 +1594,16 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   return Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.05),
+                      color: AppColors.inputFill(_isDark),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('السعر الحالي:', style: GoogleFonts.cairo(color: Colors.grey)),
+                        Text('السعر الحالي:', style: TextStyle(color: _secondaryColor)),
                         AmountText(
                           value: '${_formatNumber(currentPrice)} ج.م',
-                          color: Colors.white,
+                          color: _textColor,
                           weight: FontWeight.bold,
                         ),
                       ],
@@ -739,15 +1617,15 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               TextFormField(
                 controller: requestedPriceController,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                style: GoogleFonts.cairo(color: Colors.white),
+                style: TextStyle(color: _textColor),
                 decoration: InputDecoration(
                   labelText: 'السعر المطلوب *',
-                  labelStyle: GoogleFonts.cairo(color: Colors.grey),
+                  labelStyle: TextStyle(color: _secondaryColor),
                   prefixIcon: const Icon(Icons.attach_money, color: AppColors.gold),
                   suffixText: 'ج.م',
-                  suffixStyle: GoogleFonts.cairo(color: Colors.grey),
+                  suffixStyle: TextStyle(color: _secondaryColor),
                   filled: true,
-                  fillColor: Colors.white.withOpacity(0.08),
+                  fillColor: AppColors.inputFill(_isDark),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide.none,
@@ -764,13 +1642,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               TextFormField(
                 controller: reasonController,
                 maxLines: 3,
-                style: GoogleFonts.cairo(color: Colors.white),
+                style: TextStyle(color: _textColor),
                 decoration: InputDecoration(
                   labelText: 'سبب الطلب *',
-                  labelStyle: GoogleFonts.cairo(color: Colors.grey),
+                  labelStyle: TextStyle(color: _secondaryColor),
                   prefixIcon: const Icon(Icons.note, color: AppColors.gold),
                   filled: true,
-                  fillColor: Colors.white.withOpacity(0.08),
+                  fillColor: AppColors.inputFill(_isDark),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide.none,
@@ -787,7 +1665,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text('إلغاء', style: GoogleFonts.cairo(color: Colors.grey)),
+            child: Text('إلغاء', style: TextStyle(color: _secondaryColor)),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -817,7 +1695,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               backgroundColor: AppColors.gold,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
-            child: Text('إرسال الطلب', style: GoogleFonts.cairo(color: Colors.black, fontWeight: FontWeight.bold)),
+            child: Text('إرسال الطلب', style: TextStyle(color: AppColors.navy, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -831,15 +1709,18 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
-          color: selected ? color.withOpacity(0.2) : Colors.white.withOpacity(0.05),
+          color: selected
+              ? color.withValues(alpha: 0.2)
+              : AppColors.inputFill(_isDark),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: selected ? color : Colors.white.withOpacity(0.1)),
+          border: Border.all(
+              color: selected ? color : AppColors.divider(_isDark)),
         ),
         child: Center(
           child: Text(
             label,
-            style: GoogleFonts.cairo(
-              color: selected ? color : Colors.grey,
+            style: TextStyle(
+              color: selected ? color : _secondaryColor,
               fontWeight: selected ? FontWeight.bold : FontWeight.normal,
             ),
           ),
@@ -887,7 +1768,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
+        backgroundColor: AppColors.surface(_isDark),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
@@ -895,7 +1776,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             const SizedBox(width: 10),
             Text(
               'تعديل سعر البيع',
-              style: GoogleFonts.cairo(color: Colors.white, fontWeight: FontWeight.bold),
+              style: TextStyle(color: _textColor, fontWeight: FontWeight.bold),
             ),
           ],
         ),
@@ -913,16 +1794,16 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         children: [
                           Expanded(
                             child: _buildTypeChip(
-                              'Standard',
+                              'ستاندرد',
                               priceType == 'Standard',
-                              const Color(0xFF42A5F5),
+                              _infoColor,
                               () => priceTypeController.value = 'Standard',
                             ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: _buildTypeChip(
-                              'Premium',
+                              'بريميوم',
                               priceType == 'Premium',
                               AppColors.gold,
                               () => priceTypeController.value = 'Premium',
@@ -935,9 +1816,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         children: [
                           Expanded(
                             child: _buildTypeChip(
-                              'Elite',
+                              'إيليت',
                               priceType == 'Elite',
-                              Colors.greenAccent,
+                              (_isDark ? AppColors.goldLight : AppColors.navy),
                               () => priceTypeController.value = 'Elite',
                             ),
                           ),
@@ -962,16 +1843,16 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   return Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.05),
+                      color: AppColors.inputFill(_isDark),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('السعر الحالي:', style: GoogleFonts.cairo(color: Colors.grey)),
+                        Text('السعر الحالي:', style: TextStyle(color: _secondaryColor)),
                         AmountText(
                           value: '${_formatNumber(currentPrice)} ج.م',
-                          color: Colors.white,
+                          color: _textColor,
                           weight: FontWeight.bold,
                         ),
                       ],
@@ -985,14 +1866,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               TextFormField(
                 controller: newPriceController,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                style: GoogleFonts.cairo(color: Colors.white),
+                style: TextStyle(color: _textColor),
                 decoration: InputDecoration(
                   labelText: 'السعر الجديد *',
-                  labelStyle: GoogleFonts.cairo(color: Colors.grey),
+                  labelStyle: TextStyle(color: _secondaryColor),
                   prefixIcon: const Icon(Icons.attach_money, color: AppColors.gold),
                   suffixText: 'ج.م',
                   filled: true,
-                  fillColor: Colors.white.withOpacity(0.08),
+                  fillColor: AppColors.inputFill(_isDark),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide.none,
@@ -1009,13 +1890,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               TextFormField(
                 controller: reasonController,
                 maxLines: 2,
-                style: GoogleFonts.cairo(color: Colors.white),
+                style: TextStyle(color: _textColor),
                 decoration: InputDecoration(
                   labelText: 'سبب التعديل (اختياري)',
-                  labelStyle: GoogleFonts.cairo(color: Colors.grey),
+                  labelStyle: TextStyle(color: _secondaryColor),
                   prefixIcon: const Icon(Icons.note, color: AppColors.gold),
                   filled: true,
-                  fillColor: Colors.white.withOpacity(0.08),
+                  fillColor: AppColors.inputFill(_isDark),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide.none,
@@ -1032,7 +1913,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text('إلغاء', style: GoogleFonts.cairo(color: Colors.grey)),
+            child: Text('إلغاء', style: TextStyle(color: _secondaryColor)),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -1053,7 +1934,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               backgroundColor: AppColors.gold,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
-            child: Text('تحديث السعر', style: GoogleFonts.cairo(color: Colors.black, fontWeight: FontWeight.bold)),
+            child: Text('تحديث السعر', style: TextStyle(color: AppColors.navy, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -1109,7 +1990,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         },
         child: Row(
           children: [
-            const Icon(Icons.picture_as_pdf, color: Colors.red, size: 36),
+            const Icon(Icons.picture_as_pdf,
+                color: AppColors.error, size: 36),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
@@ -1117,20 +1999,20 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 children: [
                   Text(
                     'ملف PDF مرفق',
-                    style: GoogleFonts.cairo(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: _textColor,
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   Text(
                     'اضغط لفتح الملف',
-                    style: GoogleFonts.cairo(color: Colors.grey, fontSize: 12),
+                    style: TextStyle(color: _secondaryColor, fontSize: 12),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.open_in_new, color: Colors.red, size: 22),
+            const Icon(Icons.open_in_new, color: AppColors.error, size: 22),
           ],
         ),
       ),
@@ -1163,10 +2045,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           children: [
             const Icon(Icons.check_circle, color: Colors.white),
             const SizedBox(width: 10),
-            Text(message, style: GoogleFonts.cairo()),
+            Text(message),
           ],
         ),
-        backgroundColor: Colors.green,
+        backgroundColor: AppColors.success,
       ),
     );
   }
@@ -1183,9 +2065,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
+          color: color.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withOpacity(0.3)),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
         ),
         child: Column(
           children: [
@@ -1193,7 +2075,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             const SizedBox(height: 6),
             Text(
               label,
-              style: GoogleFonts.cairo(
+              style: TextStyle(
                 color: color,
                 fontSize: 11,
                 fontWeight: FontWeight.bold,
@@ -1230,11 +2112,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     final List<Widget> values = [];
 
     if (showFull) {
-      values.add(_miniValue('التكلفة', costText, Colors.white, color));
+      values.add(_miniValue('التكلفة', costText, _textColor, color));
       values.add(_miniValue('نسبة الربح', marginText, color, color));
       values.add(_miniValue('سعر البيع', saleText, color, color));
     } else if (costOnly) {
-      values.add(_miniValue('التكلفة', costText, Colors.white, color));
+      values.add(_miniValue('التكلفة', costText, _textColor, color));
     } else if (saleOnly) {
       values.add(_miniValue('سعر البيع', saleText, color, color));
     }
@@ -1243,9 +2125,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
+        color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.3)),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Row(
         children: [
@@ -1257,14 +2139,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           const SizedBox(width: 8),
           Text(
             title,
-            style: GoogleFonts.cairo(
+            style: TextStyle(
               color: color,
               fontSize: 13.5,
               fontWeight: FontWeight.w900,
             ),
           ),
           const SizedBox(width: 12),
-          Container(width: 1, height: 20, color: color.withOpacity(0.2)),
+          Container(width: 1, height: 20, color: color.withValues(alpha: 0.2)),
           const SizedBox(width: 12),
           Expanded(
             child: Row(
@@ -1290,8 +2172,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         const SizedBox(height: 1),
         Text(
           label,
-          style: GoogleFonts.cairo(
-            color: Colors.grey[400],
+          style: TextStyle(
+            color: _secondaryColor,
             fontSize: 9.5,
           ),
         ),
@@ -1303,7 +2185,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     return AppCard(
       padding: const EdgeInsets.all(AppSpacing.lg),
       radius: AppRadius.lg,
-      color: Colors.white.withValues(alpha: 0.05),
+      color: AppColors.inputFill(_isDark),
       child: Column(
         children: [
           _buildInfoRow(
@@ -1312,10 +2194,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             product!['CustomerName'] ?? 'منتج عام',
           ),
           _buildDivider(),
+          // الرصيد الفعلي من المخزون (StockQuantity) لا الكمية
+          // الافتراضية للمنتج QTY — الـ API يرجعه الآن في التفاصيل
           _buildInfoRow(
             Icons.inventory_2_outlined,
-            'الكمية',
-            '${product!['QTY'] ?? 1} قطعة',
+            'رصيد المخزون',
+            '${_formatNumber(product!['StockQuantity'] ?? 0)} قطعة',
           ),
           _buildDivider(),
           _buildInfoRow(
@@ -1331,6 +2215,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               product!['PricingType'],
             ),
           ],
+          _buildDivider(),
+          _buildInfoRow(
+            Icons.language_rounded,
+            'التواجد الإلكتروني',
+            (product!['IsWebsite'] == true || product!['IsWebsite'] == 1)
+                ? 'منشور على الموقع'
+                : 'غير منشور',
+          ),
         ],
       ),
     ).animate().fadeIn(delay: 300.ms).slideY(begin: 0.1, end: 0);
@@ -1341,17 +2233,19 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [
-          Icon(icon, color: AppColors.gold, size: 22),
+          Icon(icon,
+              color: _isDark ? AppColors.gold : AppColors.goldDark,
+              size: 22),
           const SizedBox(width: 12),
           Text(
             label,
-            style: GoogleFonts.cairo(color: Colors.grey[400], fontSize: 14),
+            style: TextStyle(color: _secondaryColor, fontSize: 14),
           ),
           const Spacer(),
           Text(
             value,
-            style: GoogleFonts.cairo(
-              color: Colors.white,
+            style: TextStyle(
+              color: _textColor,
               fontSize: 14,
               fontWeight: FontWeight.w500,
             ),
@@ -1362,7 +2256,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   }
 
   Widget _buildDivider() {
-    return Divider(color: Colors.white.withOpacity(0.1), height: 1);
+    return Divider(color: AppColors.divider(_isDark), height: 1);
   }
 
   Widget _buildDescriptionSection() {
@@ -1371,7 +2265,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       Icons.description_outlined,
       Text(
         product!['ProductDescription'],
-        style: GoogleFonts.cairo(color: Colors.grey[300], fontSize: 14, height: 1.6),
+        style: TextStyle(color: _textColor, fontSize: 14, height: 1.6),
       ),
     ).animate().fadeIn(delay: 400.ms).slideY(begin: 0.1, end: 0);
   }
@@ -1382,48 +2276,133 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       Icons.precision_manufacturing_outlined,
       Text(
         product!['ManufacturingDescription'],
-        style: GoogleFonts.cairo(color: Colors.grey[300], fontSize: 14, height: 1.6),
+        style: TextStyle(color: _textColor, fontSize: 14, height: 1.6),
       ),
     ).animate().fadeIn(delay: 500.ms).slideY(begin: 0.1, end: 0);
   }
 
+  // المكونات بنوعي بلازور: قطعة مسجلة هنا أو منتج موجود مرتبط،
+  // مع الملاحظة وصور المكون بأنواعها (رسم 2D/تصميم تصنيع/نهائية)
   Widget _buildComponentsSection() {
+    const kindLabels = {
+      'Drawing': 'رسم 2D',
+      'Manufacturing': 'تصميم تصنيع',
+      'Final': 'صورة نهائية',
+    };
     return _buildSection(
       'المكونات',
       Icons.widgets_outlined,
       Column(
         children: components.map((comp) {
+          final map = Map<String, dynamic>.from(comp as Map);
+          final isProduct = map['ComponentKind'] == 'Product' ||
+              map['LinkedProductId'] != null;
+          final displayName = isProduct
+              ? (map['LinkedProductName'] ?? map['ComponentName'] ?? '')
+              : (map['ComponentName'] ?? '');
+          final compImages =
+              ((map['images'] as List?) ?? const []).cast<dynamic>();
           return Container(
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.05),
+              color: AppColors.inputFill(_isDark),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: AppColors.gold.withOpacity(0.2),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Center(
-                    child: Text(
-                      '${comp['Quantity']}',
-                      style: GoogleFonts.cairo(
-                        color: AppColors.gold,
-                        fontWeight: FontWeight.bold,
+                Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: AppColors.gold.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Center(
+                        child: Text(
+                          '${map['Quantity']}',
+                          style: TextStyle(
+                            color: _isDark
+                                ? AppColors.gold
+                                : AppColors.goldDark,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            displayName.toString(),
+                            style:
+                                TextStyle(color: _textColor, fontSize: 14),
+                          ),
+                          Text(
+                            isProduct ? 'منتج موجود' : 'قطعة في الغرفة',
+                            style: TextStyle(
+                                color: _secondaryColor, fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (map['SpecNote'] != null &&
+                    map['SpecNote'].toString().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    map['SpecNote'].toString(),
+                    style:
+                        TextStyle(color: _secondaryColor, fontSize: 12),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  comp['ComponentName'],
-                  style: GoogleFonts.cairo(color: Colors.white, fontSize: 14),
-                ),
+                ],
+                if (compImages.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: compImages.map((img) {
+                      final imgMap = Map<String, dynamic>.from(img as Map);
+                      final path = imgMap['imagePath']?.toString() ?? '';
+                      final url = path.startsWith('http')
+                          ? path
+                          : '$baseUrl/${path.replaceAll('\\', '/')}';
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.network(
+                              url,
+                              width: 56,
+                              height: 56,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                width: 56,
+                                height: 56,
+                                color: AppColors.surface(_isDark),
+                                child: Icon(Icons.broken_image_outlined,
+                                    size: 18, color: _secondaryColor),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            kindLabels[imgMap['kind']] ?? 'صورة',
+                            style: TextStyle(
+                                color: _secondaryColor, fontSize: 9.5),
+                          ),
+                        ],
+                      );
+                    }).toList(),
+                  ),
+                ],
               ],
             ),
           );
@@ -1438,12 +2417,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       children: [
         Row(
           children: [
-            Icon(icon, color: AppColors.gold, size: 22),
+            Icon(icon,
+                color: _isDark ? AppColors.gold : AppColors.goldDark,
+                size: 22),
             const SizedBox(width: 8),
             Text(
               title,
-              style: GoogleFonts.cairo(
-                color: Colors.white,
+              style: TextStyle(
+                color: _textColor,
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
               ),
@@ -1495,6 +2476,12 @@ class _PricingCarouselState extends State<_PricingCarousel> {
   final PageController _controller = PageController(viewportFraction: 0.92);
   int _currentPage = 0;
 
+  // ألوان الهوية بالوضع الحالي داخل هذا الودجت المستقل
+  bool get _isDark => ThemeService().isDarkMode;
+  Color get _infoColor => _isDark ? AppColors.infoLight : AppColors.info;
+  Color get _textColor => AppColors.text(_isDark);
+  Color get _secondaryColor => AppColors.textSecondary(_isDark);
+
   @override
   void dispose() {
     _controller.dispose();
@@ -1535,27 +2522,27 @@ class _PricingCarouselState extends State<_PricingCarousel> {
               final Widget card;
               if (i == 0) {
                 card = _buildCarouselCard(
-                  title: 'Standard',
+                  title: 'ستاندرد',
                   cost: widget.costStandard,
                   sale: widget.saleStandard,
                   margin: widget.marginStandard,
-                  color: const Color(0xFF42A5F5),
+                  color: _infoColor,
                 );
               } else if (i == 1) {
                 card = _buildCarouselCard(
-                  title: 'Premium',
+                  title: 'بريميوم',
                   cost: widget.costPremium,
                   sale: widget.salePremium,
                   margin: widget.marginPremium,
-                  color: AppColors.gold,
+                  color: _isDark ? AppColors.gold : AppColors.goldDark,
                 );
               } else {
                 card = _buildCarouselCard(
-                  title: 'Elite',
+                  title: 'إيليت',
                   cost: widget.costElite,
                   sale: widget.saleElite,
                   margin: widget.marginElite,
-                  color: Colors.greenAccent,
+                  color: (_isDark ? AppColors.goldLight : AppColors.navy),
                 );
               }
               return Padding(
@@ -1584,8 +2571,8 @@ class _PricingCarouselState extends State<_PricingCarousel> {
                   height: 7,
                   decoration: BoxDecoration(
                     color: i == _currentPage
-                        ? AppColors.gold
-                        : Colors.white38,
+                        ? (_isDark ? AppColors.gold : AppColors.goldDark)
+                        : AppColors.textHint(_isDark),
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
@@ -1607,7 +2594,8 @@ class _PricingCarouselState extends State<_PricingCarousel> {
     final permService = PermissionService();
     final showFull = permService.canSeeFullProductPricing;
     final costOnly = permService.canSeeCostOnlyProductPricing;
-    final saleOnly = permService.canSeeSaleOnlyProductPricing;
+    // «البيع فقط» هو الفرع الافتراضي الباقي: القيمة الرئيسة هي
+    // البيع وبلا أي صف فرعي (لا تكلفة ولا نسبة مشتقة منها)
 
     final costText = _fmt(cost ?? 0);
     final saleText = _fmt(sale ?? 0);
@@ -1627,14 +2615,14 @@ class _PricingCarouselState extends State<_PricingCarousel> {
     }
 
     // الصفوف الفرعية حسب الصلاحية — التكلفة مرة واحدة + النسبة بدون %
+    // دور «البيع فقط» لا يرى التكلفة إطلاقًا (كانت تظهر هنا صفرًا
+    // لأن الخادم يحذفها) ولا نسبة الربح المشتقة منها — كبطاقة
+    // السعر الرفيعة وكبلازور
     final List<Widget> subRows = [];
     if (showFull) {
-      subRows.add(_carouselSubRow('التكلفة', costText, Colors.white));
+      subRows.add(_carouselSubRow('التكلفة', costText, _textColor));
       subRows.add(_carouselSubRow('نسبة الربح', marginText, color));
     } else if (costOnly) {
-      subRows.add(_carouselSubRow('نسبة الربح', marginText, color));
-    } else {
-      subRows.add(_carouselSubRow('التكلفة', costText, Colors.white));
       subRows.add(_carouselSubRow('نسبة الربح', marginText, color));
     }
 
@@ -1642,9 +2630,9 @@ class _PricingCarouselState extends State<_PricingCarousel> {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
+        color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withOpacity(0.3)),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1656,13 +2644,13 @@ class _PricingCarouselState extends State<_PricingCarousel> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.15),
+                  color: color.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: Icon(
-                  title == 'Standard'
+                  title == 'ستاندرد'
                       ? Icons.view_agenda_outlined
-                      : (title == 'Premium'
+                      : (title == 'بريميوم'
                           ? Icons.star_rounded
                           : Icons.workspace_premium_rounded),
                   color: color,
@@ -1672,7 +2660,7 @@ class _PricingCarouselState extends State<_PricingCarousel> {
               const SizedBox(width: 10),
               Text(
                 title,
-                style: GoogleFonts.cairo(
+                style: TextStyle(
                   color: color,
                   fontSize: 16,
                   fontWeight: FontWeight.w900,
@@ -1682,7 +2670,7 @@ class _PricingCarouselState extends State<_PricingCarousel> {
           ),
 
           const SizedBox(height: 12),
-          Container(height: 1, color: color.withOpacity(0.15)),
+          Container(height: 1, color: color.withValues(alpha: 0.15)),
           const SizedBox(height: 10),
 
           // السعر الرئيسي — كبير وواضح
@@ -1691,8 +2679,8 @@ class _PricingCarouselState extends State<_PricingCarousel> {
             children: [
               Text(
                 mainLabel + ':',
-                style: GoogleFonts.cairo(
-                  color: Colors.grey[400],
+                style: TextStyle(
+                  color: _secondaryColor,
                   fontSize: 12,
                 ),
               ),
@@ -1725,8 +2713,8 @@ class _PricingCarouselState extends State<_PricingCarousel> {
         children: [
           Text(
             label,
-            style: GoogleFonts.cairo(
-              color: Colors.grey[400],
+            style: TextStyle(
+              color: _secondaryColor,
               fontSize: 12,
             ),
           ),

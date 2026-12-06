@@ -475,9 +475,11 @@ class PermissionService {
   // هل هو مصنع؟
   bool get isFactory => _isRole('factory');
 
-  /// Admin + AccountManager: يشوفوا (تكلفة + بيع + نسبة ربح) + يعدلوا بيع ونسبة
+  /// Admin + AccountManager + Account (المحاسب): يشوفوا (تكلفة + بيع
+  /// + نسبة ربح) + يعدلوا بيع ونسبة — بلازور ProductForm
+  /// (CanPriceAndCost) حرفيًا؛ المحاسب كان ساقطًا هنا خلافًا لبلازور.
   bool get canSeeFullProductPricing {
-    return isAdmin || isAccountManager;
+    return isAdmin || isAccountManager || isAccount;
   }
 
   /// Factory: يشوف ويعدل التكلفة فقط
@@ -495,9 +497,10 @@ class PermissionService {
     return isAdmin || isAccountManager;
   }
 
-  /// هل يقدر يعدل التكلفة؟ (Factory فقط)
+  /// هل يقدر يعدل التكلفة؟ — بلازور CanEditCost:
+  /// Admin + AccountManager + Account + Factory
   bool get canEditCostPrice {
-    return isFactory;
+    return isAdmin || isAccountManager || isAccount || isFactory;
   }
 
   /// هل يقدر يعدل نسب الربح؟ (Admin + AccountManager)
@@ -512,6 +515,22 @@ class PermissionService {
 
   /// مراجعة طلبات تعديل الأسعار: Admin + AccountManager + SalesManager.
   bool get canReviewPriceRequests {
+    return isAdmin || isAccountManager || isSalesManager;
+  }
+
+  // ═══ بدائل المصنع — بلازور ProductForm.razor:3961-3974 ═══
+  /// عرض البدائل لأدوار ShowCost: Admin + AccountManager + Account + Factory
+  bool get canSeeFactoryAlternatives {
+    return isAdmin || isAccountManager || isAccount || isFactory;
+  }
+
+  /// إدارة البدائل (إضافة/تعديل/حذف): Factory + Account + Admin
+  bool get canManageFactoryAlternatives {
+    return isFactory || isAccount || isAdmin;
+  }
+
+  /// اعتماد/رفض البدائل: Admin + AccountManager + SalesManager
+  bool get canApproveFactoryAlternatives {
     return isAdmin || isAccountManager || isSalesManager;
   }
 
@@ -877,8 +896,9 @@ class MenuStructure {
           SubMenuItem.header('الأسعار والعروض'),
           SubMenuItem('المنتجات', FormNames.productsList, Icons.inventory_2),
           SubMenuItem('قائمة الأسعار', FormNames.priceList, Icons.sell_rounded),
-          SubMenuItem('طلبات تعديل الأسعار', FormNames.priceRequests,
-              Icons.price_change),
+          // مدخل «طلبات تعديل الأسعار» محذوف من كل المداخل المرئية
+          // بقرار المالك (2026-12-02) — الشاشة نفسها باقية لمن يملك
+          // صلاحيتها وتُفتح من تنقّل الإشعارات.
           SubMenuItem('نسب الربح', FormNames.pricingMargins, Icons.percent),
           SubMenuItem(
               'عروض الأسعار', FormNames.quotationsList, Icons.request_quote),

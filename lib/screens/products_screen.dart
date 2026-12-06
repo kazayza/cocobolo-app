@@ -4,21 +4,20 @@ import 'dart:io';
 
 import 'package:excel/excel.dart' as excel;
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants.dart';
 import '../core/network/api_client.dart';
 import '../services/app_colors.dart';
+import '../services/design_tokens.dart';
 import '../widgets/design_kit.dart';
 import '../services/permission_service.dart';
 import '../services/theme_service.dart';
 import 'add_product_screen.dart';
 import 'inventory/stock_entry_screen.dart';
-import 'price_requests_screen.dart';
 import 'price_list_screen.dart';
 import 'product_details_screen.dart';
 
@@ -53,10 +52,18 @@ class _ProductsScreenState extends State<ProductsScreen> {
   bool loading = true;
   bool _isRefreshing = false;
   bool _isExporting = false;
-  bool _isGridView = false;
   bool _showCostPrices = false;
+
+  /// طيّ ترويسة القائمة عند التمرير (صقل التصميم المعتمد): تبقى
+  /// ثابتةً فقط شريط البحث المصغّر وزر «منتج جديد»
+  bool _headerCollapsed = false;
   String? _errorMessage;
   Timer? _searchDebounce;
+
+  // طريقة العرض: الشبكة (grid) افتراضيًا بقرار المالك (2026-12-02)
+  // أو بطاقات (cards) أو مدمجة (compact) — تُحفظ في تفضيلات الجهاز
+  // وتُستعاد عند فتح الشاشة، ويبقى اختيار المستخدم المحفوظ محترمًا.
+  String _viewMode = 'grid';
 
   String searchQuery = '';
   int? selectedGroupId;
@@ -75,11 +82,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
       _permissions.canEdit(FormNames.productsAdd) || _permissions.isFactory;
   bool get _canDelete => _permissions.canDelete(FormNames.productsAdd);
   bool get _canOpenPriceList => _permissions.canViewPriceList;
-  bool get _canOpenPriceRequests =>
-      _permissions.canRequestPriceChange ||
-      _permissions.canReviewPriceRequests ||
-      _permissions.isAdmin ||
-      _permissions.isAccountManager;
   bool get _canExport =>
       _permissions.isAdmin || _permissions.isAccountManager;
   bool get _canStockEntry =>
@@ -94,9 +96,39 @@ class _ProductsScreenState extends State<ProductsScreen> {
       _permissions.canSeeCostOnlyProductPricing ||
       (_canToggleCostPrices && _showCostPrices);
 
-  Color get _cardColor => AppColors.card(_isDark);
+  /// سطح البطاقات والأوراق السفلية: سطح الهوية نفسه الذي تستخدمه
+  /// بطاقات الموظفين (في الليلي كارت «الكلاسي الهادئ» #11233A)
+  Color get _cardColor => AppColors.surface(_isDark);
   Color get _textColor => AppColors.text(_isDark);
   Color get _secondaryTextColor => AppColors.textSecondary(_isDark);
+
+  /// ألوان دلالية بدرجة الوضع الحالي: الفاتحة ليليًا والقاعدية نهاريًا
+  /// (قانون الشارات) — من رموز AppColors وحدها.
+  Color get _successColor =>
+      _isDark ? AppColors.successLight : AppColors.success;
+  Color get _warningColor =>
+      _isDark ? AppColors.warningLight : AppColors.warning;
+  Color get _errorColor => _isDark ? AppColors.errorLight : AppColors.error;
+  Color get _infoColor => _isDark ? AppColors.infoLight : AppColors.info;
+
+  /// خريطة لون حالة التسعير الوحيدة في الشاشة (تعريف واحد لكل حالة).
+  Color _statusColor(String? statusName) {
+    switch (statusName) {
+      case 'Priced':
+      case 'PriceApproved':
+        return _successColor;
+      case 'WaitingForPricing':
+        return _warningColor;
+      case 'PriceChangeRequested':
+      case 'SalePriceChangeRequested':
+      case 'CostChangeRequested':
+        return _infoColor;
+      case 'PriceRejected':
+        return _errorColor;
+      default:
+        return _isDark ? AppColors.neutralLight : AppColors.neutral;
+    }
+  }
 
   int get _activeFilterCount {
     int count = 0;
@@ -112,6 +144,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
   @override
   void initState() {
     super.initState();
+    _loadViewMode();
     _loadAll();
   }
 
@@ -120,6 +153,25 @@ class _ProductsScreenState extends State<ProductsScreen> {
     _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadViewMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getString('products_view_mode');
+    final String mode = (stored == 'compact' ||
+            stored == 'grid' ||
+            stored == 'cards')
+        ? stored!
+        : 'grid';
+    if (mounted && mode != _viewMode) {
+      setState(() => _viewMode = mode);
+    }
+  }
+
+  Future<void> _setViewMode(String mode) async {
+    setState(() => _viewMode = mode);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('products_view_mode', mode);
   }
 
   int? _asInt(dynamic value) {
@@ -152,29 +204,55 @@ class _ProductsScreenState extends State<ProductsScreen> {
   Future<List<dynamic>> _fetchList(
     String path, {
     Map<String, dynamic>? query,
+    bool forceRefresh = false,
   }) async {
-    final response = await _api.get(path, query: query);
+    final response =
+        await _api.get(path, query: query, forceRefresh: forceRefresh);
     return _decodeList(_api.decode(response));
   }
 
-  Future<Map<String, dynamic>> _fetchMap(String path) async {
-    final response = await _api.get(path);
+  Future<Map<String, dynamic>> _fetchMap(
+    String path, {
+    bool forceRefresh = false,
+  }) async {
+    final response = await _api.get(path, forceRefresh: forceRefresh);
     return _decodeMap(_api.decode(response));
   }
 
-  Future<List<dynamic>> _fetchBranchesRaw() async {
+  Future<List<dynamic>> _fetchBranchesRaw({bool forceRefresh = false}) async {
     try {
-      return await _fetchList('/api/inventory/branches');
+      return await _fetchList(
+        '/api/inventory/branches',
+        forceRefresh: forceRefresh,
+      );
     } catch (_) {
-      return _fetchList('/api/lookups/branches');
+      return _fetchList('/api/lookups/branches', forceRefresh: forceRefresh);
     }
   }
 
-  Future<List<dynamic>> _fetchWarehousesRaw({int? branchId}) {
+  Future<List<dynamic>> _fetchWarehousesRaw({
+    int? branchId,
+    bool forceRefresh = false,
+  }) {
     return _fetchList(
       '/api/inventory/warehouses/active',
       query: <String, dynamic>{'branchId': branchId},
+      forceRefresh: forceRefresh,
     );
+  }
+
+  /// استعلام قائمة المنتجات الحالي (بحث + فلاتر) — مصدر واحد يُستخدم
+  /// في الجلب وفي فحص وجود نسخة مخزنة قبل الفتح الفوري.
+  Map<String, dynamic> _productsQuery() {
+    return <String, dynamic>{
+      'search': searchQuery.trim().isEmpty ? null : searchQuery.trim(),
+      'groupId': selectedGroupId,
+      'statusId': selectedStatusId,
+      'ownership': ownershipFilter == 'all' ? null : ownershipFilter,
+      'priced': pricedFilter == 'all' ? null : pricedFilter,
+      'branchId': selectedBranchId,
+      'warehouseId': selectedWarehouseId,
+    };
   }
 
   Future<void> _loadAll() async {
@@ -202,7 +280,15 @@ class _ProductsScreenState extends State<ProductsScreen> {
       warehouses = List<dynamic>.from(allWarehouses);
       productStats = results[4] as Map<String, dynamic>;
 
+      // فتح فوري: إن وُجدت نسخة مخزنة من القائمة يعرضها الجلب الأول
+      // فورًا بلا مؤشر تحميل، ثم ينطلق تحديث خلفي صامت بالبيانات
+      // الحية يستبدلها دون أن يرى المستخدم أي تحميل.
+      final bool hadCache =
+          await _api.hasCached('/api/products', query: _productsQuery());
       await fetchProducts(showLoader: false, clearPreviousError: false);
+      if (hadCache && mounted) {
+        unawaited(_silentRefresh());
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -212,48 +298,58 @@ class _ProductsScreenState extends State<ProductsScreen> {
     }
   }
 
-  Future<void> fetchProductGroups() async {
+  Future<void> fetchProductGroups({bool forceRefresh = false}) async {
     try {
-      final List<dynamic> data = await _fetchList('/api/products/groups');
+      final List<dynamic> data = await _fetchList(
+        '/api/products/groups',
+        forceRefresh: forceRefresh,
+      );
       if (mounted) setState(() => productGroups = data);
     } catch (error) {
       if (mounted) _showError('تعذر تحميل مجموعات المنتجات: $error');
     }
   }
 
-  Future<void> fetchPricingStatuses() async {
+  Future<void> fetchPricingStatuses({bool forceRefresh = false}) async {
     try {
-      final List<dynamic> data =
-          await _fetchList('/api/products/pricing-statuses');
+      final List<dynamic> data = await _fetchList(
+        '/api/products/pricing-statuses',
+        forceRefresh: forceRefresh,
+      );
       if (mounted) setState(() => pricingStatuses = data);
     } catch (error) {
       if (mounted) _showError('تعذر تحميل حالات التسعير: $error');
     }
   }
 
-  Future<void> fetchStats() async {
+  Future<void> fetchStats({bool forceRefresh = false}) async {
     try {
-      final Map<String, dynamic> data =
-          await _fetchMap('/api/products/stats');
+      final Map<String, dynamic> data = await _fetchMap(
+        '/api/products/stats',
+        forceRefresh: forceRefresh,
+      );
       if (mounted) setState(() => productStats = data);
     } catch (error) {
       if (mounted) _showError('تعذر تحديث الإحصائيات: $error');
     }
   }
 
-  Future<void> fetchBranches() async {
+  Future<void> fetchBranches({bool forceRefresh = false}) async {
     try {
-      final List<dynamic> data = await _fetchBranchesRaw();
+      final List<dynamic> data =
+          await _fetchBranchesRaw(forceRefresh: forceRefresh);
       if (mounted) setState(() => branches = data);
     } catch (error) {
       if (mounted) _showError('تعذر تحميل الفروع: $error');
     }
   }
 
-  Future<void> fetchWarehouses({int? branchId}) async {
+  Future<void> fetchWarehouses({int? branchId, bool forceRefresh = false}) async {
     try {
-      final List<dynamic> data =
-          await _fetchWarehousesRaw(branchId: branchId);
+      final List<dynamic> data = await _fetchWarehousesRaw(
+        branchId: branchId,
+        forceRefresh: forceRefresh,
+      );
       if (!mounted) return;
       setState(() {
         warehouses = data;
@@ -269,6 +365,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
   Future<void> fetchProducts({
     bool showLoader = true,
     bool clearPreviousError = true,
+    bool forceRefresh = false,
+    bool silent = false,
   }) async {
     if (mounted && showLoader) {
       setState(() {
@@ -278,19 +376,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
     }
 
     try {
-      final Map<String, dynamic> query = <String, dynamic>{
-        'search': searchQuery.trim().isEmpty ? null : searchQuery.trim(),
-        'groupId': selectedGroupId,
-        'statusId': selectedStatusId,
-        'ownership': ownershipFilter == 'all' ? null : ownershipFilter,
-        'priced': pricedFilter == 'all' ? null : pricedFilter,
-        'branchId': selectedBranchId,
-        'warehouseId': selectedWarehouseId,
-      };
-
       final List<dynamic> data = await _fetchList(
         '/api/products',
-        query: query,
+        query: _productsQuery(),
+        forceRefresh: forceRefresh,
       );
 
       if (!mounted) return;
@@ -301,6 +390,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
       });
     } catch (error) {
       if (!mounted) return;
+      // التحديث الصامت لا يمحو بيانات معروضة ولا يعرض خطأ فوقها
+      if (silent && products.isNotEmpty) return;
       setState(() {
         loading = false;
         _errorMessage = error.toString();
@@ -308,18 +399,38 @@ class _ProductsScreenState extends State<ProductsScreen> {
     }
   }
 
+  /// تحديث خلفي صامت بعد فتح فوري من الكاش: بيانات حية تستبدل
+  /// المعروضة دون مؤشر تحميل ودون إزعاج عند فشل الشبكة.
+  Future<void> _silentRefresh() async {
+    await Future.wait<void>(<Future<void>>[
+      fetchProducts(showLoader: false, forceRefresh: true, silent: true),
+      fetchStats(forceRefresh: true),
+    ]);
+  }
+
+  /// إبطال كاش المنتجات ثم إعادة الجلب حيًا — بعد أي إضافة أو تعديل
+  /// أو حذف أو تغيير أسعار/أرصدة من الشاشات المتفرعة.
+  Future<void> _invalidateAndRefresh() async {
+    await _api.invalidateCache('/api/products');
+    await Future.wait<void>(<Future<void>>[
+      fetchProducts(showLoader: false, forceRefresh: true),
+      fetchStats(forceRefresh: true),
+    ]);
+  }
+
   Future<void> _refreshAll() async {
     if (_isRefreshing) return;
     setState(() => _isRefreshing = true);
     try {
+      // السحب للتحديث يفرض بيانات حية دائمًا (لا نسخة مخزنة)
       await Future.wait<void>(<Future<void>>[
-        fetchStats(),
-        fetchProductGroups(),
-        fetchPricingStatuses(),
-        fetchBranches(),
-        fetchWarehouses(branchId: selectedBranchId),
+        fetchStats(forceRefresh: true),
+        fetchProductGroups(forceRefresh: true),
+        fetchPricingStatuses(forceRefresh: true),
+        fetchBranches(forceRefresh: true),
+        fetchWarehouses(branchId: selectedBranchId, forceRefresh: true),
       ]);
-      await fetchProducts(showLoader: false);
+      await fetchProducts(showLoader: false, forceRefresh: true);
     } finally {
       if (mounted) setState(() => _isRefreshing = false);
     }
@@ -354,6 +465,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final bool? confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) {
+        final textTheme = Theme.of(dialogContext).textTheme;
         return AlertDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
@@ -364,19 +476,19 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: Colors.red.withOpacity(0.11),
+                  color: AppColors.error.withValues(alpha: 0.11),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.delete_forever_rounded,
-                  color: Colors.red,
+                  color: _errorColor,
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   'تأكيد حذف المنتج',
-                  style: GoogleFonts.cairo(
+                  style: textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                     fontSize: 17,
                   ),
@@ -386,18 +498,20 @@ class _ProductsScreenState extends State<ProductsScreen> {
           ),
           content: Text(
             'هل تريد حذف المنتج "$productName"؟\nهذا الإجراء لا يمكن التراجع عنه.',
-            style: GoogleFonts.cairo(height: 1.6),
+            style: textTheme.bodyMedium?.copyWith(height: 1.6),
           ),
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text('إلغاء', style: GoogleFonts.cairo()),
+              child: const Text('إلغاء'),
             ),
             FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.error,
+              ),
               onPressed: () => Navigator.pop(dialogContext, true),
               icon: const Icon(Icons.delete_rounded, size: 18),
-              label: Text('حذف نهائي', style: GoogleFonts.cairo()),
+              label: const Text('حذف نهائي'),
             ),
           ],
         );
@@ -420,10 +534,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
       if (!mounted) return;
       _showSuccess('تم حذف المنتج بنجاح');
-      await Future.wait<void>(<Future<void>>[
-        fetchProducts(showLoader: false),
-        fetchStats(),
-      ]);
+      await _invalidateAndRefresh();
     } catch (error) {
       if (mounted) _showError('تعذر حذف المنتج: $error');
     }
@@ -432,7 +543,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
   void _showError(String message) {
     _showMessage(
       message,
-      color: Colors.red.shade700,
+      color: AppColors.error,
       icon: Icons.error_outline_rounded,
     );
   }
@@ -440,7 +551,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
   void _showSuccess(String message) {
     _showMessage(
       message,
-      color: Colors.green.shade700,
+      color: AppColors.success,
       icon: Icons.check_circle_outline_rounded,
     );
   }
@@ -463,7 +574,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
               Expanded(
                 child: Text(
                   message,
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                 ),
               ),
             ],
@@ -488,6 +601,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (BuildContext sheetContext) {
+        final textTheme = Theme.of(sheetContext).textTheme;
         return Directionality(
           textDirection: TextDirection.rtl,
           child: SafeArea(
@@ -525,7 +639,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                 productName,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.cairo(
+                                style: textTheme.titleSmall?.copyWith(
                                   color: _textColor,
                                   fontSize: 15,
                                   fontWeight: FontWeight.w800,
@@ -533,7 +647,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                               ),
                               Text(
                                 'كود المنتج: $productId',
-                                style: GoogleFonts.cairo(
+                                style: textTheme.bodySmall?.copyWith(
                                   color: _secondaryTextColor,
                                   fontSize: 11,
                                 ),
@@ -548,7 +662,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       icon: Icons.visibility_rounded,
                       title: 'عرض التفاصيل',
                       subtitle: 'الصور والأسعار والمكونات وكل بيانات المنتج',
-                      color: AppColors.goldDark,
+                      color: _isDark ? AppColors.gold : AppColors.goldDark,
                       onTap: () {
                         Navigator.pop(sheetContext);
                         _openDetails(product);
@@ -559,7 +673,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         icon: Icons.edit_rounded,
                         title: 'تعديل المنتج',
                         subtitle: 'تعديل البيانات والصور والأسعار المتاحة لك',
-                        color: const Color(0xFF3B82F6),
+                        color: _infoColor,
                         onTap: () {
                           Navigator.pop(sheetContext);
                           _openEdit(product);
@@ -570,7 +684,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         icon: Icons.price_change_rounded,
                         title: 'طلب تعديل سعر',
                         subtitle: 'فتح تفاصيل المنتج وإرسال طلب التسعير',
-                        color: Colors.orange.shade700,
+                        color: _warningColor,
                         onTap: () {
                           Navigator.pop(sheetContext);
                           _openDetails(product);
@@ -581,7 +695,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         icon: Icons.delete_outline_rounded,
                         title: 'حذف المنتج',
                         subtitle: 'حذف نهائي بعد التأكيد',
-                        color: Colors.red.shade600,
+                        color: _errorColor,
                         onTap: () {
                           Navigator.pop(sheetContext);
                           _deleteProduct(productId, productName);
@@ -604,20 +718,21 @@ class _ProductsScreenState extends State<ProductsScreen> {
     required Color color,
     required VoidCallback onTap,
   }) {
+    final textTheme = Theme.of(context).textTheme;
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       leading: Container(
         width: 42,
         height: 42,
         decoration: BoxDecoration(
-          color: color.withOpacity(0.11),
+          color: color.withValues(alpha: 0.11),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Icon(icon, color: color, size: 21),
       ),
       title: Text(
         title,
-        style: GoogleFonts.cairo(
+        style: textTheme.titleSmall?.copyWith(
           color: _textColor,
           fontSize: 13,
           fontWeight: FontWeight.w700,
@@ -625,7 +740,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
       ),
       subtitle: Text(
         subtitle,
-        style: GoogleFonts.cairo(
+        style: textTheme.bodySmall?.copyWith(
           color: _secondaryTextColor,
           fontSize: 10,
         ),
@@ -646,310 +761,381 @@ class _ProductsScreenState extends State<ProductsScreen> {
       child: Scaffold(
         drawer: buildAppDrawer(currentRoute: 'frm_ProductList'),
         backgroundColor: AppColors.background(_isDark),
-        body: NestedScrollView(
-          headerSliverBuilder:
-              (BuildContext context, bool innerBoxIsScrolled) => <Widget>[
-            SliverAppBar( leading: const AppDrawerMenuButton(),
-              pinned: true,
-              stretch: true,
-              expandedHeight: 300,
-              backgroundColor: AppColors.navy,
-              foregroundColor: Colors.white,
-              elevation: innerBoxIsScrolled ? 2 : 0,
-              title: Text(
-                'إدارة المنتجات',
-                style: GoogleFonts.cairo(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              actions: <Widget>[
-                if (_canOpenPriceRequests)
-                  IconButton(
-                    tooltip: 'طلبات تعديل الأسعار',
-                    onPressed: _openPriceRequests,
-                    icon: const Icon(Icons.price_change_rounded),
-                  ),
-                IconButton(
-                  tooltip: 'تحديث',
-                  onPressed: _isRefreshing ? null : _refreshAll,
-                  icon: _isRefreshing
-                      ? const SizedBox(
-                          width: 19,
-                          height: 19,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.refresh_rounded),
-                ),
-              ],
-              flexibleSpace: FlexibleSpaceBar(
-                collapseMode: CollapseMode.pin,
-                background: _buildPremiumHeader(),
-              ),
-            ),
-            SliverToBoxAdapter(child: _buildSearchAndFilter()),
-          ],
-          body: _buildProductsBody(),
-        ),
-        floatingActionButton: _buildFAB(),
-      ),
-    );
-  }
-
-  Widget _buildPremiumHeader() {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: <Color>[
-            AppColors.navyDark,
-            AppColors.navy,
-            AppColors.navyLight,
-          ],
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-        ),
-      ),
-      child: Stack(
-        children: <Widget>[
-          Positioned(
-            top: -40,
-            left: -20,
-            child: Container(
-              width: 150,
-              height: 150,
-              decoration: BoxDecoration(
-                color: AppColors.gold.withOpacity(0.08),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -65,
-            right: -30,
-            child: Container(
-              width: 190,
-              height: 190,
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.045),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 66, 16, 13),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Container(
-                        width: 50,
-                        height: 50,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.10),
-                          borderRadius: BorderRadius.circular(15),
-                          border: Border.all(
-                            color: Colors.white.withOpacity(0.16),
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.inventory_2_rounded,
-                          color: AppColors.gold,
-                          size: 27,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              'كتالوج المنتجات والمخزون',
-                              style: GoogleFonts.cairo(
-                                color: Colors.white,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              _getInventoryScopeDescription(),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.cairo(
-                                color: Colors.white70,
-                                fontSize: 10.5,
-                                height: 1.45,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Spacer(),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: <Widget>[
-                        _buildHeaderMetric(
-                          icon: Icons.inventory_rounded,
-                          value: '${productStats['total'] ?? products.length}',
-                          label: 'إجمالي المنتجات',
-                          color: AppColors.gold,
-                        ),
-                        const SizedBox(width: 8),
-                        _buildHeaderMetric(
-                          icon: Icons.sell_rounded,
-                          value: '${productStats['priced'] ?? 0}',
-                          label: 'تم تسعيرها',
-                          color: const Color(0xFF72D6A0),
-                        ),
-                        const SizedBox(width: 8),
-                        _buildHeaderMetric(
-                          icon: Icons.pending_actions_rounded,
-                          value: '${productStats['unpriced'] ?? 0}',
-                          label: 'تحتاج تسعير',
-                          color: const Color(0xFFF6C768),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: <Widget>[
-                        if (_canOpenPriceList)
-                          _headerAction(
-                            label: 'قائمة الأسعار',
-                            icon: Icons.sell_rounded,
-                            onTap: _openPriceList,
-                            primary: true,
-                          ),
-                        if (_canAdd) ...<Widget>[
-                          if (_canOpenPriceList) const SizedBox(width: 8),
-                          _headerAction(
-                            label: 'منتج جديد',
-                            icon: Icons.add_rounded,
-                            onTap: _openAddProduct,
-                            primary: true,
-                          ),
-                        ],
-                        if (_canStockEntry) ...<Widget>[
-                          if (_canAdd || _canOpenPriceList) const SizedBox(width: 8),
-                          _headerAction(
-                            label: 'إضافة رصيد',
-                            icon: Icons.add_box_rounded,
-                            onTap: _openStockEntry,
-                          ),
-                        ],
-                        if (_canExport) ...<Widget>[
-                          const SizedBox(width: 8),
-                          _headerAction(
-                            label: _isExporting ? 'جاري التصدير' : 'تصدير Excel',
-                            icon: Icons.file_download_rounded,
-                            onTap: _isExporting ? null : _exportToExcel,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeaderMetric({
-    required IconData icon,
-    required String value,
-    required String label,
-    required Color color,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.09),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withOpacity(0.12)),
-      ),
-      child: Row(
-        children: <Widget>[
-          Icon(icon, color: color, size: 17),
-          const SizedBox(width: 7),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                value,
-                style: GoogleFonts.cairo(
+        appBar: AppBar(
+          leading: const AppDrawerMenuButton(),
+          title: Text(
+            'إدارة المنتجات',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                  height: 1.1,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
                 ),
+          ),
+          backgroundColor: AppColors.navy,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          iconTheme: const IconThemeData(color: Colors.white),
+          actions: <Widget>[
+            // أيقونة «طلبات تعديل الأسعار» محذوفة من كل المداخل
+            // المرئية بقرار المالك (2026-12-02) — الشاشة باقية
+            // لمن يملك صلاحيتها.
+            IconButton(
+              tooltip: 'تحديث',
+              onPressed: _isRefreshing ? null : _refreshAll,
+              icon: _isRefreshing
+                  ? const SizedBox(
+                      width: 19,
+                      height: 19,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.refresh_rounded),
+            ),
+          ],
+        ),
+        body: NotificationListener<ScrollNotification>(
+          onNotification: (ScrollNotification notification) {
+            // طيّ الترويسة بعد تجاوز ٩٠px من التمرير العمودي للقائمة
+            if (notification.metrics.axis == Axis.vertical) {
+              final bool collapsed = notification.metrics.pixels > 90;
+              if (collapsed != _headerCollapsed) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) {
+                    setState(() => _headerCollapsed = collapsed);
+                  }
+                });
+              }
+            }
+            return false;
+          },
+          child: Column(
+            children: <Widget>[
+              // ثابت دائمًا: بحث مصغّر + تصفية + تبديل العرض + منتج جديد
+              _buildCompactBar(),
+              // ينطوي عند التمرير: بطاقة المرساة + تبويبات الحالات +
+              // بانر نطاق المخزن (عند اختيار مخزن محدد فقط)
+              AnimatedCrossFade(
+                duration: const Duration(milliseconds: 220),
+                sizeCurve: Curves.easeOut,
+                crossFadeState: _headerCollapsed
+                    ? CrossFadeState.showSecond
+                    : CrossFadeState.showFirst,
+                firstChild: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    _buildAnchorCard(),
+                    _buildStatTabs(),
+                    if (selectedWarehouseId != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                        child: _buildScopeBanner(),
+                      ),
+                  ],
+                ),
+                secondChild: const SizedBox(width: double.infinity),
               ),
-              Text(
-                label,
-                style: GoogleFonts.cairo(
-                  color: Colors.white60,
-                  fontSize: 8.5,
-                ),
+              Expanded(child: _buildProductsBody()),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// بطاقة المرساة الكحلية المدمجة — ثابتة أعلى الشاشة: العنوان ورقاقة
+  /// الإجمالي الذهبية وسطر إحصاءات رفيع وزر «منتج جديد» الذهبي، وتحتها
+  /// إجراءات الترويسة السابقة (قائمة الأسعار/إضافة رصيد/تصدير) كأزرار
+  /// ممتلئة داخل البطاقة نفسها — لا زر عائم بعد الآن.
+  Widget _buildAnchorCard() {
+    final textTheme = Theme.of(context).textTheme;
+    final int total = _statValue('total', products.length);
+    final int priced = _statValue('priced', 0);
+    final int unpriced = _statValue('unpriced', 0);
+    final bool hasSecondaryActions =
+        _canOpenPriceList || _canStockEntry || _canExport;
+
+    return _StaggeredItem(
+      index: 0,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: AppGradients.identityHeader,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.navyDark.withValues(alpha: 0.25),
+                blurRadius: 14,
+                offset: const Offset(0, 6),
               ),
             ],
           ),
-        ],
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+            child: Stack(
+              children: [
+                PositionedDirectional(
+                  top: -34,
+                  start: -34,
+                  child: _anchorRing(80, 0.10),
+                ),
+                PositionedDirectional(
+                  top: -60,
+                  start: -60,
+                  child: _anchorRing(132, 0.06),
+                ),
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      'كتالوج المنتجات',
+                                      style: textTheme.titleMedium?.copyWith(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.gold,
+                                        borderRadius: BorderRadius.circular(
+                                            AppRadius.pill),
+                                      ),
+                                      child: Text(
+                                        '$total منتج',
+                                        style:
+                                            textTheme.labelMedium?.copyWith(
+                                          color: AppColors.navy,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Text.rich(
+                                  TextSpan(
+                                    children: [
+                                      _anchorStat('إجمالي', total),
+                                      _anchorStatSep(),
+                                      _anchorStat('مسعّرة', priced),
+                                      _anchorStatSep(),
+                                      _anchorStat('بدون سعر', unpriced),
+                                    ],
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (_canAdd) ...[
+                            const SizedBox(width: 10),
+                            Material(
+                              color: AppColors.gold,
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.pill),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: _openAddProduct,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 9,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.add_rounded,
+                                        size: 17,
+                                        color: AppColors.navy,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'منتج جديد',
+                                        style:
+                                            textTheme.labelLarge?.copyWith(
+                                          color: AppColors.navy,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (hasSecondaryActions) ...[
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              if (_canOpenPriceList)
+                                _anchorActionPill(
+                                  label: 'قائمة الأسعار',
+                                  icon: Icons.sell_rounded,
+                                  onTap: _openPriceList,
+                                ),
+                              if (_canStockEntry)
+                                _anchorActionPill(
+                                  label: 'إضافة رصيد',
+                                  icon: Icons.add_box_rounded,
+                                  onTap: _openStockEntry,
+                                ),
+                              if (_canExport)
+                                _anchorActionPill(
+                                  label: _isExporting
+                                      ? 'جاري التصدير'
+                                      : 'تصدير Excel',
+                                  icon: Icons.file_download_rounded,
+                                  onTap: _isExporting ? null : _exportToExcel,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                PositionedDirectional(
+                  bottom: 0,
+                  start: 0,
+                  end: 0,
+                  child: Container(
+                    height: 2,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          AppColors.gold.withValues(alpha: 0.6),
+                          AppColors.goldLight.withValues(alpha: 0.6),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  Widget _headerAction({
+  /// حلقة زخرفية ذهبية خافتة لبطاقة المرساة (حدّ خارجي فقط، بلا تعبئة)
+  Widget _anchorRing(double size, double alpha) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: AppColors.gold.withValues(alpha: alpha),
+          width: 1.5,
+        ),
+      ),
+    );
+  }
+
+  /// جزء إحصاء واحد في سطر بطاقة المرساة الرفيع: التسمية بيضاء خافتة
+  /// والعدد ذهبي فاتح عريض، بحجم 11
+  TextSpan _anchorStat(String label, int count) {
+    final base = Theme.of(context).textTheme.labelSmall;
+    return TextSpan(
+      children: [
+        TextSpan(
+          text: '$label ',
+          style: base?.copyWith(
+            color: Colors.white.withValues(alpha: 0.7),
+            fontSize: 11,
+          ),
+        ),
+        TextSpan(
+          text: '$count',
+          style: base?.copyWith(
+            color: AppColors.goldLight,
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// فاصل نقطي بين إحصاءات سطر بطاقة المرساة
+  TextSpan _anchorStatSep() {
+    return TextSpan(
+      text: '  ·  ',
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: AppColors.goldLight.withValues(alpha: 0.6),
+            fontSize: 11,
+          ),
+    );
+  }
+
+  /// زر ممتلئ ثانوي على سطح البطاقة الكحلي: تعبئة بيضاء خافتة وحدّ
+  /// خافت وأيقونة ذهبية فاتحة ونص أبيض.
+  Widget _anchorActionPill({
     required String label,
     required IconData icon,
     required VoidCallback? onTap,
-    bool primary = false,
   }) {
+    final textTheme = Theme.of(context).textTheme;
     return Material(
-      color: Colors.transparent,
+      color: Colors.white.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(11),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: primary ? AppColors.gold : Colors.white.withOpacity(0.10),
-            borderRadius: BorderRadius.circular(11),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
             border: Border.all(
-              color: primary
-                  ? AppColors.gold
-                  : Colors.white.withOpacity(0.20),
+              color: Colors.white.withValues(alpha: 0.18),
             ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(
-                icon,
-                size: 15,
-                color: primary ? AppColors.navy : AppColors.goldLight,
-              ),
+            children: [
+              Icon(icon, size: 15, color: AppColors.goldLight),
               const SizedBox(width: 6),
               Text(
                 label,
-                style: GoogleFonts.cairo(
-                  color: primary ? AppColors.navy : Colors.white,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
+                style: textTheme.labelMedium?.copyWith(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -959,176 +1145,235 @@ class _ProductsScreenState extends State<ProductsScreen> {
     );
   }
 
-  Widget _buildSearchAndFilter() {
+  /// الشريط المصغّر الثابت أعلى القائمة (يبقى عند طيّ الترويسة):
+  /// بحث + زر التصفية + تبديل العرض + زر «منتج جديد» الذهبي.
+  /// حقل البحث هو نفسه حقل الشاشة (المتحكم نفسه) فلا تضيع الكتابة
+  /// عند الطيّ والفتح.
+  Widget _buildCompactBar() {
+    final darkBorder = _isDark
+        ? BorderSide(color: Colors.white.withValues(alpha: 0.12))
+        : BorderSide.none;
+    final textTheme = Theme.of(context).textTheme;
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 12, 12, 7),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: _cardColor,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.divider(_isDark)),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: Colors.black.withOpacity(_isDark ? 0.12 : 0.04),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      color: AppColors.surface(_isDark),
+      child: Row(
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  style: GoogleFonts.cairo(
-                    color: _textColor,
-                    fontSize: 13,
-                  ),
-                  onChanged: _onSearch,
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    hintText: 'بحث بالاسم أو العميل أو كود المنتج',
-                    hintStyle: GoogleFonts.cairo(
-                      color: AppColors.textHint(_isDark),
-                      fontSize: 11,
-                    ),
-                    prefixIcon: const Icon(
-                      Icons.search_rounded,
-                      color: AppColors.goldDark,
-                      size: 20,
-                    ),
-                    suffixIcon: searchQuery.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'مسح البحث',
-                            onPressed: () {
-                              _searchController.clear();
-                              _onSearch('');
-                            },
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                          ),
-                    filled: true,
-                    fillColor: AppColors.inputFill(_isDark),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(13),
-                      borderSide: BorderSide.none,
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(13),
-                      borderSide: BorderSide(
-                        color: AppColors.divider(_isDark),
+          Expanded(
+            child: TextField(
+              controller: _searchController,
+              style: textTheme.bodyLarge?.copyWith(color: _textColor),
+              onChanged: _onSearch,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: 'بحث بالاسم أو العميل أو كود المنتج',
+                hintStyle: textTheme.bodyMedium?.copyWith(
+                  color: _isDark
+                      ? AppColors.textSecondary(_isDark)
+                      : AppColors.textHint(_isDark),
+                ),
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  color: AppColors.gold,
+                  size: 20,
+                ),
+                suffixIcon: searchQuery.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'مسح البحث',
+                        onPressed: () {
+                          _searchController.clear();
+                          _onSearch('');
+                        },
+                        icon: const Icon(Icons.close_rounded, size: 18),
                       ),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(13),
-                      borderSide: const BorderSide(
-                        color: AppColors.gold,
-                        width: 1.4,
-                      ),
-                    ),
+                filled: true,
+                fillColor: _isDark
+                    ? AppColors.card(_isDark)
+                    : AppColors.inputFill(_isDark),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  borderSide: darkBorder,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  borderSide: darkBorder,
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  borderSide: BorderSide(color: ThemeService().accentColor),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 11,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          _buildFilterButton(),
+          const SizedBox(width: 8),
+          _buildViewToggle(),
+          if (_canAdd) ...<Widget>[
+            const SizedBox(width: 8),
+            Material(
+              color: AppColors.gold,
+              borderRadius: BorderRadius.circular(13),
+              child: InkWell(
+                onTap: _openAddProduct,
+                borderRadius: BorderRadius.circular(13),
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    Icons.add_rounded,
+                    color: AppColors.navy,
+                    size: 24,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              _buildFilterButton(),
-              const SizedBox(width: 8),
-              _buildViewToggle(),
-            ],
-          ),
-          const SizedBox(height: 10),
-          _buildScopeBanner(),
-          const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: <Widget>[
-                _statChip(
-                  label: 'الكل',
-                  count: _statValue('total', products.length),
-                  active: pricedFilter == 'all',
-                  icon: Icons.apps_rounded,
-                  color: AppColors.navyLight,
-                  onTap: () {
-                    setState(() => pricedFilter = 'all');
-                    fetchProducts();
-                  },
-                ),
-                const SizedBox(width: 8),
-                _statChip(
-                  label: 'مسعرة',
-                  count: _statValue('priced', 0),
-                  active: pricedFilter == 'priced',
-                  icon: Icons.check_circle_rounded,
-                  color: const Color(0xFF22A06B),
-                  onTap: () {
-                    setState(() => pricedFilter = 'priced');
-                    fetchProducts();
-                  },
-                ),
-                const SizedBox(width: 8),
-                _statChip(
-                  label: 'بدون سعر',
-                  count: _statValue('unpriced', 0),
-                  active: pricedFilter == 'unpriced',
-                  icon: Icons.price_check_rounded,
-                  color: Colors.orange.shade700,
-                  onTap: () {
-                    setState(() => pricedFilter = 'unpriced');
-                    fetchProducts();
-                  },
-                ),
-                const SizedBox(width: 8),
-                _statChip(
-                  label: 'منتجات المعرض',
-                  count: _statValue('showroom', 0),
-                  active: ownershipFilter == 'showroom',
-                  icon: Icons.storefront_rounded,
-                  color: const Color(0xFF8B5CF6),
-                  onTap: () {
-                    setState(() {
-                      ownershipFilter = ownershipFilter == 'showroom'
-                          ? 'all'
-                          : 'showroom';
-                    });
-                    fetchProducts();
-                  },
-                ),
-                if (_activeFilterCount > 0 || searchQuery.isNotEmpty) ...<Widget>[
-                  const SizedBox(width: 8),
-                  ActionChip(
-                    avatar: const Icon(
-                      Icons.filter_alt_off_rounded,
-                      color: Colors.red,
-                      size: 17,
-                    ),
-                    label: Text(
-                      'مسح الفلاتر',
-                      style: GoogleFonts.cairo(
-                        color: Colors.red.shade700,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    backgroundColor: Colors.red.withOpacity(0.07),
-                    side: BorderSide(color: Colors.red.withOpacity(0.22)),
-                    onPressed: clearAllFilters,
-                  ),
-                ],
-              ],
             ),
-          ),
-          if (_canToggleCostPrices) ...<Widget>[
-            const SizedBox(height: 10),
-            _buildPriceModeSelector(),
           ],
         ],
       ),
-    ).animate().fadeIn(duration: 300.ms).slideY(begin: -0.04, end: 0);
+    );
+  }
+
+  /// تبويبات الحالات النصية بعدّادات — بنمط تبويبات شاشة الموظفين
+  /// (نص + عدّاد، والنشط بخط ذهبي سفلي) بدل رقائق الإحصاء القديمة:
+  /// الكل / مسعّرة / بدون سعر / منتجات المعرض
+  Widget _buildStatTabs() {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface(_isDark),
+        border: Border(
+          bottom: BorderSide(color: AppColors.divider(_isDark)),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: _statTab(
+              label: 'الكل',
+              count: _statValue('total', products.length),
+              active: pricedFilter == 'all' && ownershipFilter == 'all',
+              onTap: () {
+                setState(() {
+                  pricedFilter = 'all';
+                  ownershipFilter = 'all';
+                });
+                fetchProducts();
+              },
+            ),
+          ),
+          Expanded(
+            child: _statTab(
+              label: 'مسعرة',
+              count: _statValue('priced', 0),
+              active: pricedFilter == 'priced',
+              onTap: () {
+                setState(() => pricedFilter = 'priced');
+                fetchProducts();
+              },
+            ),
+          ),
+          Expanded(
+            child: _statTab(
+              label: 'بدون سعر',
+              count: _statValue('unpriced', 0),
+              active: pricedFilter == 'unpriced',
+              onTap: () {
+                setState(() => pricedFilter = 'unpriced');
+                fetchProducts();
+              },
+            ),
+          ),
+          Expanded(
+            child: _statTab(
+              label: 'المعرض',
+              count: _statValue('showroom', 0),
+              active: ownershipFilter == 'showroom',
+              onTap: () {
+                setState(() {
+                  ownershipFilter =
+                      ownershipFilter == 'showroom' ? 'all' : 'showroom';
+                });
+                fetchProducts();
+              },
+            ),
+          ),
+          if (_activeFilterCount > 0 || searchQuery.isNotEmpty)
+            IconButton(
+              tooltip: 'مسح الفلاتر',
+              onPressed: clearAllFilters,
+              icon: Icon(
+                Icons.filter_alt_off_rounded,
+                color: _errorColor,
+                size: 19,
+              ),
+              constraints:
+                  const BoxConstraints(minWidth: 40, minHeight: 40),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statTab({
+    required String label,
+    required int count,
+    required bool active,
+    required VoidCallback onTap,
+  }) {
+    final Color activeColor =
+        _isDark ? AppColors.gold : AppColors.goldDark;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: active ? activeColor : Colors.transparent,
+              width: 2,
+            ),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: active ? activeColor : _secondaryTextColor,
+                  fontSize: 12,
+                  fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              '$count',
+              style: TextStyle(
+                color: active ? activeColor : _textColor,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildFilterButton() {
+    final textTheme = Theme.of(context).textTheme;
     return Stack(
       clipBehavior: Clip.none,
       children: <Widget>[
@@ -1142,19 +1387,19 @@ class _ProductsScreenState extends State<ProductsScreen> {
               height: 48,
               decoration: BoxDecoration(
                 color: _activeFilterCount > 0
-                    ? AppColors.gold.withOpacity(0.13)
+                    ? AppColors.gold.withValues(alpha: 0.13)
                     : AppColors.inputFill(_isDark),
                 borderRadius: BorderRadius.circular(13),
                 border: Border.all(
                   color: _activeFilterCount > 0
-                      ? AppColors.gold.withOpacity(0.55)
+                      ? AppColors.gold.withValues(alpha: 0.55)
                       : AppColors.divider(_isDark),
                 ),
               ),
               child: Icon(
                 Icons.tune_rounded,
                 color: _activeFilterCount > 0
-                    ? AppColors.goldDark
+                    ? (_isDark ? AppColors.gold : AppColors.goldDark)
                     : _secondaryTextColor,
               ),
             ),
@@ -1174,7 +1419,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
               ),
               child: Text(
                 '$_activeFilterCount',
-                style: GoogleFonts.cairo(
+                style: textTheme.labelSmall?.copyWith(
                   color: Colors.white,
                   fontSize: 9,
                   fontWeight: FontWeight.w800,
@@ -1186,58 +1431,49 @@ class _ProductsScreenState extends State<ProductsScreen> {
     );
   }
 
+  /// مفتاح تبديل طريقة العرض: بطاقات / شبكة / مدمجة — بنمط الموظفين
+  /// حرفيًا (حبة بحاويات دائرية؛ المختار ذهبي ليليًا وكحلي نهاريًا)
+  /// ويُحفظ اختيار المستخدم في تفضيلات الجهاز.
   Widget _buildViewToggle() {
     return Container(
-      height: 48,
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: AppColors.inputFill(_isDark),
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: AppColors.divider(_isDark)),
+        color: _isDark ? AppColors.card(_isDark) : AppColors.inputFill(_isDark),
+        borderRadius: BorderRadius.circular(999),
+        border: _isDark
+            ? Border.all(color: Colors.white.withValues(alpha: 0.12))
+            : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          _viewToggleButton(
-            icon: Icons.view_agenda_rounded,
-            selected: !_isGridView,
-            tooltip: 'عرض قائمة',
-            onTap: () => setState(() => _isGridView = false),
-          ),
-          _viewToggleButton(
-            icon: Icons.grid_view_rounded,
-            selected: _isGridView,
-            tooltip: 'عرض شبكة',
-            onTap: () => setState(() => _isGridView = true),
-          ),
+        children: [
+          _viewToggleButton(Icons.view_agenda_rounded, 'cards'),
+          _viewToggleButton(Icons.grid_view_rounded, 'grid'),
+          _viewToggleButton(Icons.view_list_rounded, 'compact'),
         ],
       ),
     );
   }
 
-  Widget _viewToggleButton({
-    required IconData icon,
-    required bool selected,
-    required String tooltip,
-    required VoidCallback onTap,
-  }) {
-    return Tooltip(
-      message: tooltip,
+  Widget _viewToggleButton(IconData icon, String mode) {
+    final selected = _viewMode == mode;
+    return Material(
+      color: selected
+          ? (_isDark ? AppColors.gold : AppColors.navy)
+          : Colors.transparent,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(9),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          width: 32,
-          height: 38,
-          decoration: BoxDecoration(
-            color: selected ? AppColors.navy : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
-          ),
+        onTap: () => _setViewMode(mode),
+        child: SizedBox(
+          width: 34,
+          height: 34,
           child: Icon(
             icon,
-            size: 17,
-            color: selected ? Colors.white : _secondaryTextColor,
+            size: 18,
+            color: selected
+                ? (_isDark ? AppColors.navy : Colors.white)
+                : AppColors.textSecondary(_isDark),
           ),
         ),
       ),
@@ -1247,22 +1483,24 @@ class _ProductsScreenState extends State<ProductsScreen> {
   Widget _buildScopeBanner() {
     final bool scoped =
         selectedBranchId != null || selectedWarehouseId != null;
+    final Color accent = scoped
+        ? _infoColor
+        : (_isDark ? AppColors.gold : AppColors.goldDark);
+    final Color tint = scoped ? AppColors.info : AppColors.gold;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
       decoration: BoxDecoration(
-        color: (scoped ? const Color(0xFF3B82F6) : AppColors.gold)
-            .withOpacity(0.08),
+        color: tint.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(11),
         border: Border.all(
-          color: (scoped ? const Color(0xFF3B82F6) : AppColors.gold)
-              .withOpacity(0.22),
+          color: tint.withValues(alpha: 0.22),
         ),
       ),
       child: Row(
         children: <Widget>[
           Icon(
             scoped ? Icons.location_on_rounded : Icons.public_rounded,
-            color: scoped ? const Color(0xFF3B82F6) : AppColors.goldDark,
+            color: accent,
             size: 17,
           ),
           const SizedBox(width: 7),
@@ -1271,12 +1509,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
               _getInventoryScopeDescription(),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.cairo(
-                color: _secondaryTextColor,
-                fontSize: 9.8,
-                fontWeight: FontWeight.w600,
-                height: 1.4,
-              ),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: _secondaryTextColor,
+                    fontSize: 9.8,
+                    fontWeight: FontWeight.w600,
+                    height: 1.4,
+                  ),
             ),
           ),
         ],
@@ -1284,58 +1522,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
     );
   }
 
-  Widget _statChip({
-    required String label,
-    required int count,
-    required bool active,
-    required IconData icon,
-    required Color color,
-    required VoidCallback onTap,
+  /// مبدّل عرض الأسعار (بيع/تكلفة) — بالصلاحية دائمًا، ويعيش الآن
+  /// داخل ورقة الفلاتر بقرار التصميم المعتمد؛ يُستخدم بحالة مؤقتة
+  /// داخل الورقة وبحالة الشاشة عند التطبيق
+  Widget _priceModeSelector({
+    required bool showCost,
+    required ValueChanged<bool> onChanged,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-          color: active ? color.withOpacity(0.13) : AppColors.inputFill(_isDark),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: active
-                ? color.withOpacity(0.40)
-                : AppColors.divider(_isDark),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(icon, color: color, size: 16),
-            const SizedBox(width: 6),
-            Text(
-              '$count',
-              style: GoogleFonts.cairo(
-                color: active ? color : _textColor,
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: GoogleFonts.cairo(
-                color: active ? color : _secondaryTextColor,
-                fontSize: 9.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPriceModeSelector() {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
@@ -1349,16 +1542,16 @@ class _ProductsScreenState extends State<ProductsScreen> {
             child: _priceModeButton(
               label: 'أسعار البيع',
               icon: Icons.sell_rounded,
-              selected: !_showCostPrices,
-              onTap: () => setState(() => _showCostPrices = false),
+              selected: !showCost,
+              onTap: () => onChanged(false),
             ),
           ),
           Expanded(
             child: _priceModeButton(
               label: 'أسعار التكلفة',
               icon: Icons.factory_rounded,
-              selected: _showCostPrices,
-              onTap: () => setState(() => _showCostPrices = true),
+              selected: showCost,
+              onTap: () => onChanged(true),
             ),
           ),
         ],
@@ -1372,6 +1565,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
     required bool selected,
     required VoidCallback onTap,
   }) {
+    final Color selectedBg = _isDark ? AppColors.gold : AppColors.navy;
+    final Color selectedFg = _isDark ? AppColors.navy : Colors.white;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(9),
@@ -1379,7 +1574,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? AppColors.navy : Colors.transparent,
+          color: selected ? selectedBg : Colors.transparent,
           borderRadius: BorderRadius.circular(9),
         ),
         child: Row(
@@ -1388,16 +1583,16 @@ class _ProductsScreenState extends State<ProductsScreen> {
             Icon(
               icon,
               size: 16,
-              color: selected ? AppColors.gold : _secondaryTextColor,
+              color: selected ? selectedFg : _secondaryTextColor,
             ),
             const SizedBox(width: 6),
             Text(
               label,
-              style: GoogleFonts.cairo(
-                color: selected ? Colors.white : _secondaryTextColor,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-              ),
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: selected ? selectedFg : _secondaryTextColor,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                  ),
             ),
           ],
         ),
@@ -1412,6 +1607,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     int? tempWarehouseId = selectedWarehouseId;
     String tempOwnership = ownershipFilter;
     String tempPriced = pricedFilter;
+    bool tempShowCost = _showCostPrices;
 
     final bool? applied = await showModalBottomSheet<bool>(
       context: context,
@@ -1422,6 +1618,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
           textDirection: TextDirection.rtl,
           child: StatefulBuilder(
             builder: (BuildContext context, StateSetter sheetSetState) {
+              final textTheme = Theme.of(context).textTheme;
               final List<dynamic> availableWarehouses = tempBranchId == null
                   ? allWarehouses
                   : allWarehouses.where((dynamic warehouse) {
@@ -1474,12 +1671,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
                             width: 40,
                             height: 40,
                             decoration: BoxDecoration(
-                              color: AppColors.gold.withOpacity(0.12),
+                              color: AppColors.gold.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.tune_rounded,
-                              color: AppColors.goldDark,
+                              color:
+                                  _isDark ? AppColors.gold : AppColors.goldDark,
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -1489,7 +1687,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                               children: <Widget>[
                                 Text(
                                   'تصفية المنتجات',
-                                  style: GoogleFonts.cairo(
+                                  style: textTheme.titleMedium?.copyWith(
                                     color: _textColor,
                                     fontSize: 16,
                                     fontWeight: FontWeight.w800,
@@ -1497,7 +1695,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                 ),
                                 Text(
                                   'يمكن دمج أكثر من فلتر للوصول للنتيجة المطلوبة',
-                                  style: GoogleFonts.cairo(
+                                  style: textTheme.bodySmall?.copyWith(
                                     color: _secondaryTextColor,
                                     fontSize: 10,
                                   ),
@@ -1655,6 +1853,29 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                   () => tempWarehouseId = value,
                                 ),
                               ),
+                              // مبدّل البيع/التكلفة — بالصلاحية، وانتقل
+                              // إلى ورقة الفلاتر بقرار التصميم المعتمد
+                              if (_canToggleCostPrices) ...<Widget>[
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Text(
+                                    'عرض الأسعار في القائمة',
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: _secondaryTextColor,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 7),
+                                _priceModeSelector(
+                                  showCost: tempShowCost,
+                                  onChanged: (bool value) => sheetSetState(
+                                    () => tempShowCost = value,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                              ],
                             ],
                           ),
                         ),
@@ -1671,6 +1892,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                 tempWarehouseId = null;
                                 tempOwnership = 'all';
                                 tempPriced = 'all';
+                                tempShowCost = false;
                               }),
                               icon: const Icon(
                                 Icons.filter_alt_off_rounded,
@@ -1678,7 +1900,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                               ),
                               label: Text(
                                 'إعادة ضبط',
-                                style: GoogleFonts.cairo(
+                                style: textTheme.labelLarge?.copyWith(
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -1699,7 +1921,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                               icon: const Icon(Icons.check_rounded, size: 19),
                               label: Text(
                                 'تطبيق الفلاتر',
-                                style: GoogleFonts.cairo(
+                                style: textTheme.labelLarge?.copyWith(
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
@@ -1725,6 +1947,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
       selectedWarehouseId = tempWarehouseId;
       ownershipFilter = tempOwnership;
       pricedFilter = tempPriced;
+      _showCostPrices = tempShowCost;
       warehouses = tempBranchId == null
           ? List<dynamic>.from(allWarehouses)
           : allWarehouses.where((dynamic warehouse) {
@@ -1754,6 +1977,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     ];
     final bool valueExists = value == null ||
         effectiveItems.any((DropdownMenuItem<T> item) => item.value == value);
+    final textTheme = Theme.of(context).textTheme;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -1764,14 +1988,21 @@ class _ProductsScreenState extends State<ProductsScreen> {
         onChanged: onChanged,
         icon: const Icon(Icons.keyboard_arrow_down_rounded),
         dropdownColor: _cardColor,
-        style: GoogleFonts.cairo(color: _textColor, fontSize: 12.5),
+        style: textTheme.bodyMedium?.copyWith(
+          color: _textColor,
+          fontSize: 12.5,
+        ),
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: GoogleFonts.cairo(
+          labelStyle: textTheme.bodySmall?.copyWith(
             color: _secondaryTextColor,
             fontSize: 11.5,
           ),
-          prefixIcon: Icon(icon, color: AppColors.goldDark, size: 19),
+          prefixIcon: Icon(
+            icon,
+            color: _isDark ? AppColors.gold : AppColors.goldDark,
+            size: 19,
+          ),
           filled: true,
           fillColor: AppColors.inputFill(_isDark),
           border: OutlineInputBorder(
@@ -1795,143 +2026,51 @@ class _ProductsScreenState extends State<ProductsScreen> {
     if (loading) {
       return const AppLoading(message: 'جاري تحميل المنتجات...');
     }
-
     if (_errorMessage != null) return _buildErrorState();
     if (products.isEmpty) return _buildEmptyState();
-    return _isGridView ? _buildProductsGrid() : _buildProductsList();
+    switch (_viewMode) {
+      case 'grid':
+        return _buildProductsGrid();
+      case 'compact':
+        return _buildProductsCompact();
+      default:
+        return _buildProductsList();
+    }
   }
 
   Widget _buildErrorState() {
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 430),
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: _cardColor,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: Colors.red.withOpacity(0.24)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  color: Colors.red.withOpacity(0.11),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.cloud_off_rounded,
-                  color: Colors.red.shade400,
-                  size: 30,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'تعذر تحميل المنتجات',
-                style: GoogleFonts.cairo(
-                  color: _textColor,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _errorMessage!,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.cairo(
-                  color: _secondaryTextColor,
-                  fontSize: 11.5,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 18),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.navy,
-                  foregroundColor: Colors.white,
-                ),
-                onPressed: _loadAll,
-                icon: const Icon(Icons.refresh_rounded),
-                label: Text('إعادة المحاولة', style: GoogleFonts.cairo()),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return AppError(
+      message: _errorMessage!,
+      onRetry: _loadAll,
+      retryLabel: 'إعادة المحاولة',
     );
   }
 
   Widget _buildEmptyState() {
+    final bool hasFilters = _activeFilterCount > 0 || searchQuery.isNotEmpty;
     return RefreshIndicator(
       color: AppColors.gold,
       onRefresh: _refreshAll,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(24),
-        children: <Widget>[
-          SizedBox(height: MediaQuery.sizeOf(context).height * 0.08),
-          Center(
-            child: Container(
-              width: 82,
-              height: 82,
-              decoration: BoxDecoration(
-                color: AppColors.gold.withOpacity(0.10),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.inventory_2_outlined,
-                color: AppColors.goldDark,
-                size: 42,
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          Text(
-            'لا توجد منتجات مطابقة',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.cairo(
-              color: _textColor,
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 7),
-          Text(
-            _activeFilterCount > 0 || searchQuery.isNotEmpty
-                ? 'جرّب تعديل البحث أو مسح الفلاتر الحالية.'
-                : 'لم يتم تسجيل منتجات حتى الآن.',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.cairo(
-              color: _secondaryTextColor,
-              fontSize: 12,
-            ),
-          ),
-          const SizedBox(height: 17),
-          if (_activeFilterCount > 0 || searchQuery.isNotEmpty)
-            Center(
-              child: OutlinedButton.icon(
-                onPressed: clearAllFilters,
-                icon: const Icon(Icons.filter_alt_off_rounded),
-                label: Text('مسح الفلاتر', style: GoogleFonts.cairo()),
-              ),
-            )
-          else if (_canAdd)
-            Center(
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.navy,
-                  foregroundColor: Colors.white,
-                ),
-                onPressed: _openAddProduct,
-                icon: const Icon(Icons.add_rounded),
-                label: Text('إضافة منتج', style: GoogleFonts.cairo()),
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          return SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: AppEmpty(
+                icon: Icons.inventory_2_outlined,
+                message: 'لا توجد منتجات مطابقة',
+                hint: hasFilters
+                    ? 'جرّب تعديل البحث أو مسح الفلاتر الحالية.'
+                    : 'لم يتم تسجيل منتجات حتى الآن.',
+                onRefresh: hasFilters
+                    ? clearAllFilters
+                    : (_canAdd ? _openAddProduct : null),
+                refreshLabel: hasFilters ? 'مسح الفلاتر' : 'إضافة منتج',
               ),
             ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -1942,7 +2081,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
       color: AppColors.gold,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(12, 7, 12, 92),
+        padding: const EdgeInsets.fromLTRB(12, 7, 12, 24),
         itemCount: products.length,
         itemBuilder: (BuildContext context, int index) {
           final Map<String, dynamic> product =
@@ -1964,10 +2103,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
               : constraints.maxWidth >= 700
                   ? 3
                   : 2;
-          final double cardHeight = constraints.maxWidth < 390 ? 354 : 366;
+          // ارتفاع على قدر المحتوى الطبيعي دون فجوة فارغة (حُذف
+          // الـ Spacer من البطاقة): صورة 123 + اسم بسطرين + سطر
+          // مجموعة وعميل + شارة حالة + سطر رصيد + صف أسعار أفقي
+          final double cardHeight = constraints.maxWidth < 390 ? 314 : 316;
           return GridView.builder(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(12, 7, 12, 92),
+            padding: const EdgeInsets.fromLTRB(12, 7, 12, 24),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
               mainAxisExtent: cardHeight,
@@ -1986,130 +2128,148 @@ class _ProductsScreenState extends State<ProductsScreen> {
     );
   }
 
-  Widget _buildProductCard(Map<String, dynamic> product, int index) {
+  /// العرض المدمج بنمط الموظفين: كتلة سطحية واحدة بحدّ الهوية
+  /// وصفوف بارتفاع 56 وفواصل شعرية بينها — صورة مصغرة واسم وسطر
+  /// (المجموعة • الرصيد) وشارة الحالة وزر الخيارات. البناء كسول
+  /// (ListView.builder) فلا تُبنى القائمة كاملة دفعة واحدة —
+  /// كان البناء الكامل سبب تجميد الشاشة مع الكتالوجات الكبيرة.
+  Widget _buildProductsCompact() {
+    return RefreshIndicator(
+      onRefresh: _refreshAll,
+      color: AppColors.gold,
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(12, 7, 12, 24),
+        itemCount: products.length,
+        itemBuilder: (BuildContext context, int index) {
+          final bool isFirst = index == 0;
+          final bool isLast = index == products.length - 1;
+          return Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface(_isDark),
+              borderRadius: BorderRadius.vertical(
+                top: isFirst
+                    ? const Radius.circular(AppRadius.lg)
+                    : Radius.zero,
+                bottom: isLast
+                    ? const Radius.circular(AppRadius.lg)
+                    : Radius.zero,
+              ),
+              border: Border(
+                left: BorderSide(color: AppColors.cardBorder(_isDark)),
+                right: BorderSide(color: AppColors.cardBorder(_isDark)),
+                top: isFirst
+                    ? BorderSide(color: AppColors.cardBorder(_isDark))
+                    : BorderSide.none,
+                bottom: isLast
+                    ? BorderSide(color: AppColors.cardBorder(_isDark))
+                    : BorderSide.none,
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (!isFirst)
+                  Divider(
+                    height: 1,
+                    indent: 60,
+                    color: AppColors.divider(_isDark),
+                  ),
+                _buildCompactRow(
+                  Map<String, dynamic>.from(products[index] as Map),
+                  index,
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildCompactRow(Map<String, dynamic> product, int index) {
+    final textTheme = Theme.of(context).textTheme;
     final String productName =
         (product['ProductName'] ?? 'بدون اسم').toString();
-    final String customerName =
-        (product['CustomerName'] ?? '').toString().trim();
     final String groupName = (product['GroupName'] ?? '').toString();
     final String? statusName = product['PricingStatusName']?.toString();
     final double stockQuantity =
         _asDouble(product['StockQuantity'] ?? product['QTY']);
+    final Color stockColor =
+        stockQuantity > 0 ? _successColor : _errorColor;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 11),
-      decoration: BoxDecoration(
-        color: _cardColor,
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: AppColors.divider(_isDark)),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: Colors.black.withOpacity(_isDark ? 0.12 : 0.035),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(17),
-          onTap: () => _openDetails(product),
-          onLongPress: () => _showProductOptions(product),
+    return _StaggeredItem(
+      index: index,
+      child: InkWell(
+        onTap: () => _openDetails(product),
+        onLongPress: () => _showProductOptions(product),
+        child: SizedBox(
+          height: 56,
           child: Padding(
-            padding: const EdgeInsets.all(11),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                _buildProductThumbnail(product, size: 76),
-                const SizedBox(width: 11),
+                _buildProductThumbnail(product, size: 40),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Expanded(
-                            child: Text(
-                              productName,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.cairo(
-                                color: _textColor,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w800,
-                                height: 1.35,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'خيارات المنتج',
-                            constraints: const BoxConstraints(
-                              minWidth: 34,
-                              minHeight: 34,
-                            ),
-                            padding: EdgeInsets.zero,
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => _showProductOptions(product),
-                            icon: Icon(
-                              Icons.more_vert_rounded,
-                              color: _secondaryTextColor,
-                              size: 20,
-                            ),
-                          ),
-                        ],
+                      Text(
+                        productName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleSmall?.copyWith(
+                          color: _textColor,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                      const SizedBox(height: 3),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 5,
-                        children: <Widget>[
-                          _smallInfoChip(
-                            icon: Icons.tag_rounded,
-                            label:
-                                '${product['ProductID'] ?? product['ProductId'] ?? '-'}',
-                            color: AppColors.navyLight,
-                          ),
-                          if (groupName.isNotEmpty)
-                            _smallInfoChip(
-                              icon: Icons.category_outlined,
-                              label: groupName,
-                              color: AppColors.goldDark,
-                            ),
-                          if (statusName != null && statusName.isNotEmpty)
-                            _statusBadge(statusName),
-                        ],
-                      ),
-                      if (customerName.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 6),
-                        Row(
-                          children: <Widget>[
-                            Icon(
-                              Icons.person_outline_rounded,
-                              size: 15,
-                              color: _secondaryTextColor,
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                customerName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.cairo(
-                                  color: _secondaryTextColor,
-                                  fontSize: 10.5,
-                                ),
+                      const SizedBox(height: 2),
+                      Text.rich(
+                        TextSpan(
+                          children: <InlineSpan>[
+                            if (groupName.isNotEmpty) ...<InlineSpan>[
+                              TextSpan(text: groupName),
+                              const TextSpan(text: '  •  '),
+                            ],
+                            TextSpan(
+                              text:
+                                  '${_getStockHeaderText()}: ${_formatQuantity(stockQuantity)}',
+                              style: TextStyle(
+                                color: stockColor,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ],
                         ),
-                      ],
-                      const SizedBox(height: 7),
-                      _buildStockLine(stockQuantity),
-                      const SizedBox(height: 8),
-                      _buildPackagePrices(product, compact: true),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: _secondaryTextColor,
+                          fontSize: 10.5,
+                        ),
+                      ),
                     ],
+                  ),
+                ),
+                if (statusName != null && statusName.isNotEmpty) ...<Widget>[
+                  const SizedBox(width: 6),
+                  _statusBadge(statusName),
+                ],
+                IconButton(
+                  tooltip: 'خيارات المنتج',
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
+                  padding: EdgeInsets.zero,
+                  onPressed: () => _showProductOptions(product),
+                  icon: Icon(
+                    Icons.more_vert_rounded,
+                    color: _secondaryTextColor,
+                    size: 19,
                   ),
                 ),
               ],
@@ -2117,19 +2277,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
           ),
         ),
       ),
-    )
-        .animate()
-        .fadeIn(
-          delay: Duration(milliseconds: (index > 8 ? 8 : index) * 35),
-          duration: 300.ms,
-        )
-        .slideY(begin: 0.04, end: 0);
+    );
   }
 
-  Widget _buildProductGridCard(
-    Map<String, dynamic> product,
-    int index,
-  ) {
+  Widget _buildProductCard(Map<String, dynamic> product, int index) {
+    final textTheme = Theme.of(context).textTheme;
     final String productName =
         (product['ProductName'] ?? 'بدون اسم').toString();
     final String customerName =
@@ -2139,127 +2291,301 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final double stockQuantity =
         _asDouble(product['StockQuantity'] ?? product['QTY']);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: _cardColor,
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: AppColors.divider(_isDark)),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: Colors.black.withOpacity(_isDark ? 0.13 : 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () => _openDetails(product),
+    // ترتيب البطاقة بنمط بطاقات الموظفين (قرار المالك 2026-12-02):
+    // حافة حالة عمودية 3px بطول البطاقة، ثم صورة مصغرة، فسطر الاسم
+    // تنتهي به شارة الحالة، فسطر (المجموعة • العميل)، فسطر الرصيد،
+    // ففاصل شعري، فصف الأسعار. سطح البطاقة من رمز الهوية نفسه.
+    return _StaggeredItem(
+      index: index,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 11),
+        child: GestureDetector(
           onLongPress: () => _showProductOptions(product),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Stack(
+          child: AppCard(
+            padding: const EdgeInsets.all(11),
+            radius: AppRadius.lg,
+            color: _cardColor,
+            onTap: () => _openDetails(product),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  _buildGridImage(product),
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.navy.withOpacity(0.88),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        '#${product['ProductID'] ?? product['ProductId'] ?? '-'}',
-                        style: GoogleFonts.cairo(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
+                  Container(
+                    width: 3,
+                    decoration: BoxDecoration(
+                      color: _statusColor(statusName),
+                      borderRadius: BorderRadius.circular(1.5),
                     ),
                   ),
-                  Positioned(
-                    top: 5,
-                    left: 5,
-                    child: IconButton.filledTonal(
-                      tooltip: 'خيارات المنتج',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => _showProductOptions(product),
-                      icon: const Icon(Icons.more_horiz_rounded, size: 18),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        _buildProductThumbnail(product, size: 76),
+                        const SizedBox(width: 11),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Row(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Expanded(
+                                    child: Text(
+                                      productName,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style:
+                                          textTheme.titleSmall?.copyWith(
+                                        color: _textColor,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  if (statusName != null &&
+                                      statusName.isNotEmpty)
+                                    _statusBadge(statusName),
+                                  IconButton(
+                                    tooltip: 'خيارات المنتج',
+                                    constraints: const BoxConstraints(
+                                      minWidth: 44,
+                                      minHeight: 44,
+                                    ),
+                                    padding: EdgeInsets.zero,
+                                    onPressed: () =>
+                                        _showProductOptions(product),
+                                    icon: Icon(
+                                      Icons.more_vert_rounded,
+                                      color: _secondaryTextColor,
+                                      size: 20,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 5,
+                                children: <Widget>[
+                                  _smallInfoChip(
+                                    icon: Icons.tag_rounded,
+                                    label:
+                                        '${product['ProductID'] ?? product['ProductId'] ?? '-'}',
+                                    // الرقاقة تُقرأ بالوضعين على سطح
+                                    // الهوية الجديد: ذهبي ليلًا وحبر
+                                    // نهارًا (كانت كحليًا فاتحًا يختفي
+                                    // فوق سطح البطاقة الليلي)
+                                    color: _isDark
+                                        ? AppColors.gold
+                                        : AppColors.navy,
+                                  ),
+                                  if (groupName.isNotEmpty)
+                                    _smallInfoChip(
+                                      icon: Icons.category_outlined,
+                                      label: groupName,
+                                      color: _isDark
+                                          ? AppColors.gold
+                                          : AppColors.goldDark,
+                                    ),
+                                ],
+                              ),
+                              if (customerName.isNotEmpty) ...<Widget>[
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.person_outline_rounded,
+                                      size: 15,
+                                      color: _secondaryTextColor,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        customerName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style:
+                                            textTheme.bodySmall?.copyWith(
+                                          color: _secondaryTextColor,
+                                          fontSize: 10.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              const SizedBox(height: 7),
+                              _buildStockLine(stockQuantity),
+                              const SizedBox(height: 8),
+                              Container(
+                                height: 1,
+                                color: AppColors.divider(_isDark),
+                              ),
+                              const SizedBox(height: 8),
+                              _buildPackagePrices(product, compact: true),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(9, 8, 9, 9),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        productName,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.cairo(
-                          color: _textColor,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          height: 1.3,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      if (groupName.isNotEmpty)
-                        Text(
-                          groupName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.cairo(
-                            color: AppColors.goldDark,
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      if (customerName.isNotEmpty)
-                        Text(
-                          customerName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.cairo(
-                            color: _secondaryTextColor,
-                            fontSize: 9.5,
-                          ),
-                        ),
-                      if (statusName != null && statusName.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 4),
-                        _statusBadge(statusName),
-                      ],
-                      const Spacer(),
-                      _buildStockLine(stockQuantity, compact: true),
-                      const SizedBox(height: 7),
-                      _buildPackagePrices(product, compact: false),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
-    )
-        .animate()
-        .fadeIn(
-          delay: Duration(milliseconds: (index > 10 ? 10 : index) * 30),
-          duration: 300.ms,
-        )
-        .scale(begin: const Offset(0.98, 0.98), end: const Offset(1, 1));
+    );
+  }
+
+  Widget _buildProductGridCard(
+    Map<String, dynamic> product,
+    int index,
+  ) {
+    final textTheme = Theme.of(context).textTheme;
+    final String productName =
+        (product['ProductName'] ?? 'بدون اسم').toString();
+    final String customerName =
+        (product['CustomerName'] ?? '').toString().trim();
+    final String groupName = (product['GroupName'] ?? '').toString();
+    final String? statusName = product['PricingStatusName']?.toString();
+    final double stockQuantity =
+        _asDouble(product['StockQuantity'] ?? product['QTY']);
+
+    return _StaggeredItem(
+      index: index,
+      child: Container(
+        decoration: BoxDecoration(
+          color: _cardColor,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          // حدّ البطاقة من رمز الهوية: ذهبي شعري ليلًا وبيج نهارًا
+          border: Border.all(color: AppColors.cardBorder(_isDark)),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: Colors.black.withValues(alpha: _isDark ? 0.13 : 0.04),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => _openDetails(product),
+            onLongPress: () => _showProductOptions(product),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Stack(
+                  children: <Widget>[
+                    _buildGridImage(product),
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.navy.withValues(alpha: 0.88),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          '#${product['ProductID'] ?? product['ProductId'] ?? '-'}',
+                          style: textTheme.labelSmall?.copyWith(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 2,
+                      left: 2,
+                      child: IconButton.filledTonal(
+                        tooltip: 'خيارات المنتج',
+                        // منطقة لمس 44px كاملة رغم صغر الأيقونة بصريًا
+                        constraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 44,
+                        ),
+                        onPressed: () => _showProductOptions(product),
+                        icon: const Icon(Icons.more_horiz_rounded, size: 18),
+                      ),
+                    ),
+                  ],
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(9, 8, 9, 9),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          productName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.titleSmall?.copyWith(
+                            color: _textColor,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            height: 1.3,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        if (groupName.isNotEmpty)
+                          Text(
+                            groupName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: _isDark
+                                  ? AppColors.gold
+                                  : AppColors.goldDark,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        if (customerName.isNotEmpty)
+                          Text(
+                            customerName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: _secondaryTextColor,
+                              fontSize: 9.5,
+                            ),
+                          ),
+                        if (statusName != null &&
+                            statusName.isNotEmpty) ...<Widget>[
+                          const SizedBox(height: 4),
+                          _statusBadge(statusName),
+                        ],
+                        // لا Spacer هنا: المحتوى يلي الشارة مباشرة
+                        // بسطر الرصيد ثم الأسعار (كانت الفجوة بين
+                        // «مسودة» و«إجمالي الرصيد» شكوى المالك)
+                        const SizedBox(height: 7),
+                        _buildStockLine(stockQuantity, compact: true),
+                        const SizedBox(height: 7),
+                        _buildPackagePrices(product, compact: false),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildGridImage(Map<String, dynamic> product) {
@@ -2302,17 +2628,19 @@ class _ProductsScreenState extends State<ProductsScreen> {
   }
 
   Widget _buildStockLine(double quantity, {bool compact = false}) {
+    // لون الرصيد من الرموز الدلالية: متاح = success، منتهٍ = error،
+    // بدرجة الوضع الحالي دائمًا (قانون الشارات)
     final bool available = quantity > 0;
-    final Color color = available ? const Color(0xFF22A06B) : Colors.red.shade500;
+    final Color color = available ? _successColor : _errorColor;
     final Widget label = Text(
       '${_getStockHeaderText()}: ${_formatQuantity(quantity)}',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: GoogleFonts.cairo(
-        color: color,
-        fontSize: compact ? 8.8 : 10,
-        fontWeight: FontWeight.w800,
-      ),
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: color,
+            fontSize: compact ? 8.8 : 10,
+            fontWeight: FontWeight.w800,
+          ),
     );
 
     return Container(
@@ -2321,9 +2649,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
         vertical: compact ? 4 : 5,
       ),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
+        color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: color.withOpacity(0.20)),
+        border: Border.all(color: color.withValues(alpha: 0.20)),
       ),
       child: Row(
         mainAxisSize: compact ? MainAxisSize.max : MainAxisSize.min,
@@ -2340,29 +2668,55 @@ class _ProductsScreenState extends State<ProductsScreen> {
     Map<String, dynamic> product, {
     required bool compact,
   }) {
+    // أسماء الفئات عربية موحدة في كل الأنماط (ستاندرد/بريميوم/إيليت)
+    // بدل الحروف اللاتينية S/P/E، وألوانها من رموز الهوية:
+    // ستاندرد = معلومات، بريميوم = الذهبي بدرجة الوضع، إيليت =
+    // الشمبين الفاتح ليلًا والحبر نهارًا (أُسقط بنفسجي «طلب تعديل
+    // معلّق» لأنه لون حالة أخرى لا لون فئة)
     final List<Map<String, dynamic>> packages = <Map<String, dynamic>>[
       <String, dynamic>{
-        'label': 'Standard',
-        'short': 'S',
+        'label': 'ستاندرد',
         'sale': product['SuggestedSalePriceCClass'],
         'cost': product['PurchasePriceCClass'],
-        'color': const Color(0xFF4D8DFF),
+        'color': _infoColor,
       },
       <String, dynamic>{
-        'label': 'Premium',
-        'short': 'P',
+        'label': 'بريميوم',
         'sale': product['SuggestedSalePrice'],
         'cost': product['PurchasePrice'],
-        'color': AppColors.goldDark,
+        'color': _isDark ? AppColors.gold : AppColors.goldDark,
       },
       <String, dynamic>{
-        'label': 'Elite',
-        'short': 'E',
+        'label': 'إيليت',
         'sale': product['SuggestedSalePriceElite'],
         'cost': product['PurchasePriceElite'],
-        'color': const Color(0xFF8B5CF6),
+        'color': _isDark ? AppColors.goldLight : AppColors.navy,
       },
     ];
+
+    // منتج بلا أي سعر معروض: سطر واحد صريح بدل ثلاثة صناديق فارغة
+    final bool anyPriced = packages.any((Map<String, dynamic> p) =>
+        _asDouble(_displayCostPrices ? p['cost'] : p['sale']) > 0);
+    if (!anyPriced) {
+      return Row(
+        children: <Widget>[
+          Icon(
+            Icons.price_change_outlined,
+            size: 14,
+            color: _secondaryTextColor,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            'لا توجد أسعار بعد',
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: _secondaryTextColor,
+                  fontSize: compact ? 10.5 : 9.5,
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+        ],
+      );
+    }
 
     return Row(
       children: packages.asMap().entries.map<Widget>((entry) {
@@ -2371,9 +2725,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
             _displayCostPrices ? package['cost'] : package['sale'];
         return Expanded(
           child: Padding(
-            padding: EdgeInsets.only(left: entry.key == packages.length - 1 ? 0 : 4),
+            padding: EdgeInsets.only(
+                left: entry.key == packages.length - 1 ? 0 : 4),
             child: _priceBox(
-              label: compact ? package['label'].toString() : package['short'].toString(),
+              label: package['label'].toString(),
               value: value,
               color: package['color'] as Color,
               compact: compact,
@@ -2397,9 +2752,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
         vertical: compact ? 5 : 6,
       ),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.09),
+        color: color.withValues(alpha: 0.09),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withOpacity(0.22)),
+        border: Border.all(color: color.withValues(alpha: 0.22)),
       ),
       child: Column(
         crossAxisAlignment:
@@ -2409,18 +2764,19 @@ class _ProductsScreenState extends State<ProductsScreen> {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.cairo(
-              color: color,
-              fontSize: compact ? 8.2 : 8.5,
-              fontWeight: FontWeight.w800,
-            ),
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: color,
+                  fontSize: compact ? 8.2 : 8.5,
+                  fontWeight: FontWeight.w800,
+                ),
           ),
           const SizedBox(height: 2),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: AmountText(
               value: price > 0 ? _formatNumber(price) : '-',
-              color: _textColor,
+              // الأسعار بالذهبي بقاعدة الهوية: شمبين ليلًا وغامق نهارًا
+              color: AppColors.price(_isDark),
               size: compact ? 10.5 : 10,
               weight: FontWeight.w800,
             ),
@@ -2438,7 +2794,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.09),
+        color: color.withValues(alpha: 0.09),
         borderRadius: BorderRadius.circular(7),
       ),
       child: Row(
@@ -2452,11 +2808,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.cairo(
-                color: color,
-                fontSize: 8.8,
-                fontWeight: FontWeight.w700,
-              ),
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: color,
+                    fontSize: 8.8,
+                    fontWeight: FontWeight.w700,
+                  ),
             ),
           ),
         ],
@@ -2487,29 +2843,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
     }
   }
 
-  Color _statusColor(String? statusName) {
-    switch (statusName) {
-      case 'WaitingForPricing':
-        return Colors.orange.shade700;
-      case 'Priced':
-      case 'PriceApproved':
-        return const Color(0xFF22A06B);
-      case 'PriceChangeRequested':
-      case 'SalePriceChangeRequested':
-      case 'CostChangeRequested':
-        return const Color(0xFF3B82F6);
-      case 'PriceRejected':
-        return Colors.red.shade600;
-      default:
-        return Colors.blueGrey;
-    }
-  }
-
   Widget _statusBadge(String? statusName) {
-    final Color color = _statusColor(statusName);
     return StatusBadge(
       label: _statusName(statusName),
-      color: color,
+      color: _statusColor(statusName),
       small: true,
     );
   }
@@ -2526,7 +2863,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
       decoration: BoxDecoration(
         color: AppColors.inputFill(_isDark),
         borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: AppColors.gold.withOpacity(0.24)),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.24)),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
@@ -2590,7 +2927,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
       decoration: BoxDecoration(
         color: AppColors.inputFill(_isDark),
         borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: AppColors.gold.withOpacity(0.24)),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.24)),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
@@ -2617,7 +2954,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
       decoration: BoxDecoration(
         color: AppColors.inputFill(_isDark),
         borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: AppColors.gold.withOpacity(0.24)),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.24)),
       ),
       child: Icon(
         Icons.inventory_2_outlined,
@@ -2701,23 +3038,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
     return NumberFormat('#,##0.##', 'en_US').format(value);
   }
 
-  Widget _buildFAB() {
-    if (!_canAdd) return const SizedBox.shrink();
-    return FloatingActionButton.extended(
-      onPressed: _openAddProduct,
-      backgroundColor: AppColors.gold,
-      foregroundColor: AppColors.navy,
-      icon: const Icon(Icons.add_rounded),
-      label: Text(
-        'منتج جديد',
-        style: GoogleFonts.cairo(fontWeight: FontWeight.w800),
-      ),
-    )
-        .animate()
-        .fadeIn(delay: 250.ms, duration: 300.ms)
-        .scale(begin: const Offset(0.9, 0.9), end: const Offset(1, 1));
-  }
-
   void _openDetails(Map<String, dynamic> product) {
     final int productId =
         _asInt(product['ProductID'] ?? product['ProductId']) ?? 0;
@@ -2729,7 +3049,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
           username: widget.username,
         ),
       ),
-    ).then((_) => fetchProducts(showLoader: false));
+    ).then((_) => _invalidateAndRefresh());
   }
 
   void _openEdit(Map<String, dynamic> product) {
@@ -2744,10 +3064,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
           existingProduct: product,
         ),
       ),
-    ).then((_) {
-      fetchProducts(showLoader: false);
-      fetchStats();
-    });
+    ).then((_) => _invalidateAndRefresh());
   }
 
   void _openAddProduct() {
@@ -2758,10 +3075,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
           username: widget.username,
         ),
       ),
-    ).then((_) {
-      fetchProducts(showLoader: false);
-      fetchStats();
-    });
+    ).then((_) => _invalidateAndRefresh());
   }
 
   void _openPriceList() {
@@ -2773,21 +3087,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
           username: widget.username,
         ),
       ),
-    ).then((_) => fetchProducts(showLoader: false));
-  }
-
-  void _openPriceRequests() {
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (BuildContext context) => PriceRequestsScreen(
-          username: widget.username,
-        ),
-      ),
-    ).then((_) {
-      fetchProducts(showLoader: false);
-      fetchStats();
-    });
+    ).then((_) => _invalidateAndRefresh());
   }
 
   void _openStockEntry() {
@@ -2799,7 +3099,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
           username: widget.username,
         ),
       ),
-    ).then((_) => fetchProducts(showLoader: false));
+    ).then((_) => _invalidateAndRefresh());
   }
 
   Future<void> _exportToExcel() async {
@@ -2882,5 +3182,62 @@ class _ProductsScreenState extends State<ProductsScreen> {
     } finally {
       if (mounted) setState(() => _isExporting = false);
     }
+  }
+}
+
+/// عنصر قائمة بدخول متدرج — نفس نمط شاشة الموظفين حرفيًا: تلاشٍ
+/// وانزلاق خفيف (260ms، easeOut)، بتأخير = الفهرس (بحد أقصى 8) × 45ms.
+class _StaggeredItem extends StatefulWidget {
+  final int index;
+  final Widget child;
+
+  const _StaggeredItem({required this.index, required this.child});
+
+  @override
+  State<_StaggeredItem> createState() => _StaggeredItemState();
+}
+
+class _StaggeredItemState extends State<_StaggeredItem>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _opacity;
+  late final Animation<Offset> _slide;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    );
+    final curved = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
+    _opacity = curved;
+    _slide = Tween<Offset>(
+      begin: const Offset(0, 0.05),
+      end: Offset.zero,
+    ).animate(curved);
+
+    final delayMs = widget.index.clamp(0, 8) * 45;
+    if (delayMs == 0) {
+      _controller.forward();
+    } else {
+      Future.delayed(Duration(milliseconds: delayMs), () {
+        if (mounted) _controller.forward();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _opacity,
+      child: SlideTransition(position: _slide, child: widget.child),
+    );
   }
 }

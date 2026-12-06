@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:provider/provider.dart';
 import '../services/permission_service.dart';
+import '../features/home/providers/home_provider.dart';
+import '../features/home/services/home_service.dart';
 import '../services/notification_service.dart';
 import '../services/app_colors.dart';
-import '../services/design_tokens.dart';
-import 'design_kit.dart';
 import '../features/home/widgets/profile_avatar.dart';
 import '../screens/login_screen.dart';
-import '../services/update_service.dart';
+import '../screens/settings_screen.dart';
+import '../screens/notifications_screen.dart';
 import '../core/auth/session_service.dart';
 import '../providers/auth_provider.dart';
-import '../screens/add_client_screen.dart';
 import '../screens/add_opportunity_screen.dart';
 import '../screens/products_screen.dart';
 import '../screens/price_list_screen.dart';
@@ -84,6 +84,7 @@ import '../screens/followups_screen.dart';
 import '../screens/admin/users_admin_screen.dart';
 import '../screens/admin/broadcast_notification_screen.dart';
 import '../screens/admin/user_form_screen.dart';
+import '../services/update_service.dart';
 
 class AppDrawer extends StatefulWidget {
   final int userId;
@@ -103,6 +104,28 @@ class AppDrawer extends StatefulWidget {
   @override
   State<AppDrawer> createState() => _AppDrawerState();
 }
+
+/// نوع شارة العدد في صف الدرج
+enum _DrawerBadge { deliveries, tasks, notifications }
+
+/// صف في قائمة الدرج المسطّحة
+class _ClassicDrawerRow {
+  final String title;
+  final IconData icon;
+  final String? formName;
+  final _DrawerBadge? badge;
+  final void Function()? onTap;
+
+  const _ClassicDrawerRow(
+    this.title,
+    this.icon, {
+    this.formName,
+    this.badge,
+    this.onTap,
+  });
+}
+
+
 
 /// درج جاهز لأي شاشة رئيسية — يقرأ بيانات المستخدم من جلسة الدخول
 /// الحالية (نفس ما تمرره الرئيسية يدويًا) حتى لا تحتاج كل شاشة لتمريرها.
@@ -137,63 +160,28 @@ class AppDrawerMenuButton extends StatelessWidget {
 class _AppDrawerState extends State<AppDrawer> {
   late final PermissionService _perms;
   late final List<MenuItem> _visibleItems;
-  final Set<int> _expandedSections = {};
+  String _appVersion = '';
+
+  /// عدّاد الإشعارات غير المقروءة لشارة صف «الإشعارات»
+  int _unreadNotifications = 0;
+
+  /// بحث القائمة: يرشّح الصفوف بعناوينها أثناء الكتابة
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
-  String _appVersion = '';
-  String _buildNumber = '';
 
-  /// الأقسام التي تُعرض بعلامة "جديد" مرة واحدة فقط لكل مستخدم.
-  static const Set<String> _highlightedSections = <String>{
-    'قائمة الأسعار',
-  };
-  static const String _seenNewKey = 'drawer_seen_new_sections';
-
-  /// الأقسام التي لم يشاهدها المستخدم بعد (تُحمّل من التخزين المحلي).
-  final Set<String> _unseenNewSections = <String>{};
+  /// أقسام القائمة المفتوحة أثناء التصفح — مطوية كلها افتراضيًا،
+  /// والنقر على عنوان القسم يبدّل حالته. أثناء البحث تُعرض الأقسام
+  /// ذات النتائج مفتوحة تلقائيًا دون تغيير هذه الحالة.
+  final Set<String> _expandedSections = {};
 
   @override
   void initState() {
     super.initState();
     _perms = PermissionService();
     _cacheMenuItems();
-    // الأقسام مطوية عند فتح الدرج؛ يُفتح فقط قسم الشاشة الحالية —
-    // يُزرع فهرسه وحده في مجموعة التوسيع قبل أول بناء فيقرأه
-    // ExpansionTile عبر initiallyExpanded، ويبقى الفتح/الطي
-    // اليدوي داخل الجلسة عبر onExpansionChanged كما كان.
-    _seedCurrentSection();
     _searchController.addListener(_onSearchChanged);
     _loadAppVersion();
-    _loadUnseenNewSections();
-  }
-
-  /// قراءة الأقسام الجديدة غير المُشاهدة من SharedPreferences.
-  Future<void> _loadUnseenNewSections() async {
-    final prefs = await SharedPreferences.getInstance();
-    final seen = prefs.getStringList(_seenNewKey) ?? const <String>[];
-    final unseen = _highlightedSections
-        .where((String title) => !seen.contains(title))
-        .toSet();
-    if (!mounted || unseen.isEmpty) return;
-    setState(() {
-      _unseenNewSections
-        ..clear()
-        ..addAll(unseen);
-    });
-  }
-
-  /// حفظ القسم كمُشاهد عند توسيعه.
-  Future<void> _markSectionSeen(String title) async {
-    if (!_unseenNewSections.contains(title)) return;
-    setState(() {
-      _unseenNewSections.remove(title);
-    });
-    final prefs = await SharedPreferences.getInstance();
-    final seen = prefs.getStringList(_seenNewKey) ?? <String>[];
-    if (!seen.contains(title)) {
-      seen.add(title);
-      await prefs.setStringList(_seenNewKey, seen);
-    }
+    _loadUnreadNotifications();
   }
 
   @override
@@ -206,6 +194,27 @@ class _AppDrawerState extends State<AppDrawer> {
     setState(() => _searchQuery = _normalizeArabic(_searchController.text));
   }
 
+  /// جلب عدّاد غير المقروء من نفس خدمة الرئيسية (مصدر الحقيقة)
+  Future<void> _loadUnreadNotifications() async {
+    try {
+      final count = await HomeService(permissions: _perms).fetchUnreadCount();
+      if (!mounted || count == null) return;
+      setState(() => _unreadNotifications = count);
+    } catch (_) {
+      // فشل الجلب يبقي الشارة مخفية بصمت
+    }
+  }
+
+  /// قراءة الأقسام الجديدة غير المُشاهدة من SharedPreferences.
+
+
+
+
+
+
+  /// بناء القائمة المرئية من هيكل القائمة الكامل — نفس منطق الدرج
+  /// القديم حرفيًا: يُبقى العنصر إذا كان عنوان تجميع أو مسموحًا
+  /// للمستخدم، ويُحذف القسم الذي لا يبقى فيه أي عنصر.
   void _cacheMenuItems() {
     _visibleItems = MenuStructure.getItems()
         .map((item) {
@@ -221,37 +230,6 @@ class _AppDrawerState extends State<AppDrawer> {
         })
         .where((item) => item.children.isNotEmpty)
         .toList();
-  }
-
-  /// هل ينتمي مسار الشاشة الحالية إلى عنصر القائمة هذا؟ العناصر
-  /// التي تستضيف شاشات موحّدة تملك أيضًا مسارات الشاشات التي
-  /// حلّت محلها (إدارة الشيفتات تستضيف المتابعة وشيفتات الموظفين،
-  /// وقائمة الموظفين تستضيف إضافة موظف بعد حذف مدخلها المنفصل).
-  bool _routeBelongsToItem(String itemFormName, String route) {
-    if (itemFormName == route) return true;
-    if (itemFormName == FormNames.shiftsManagement) {
-      return route == FormNames.employeeShifts || route == FormNames.allShifts;
-    }
-    if (itemFormName == FormNames.employeesList) {
-      return route == FormNames.employeesAdd;
-    }
-    return false;
-  }
-
-  /// زرع قسم الشاشة الحالية وحده في مجموعة التوسيع عند فتح الدرج؛
-  /// بلا مطابقة تبقى كل الأقسام مطوية.
-  void _seedCurrentSection() {
-    for (var i = 0; i < _visibleItems.length; i++) {
-      final ownsCurrent = _visibleItems[i].children.any(
-            (sub) =>
-                !sub.isHeader &&
-                _routeBelongsToItem(sub.formName, widget.currentRoute),
-          );
-      if (ownsCurrent) {
-        _expandedSections.add(i);
-        break;
-      }
-    }
   }
 
   bool _canViewMenu(String formName) {
@@ -453,7 +431,7 @@ class _AppDrawerState extends State<AppDrawer> {
       if (mounted) {
         setState(() {
           _appVersion = info.version;
-          _buildNumber = info.buildNumber;
+          
         });
       }
     } catch (e) {
@@ -475,18 +453,6 @@ class _AppDrawerState extends State<AppDrawer> {
         .replaceAll(RegExp(r'[^\u0600-\u06FFa-z0-9]'), '');
   }
 
-  List<MenuItem> get _filteredItems {
-    if (_searchQuery.isEmpty) return _visibleItems;
-    return _visibleItems.where((item) {
-      if (_normalizeArabic(item.title).contains(_searchQuery)) return true;
-      return item.children.any(
-        (sub) =>
-            !sub.isHeader &&
-            _normalizeArabic(sub.title).contains(_searchQuery) &&
-            _canViewMenu(sub.formName),
-      );
-    }).toList();
-  }
 
   // ═══════════════════════════════════════════════════════════════
   // BUILD
@@ -495,172 +461,67 @@ class _AppDrawerState extends State<AppDrawer> {
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    // التصميم المعتمد «الكلاسي الهادئ»: هيكل القائمة الكامل
+    // (MenuStructure) بأقسام وعناوين ذهبية، بعرض ~٨٦٪ من الشاشة،
+    // وبلا أي تعبئة ذهبية.
     return SizedBox(
-      width: screenWidth * 0.78,
+      width: screenWidth * 0.86,
       child: Drawer(
-        backgroundColor: Theme.of(context).brightness == Brightness.dark
-            ? AppColors.navyDark
-            : AppColors.lightSurface,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.horizontal(left: Radius.circular(0)),
-        ),
-        child: Column(
-          children: [
-            _buildHeader(),
-            _buildQuickActions(),
-            _buildSearchField(),
-            Expanded(
-              child: _filteredItems.isEmpty
-                  ? _buildEmptySearch()
-                  : _buildMenuList(),
-            ),
-            _buildUpdateCheckTile(),
-            _buildFooter(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // HEADER
-  // ═══════════════════════════════════════════════════════════════
-
-  Widget _buildHeader() {
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.only(
-        top: MediaQuery.of(context).padding.top + 12,
-        bottom: 14,
-        left: 16,
-        right: 16,
-      ),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: AppGradients.identityHeader,
-        ),
-      ),
-      child: Column(
-        children: [
-          // Logo + Close
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        backgroundColor: AppColors.classicBg(isDark),
+        child: SafeArea(
+          child: Column(
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: Image.asset(
-                        'assets/images/logo.png',
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'COCOBOLO',
-                    style: GoogleFonts.cairo(
-                      color: AppColors.gold,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1,
-                    ),
-                  ),
-                ],
-              ),
-              GestureDetector(
-                onTap: () => Navigator.pop(context),
-                child: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.06),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    Icons.close_rounded,
-                    color: AppColors.neutral,
-                    size: 18,
-                  ),
-                ),
-              ),
+              _buildClassicHeader(isDark),
+              _buildClassicSearchField(isDark),
+              Expanded(child: _buildClassicList(isDark)),
+              _buildClassicFooter(isDark),
             ],
           ),
-
-          const SizedBox(height: 14),
-
-          // User Card
-          _buildUserCard(),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildUserCard() {
-    final roleColor = _getRoleColor();
-
+  // ── الترويسة: صورة المستخدم الفعلية + اسمه + دوره + خط ذهبي رفيع ──
+  Widget _buildClassicHeader(bool isDark) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? Colors.white.withValues(alpha: 0.06)
-            : AppColors.navy.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: Theme.of(context).brightness == Brightness.dark
-              ? Colors.white.withValues(alpha: 0.08)
-              : AppColors.navy.withValues(alpha: 0.10),
+        border: Border(
+          bottom: BorderSide(
+            color: AppColors.classicGold(isDark).withValues(alpha: 0.45),
+            width: 0.7,
+          ),
         ),
       ),
       child: Row(
         children: [
-          // Avatar (صورة المستخدم أو الحرف)
-          ProfileAvatar(initial: _getInitials(), size: 44, circle: true),
-
+          ProfileAvatar(initial: _getInitials(), size: 52, circle: true),
           const SizedBox(width: 12),
-
-          // Info
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   widget.fullName ?? widget.username,
-                  style: GoogleFonts.cairo(
-                    color: AppColors.text(
-                      Theme.of(context).brightness == Brightness.dark,
-                    ),
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.classicText(isDark),
+                  ),
                 ),
-                const SizedBox(height: 2),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: roleColor.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    _getRoleTitle(),
-                    style: GoogleFonts.cairo(
-                      color: roleColor,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                    ),
+                const SizedBox(height: 3),
+                Text(
+                  _getRoleTitle(),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.classicGold(isDark),
                   ),
                 ),
               ],
@@ -668,154 +529,102 @@ class _AppDrawerState extends State<AppDrawer> {
           ),
         ],
       ),
-    ).animate().fadeIn(duration: 400.ms).slideY(begin: -0.08, end: 0);
+    );
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // QUICK ACTIONS - Permission Based
-  // ═══════════════════════════════════════════════════════════════
-
-  Widget _buildQuickActions() {
-    final List<_QuickAction> actions = [];
-
-    if (_perms.canAdd(FormNames.partiesAdd)) {
-      actions.add(
-        _QuickAction(
-          icon: Icons.person_add_rounded,
-          label: 'عميل',
-          color: AppColors.gold,
-          onTap: () {
-            Navigator.pop(context);
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => AddClientScreen(username: widget.username),
-              ),
-            );
-          },
-        ),
-      );
-    }
-
-    if (_perms.canAdd(FormNames.newInteraction) ||
-        _perms.canView(FormNames.newInteraction)) {
-      actions.add(
-        _QuickAction(
-          icon: Icons.lightbulb_outline,
-          label: 'فرصة',
-          color: AppColors.gold,
-          onTap: () {
-            Navigator.pop(context);
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => AddOpportunityScreen(
-                  userId: widget.userId,
-                  username: widget.username,
-                ),
-              ),
-            );
-          },
-        ),
-      );
-    }
-
-    if (_perms.canAdd(FormNames.expensesAdd)) {
-      actions.add(
-        _QuickAction(
-          icon: Icons.receipt_long_rounded,
-          label: 'مصروف',
-          color: AppColors.gold,
-          onTap: () {
-            Navigator.pop(context);
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => AddExpenseScreen(username: widget.username),
-              ),
-            );
-          },
-        ),
-      );
-    }
-
-    if (actions.isEmpty) return const SizedBox.shrink();
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      child: Row(
-        children: actions.asMap().entries.map((entry) {
-          return Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(left: entry.key == 0 ? 0 : 8),
-              child: _buildQuickActionButton(entry.value),
-            ),
-          );
-        }).toList(),
-      ),
-    ).animate().fadeIn(delay: 200.ms, duration: 400.ms);
+  // ── صفوف ثابتة لا تأتي من هيكل القائمة: الإشعارات والإعدادات ──
+  List<_ClassicDrawerRow> _systemRows() {
+    return [
+      _ClassicDrawerRow('الإشعارات', Icons.notifications_none_rounded,
+          badge: _DrawerBadge.notifications, onTap: _openNotifications),
+      _ClassicDrawerRow('الإعدادات', Icons.tune_rounded,
+          onTap: _openSettings),
+    ];
   }
 
-  Widget _buildQuickActionButton(_QuickAction action) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return GestureDetector(
-      onTap: action.onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: action.color.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: action.color.withOpacity(0.15)),
-        ),
-        child: Column(
-          children: [
-            Icon(action.icon, color: action.color, size: 20),
-            const SizedBox(height: 4),
-            Text(
-              '+ ${action.label}',
-              style: GoogleFonts.cairo(
-                color: isDark ? action.color : AppColors.goldDark,
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
+  /// شارة العدد لعنصر قائمة حسب شاشته — نفس مواضع الشارات السابقة:
+  /// التسليمات على «متابعة التسليم» والمهام على «التكليفات العامة».
+  _DrawerBadge? _badgeForFormName(String formName) {
+    if (formName == FormNames.invoiceDeliveryStatus) {
+      return _DrawerBadge.deliveries;
+    }
+    if (formName == FormNames.generalTasks) {
+      return _DrawerBadge.tasks;
+    }
+    return null;
+  }
+
+  /// عدد شارة معيّنة من بيانات لوحة الرئيسية إن وُجدت في الشجرة
+  int _badgeCount(BuildContext context, _DrawerBadge badge) {
+    switch (badge) {
+      case _DrawerBadge.notifications:
+        return _unreadNotifications;
+      case _DrawerBadge.tasks:
+      case _DrawerBadge.deliveries:
+        final provider = Provider.of<HomeProvider?>(context);
+        if (provider == null) return 0;
+        final key = badge == _DrawerBadge.tasks
+            ? 'tasksToday'
+            : 'deliveriesUpcoming';
+        final v = provider.summary[key];
+        if (v is int) return v;
+        if (v is num) return v.toInt();
+        return int.tryParse('${v ?? ''}') ?? 0;
+    }
+  }
+
+  void _openNotifications() {
+    Navigator.pop(context);
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => NotificationsScreen(
+          userId: widget.userId,
+          username: widget.username,
         ),
       ),
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // SEARCH
-  // ═══════════════════════════════════════════════════════════════
-
-  Widget _buildSearchField() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-      decoration: BoxDecoration(
-        color: AppColors.inputFill(isDark),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: AppColors.divider(isDark).withValues(alpha: 0.4),
+  void _openSettings() {
+    Navigator.pop(context);
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SettingsScreen(
+          userId: widget.userId,
+          username: widget.username,
+          fullName: widget.fullName,
         ),
+      ),
+    );
+  }
+
+  // ── حقل بحث القائمة: يرشّح الصفوف بعناوينها أثناء الكتابة ──
+  Widget _buildClassicSearchField(bool isDark) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 10, 14, 2),
+      decoration: BoxDecoration(
+        color: AppColors.classicInner(isDark),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.classicBorder(isDark)),
       ),
       child: TextField(
         controller: _searchController,
         textDirection: TextDirection.rtl,
-        style: GoogleFonts.cairo(
-          color: AppColors.text(isDark),
+        style: TextStyle(
+          color: AppColors.classicText(isDark),
           fontSize: 13,
         ),
         decoration: InputDecoration(
           hintText: 'بحث في القائمة...',
-          hintStyle: GoogleFonts.cairo(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          hintStyle: TextStyle(
+            color: AppColors.classicText2(isDark),
             fontSize: 12,
           ),
           prefixIcon: Icon(
             Icons.search_rounded,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            color: AppColors.classicText2(isDark),
             size: 18,
           ),
           suffixIcon: _searchQuery.isNotEmpty
@@ -830,7 +639,7 @@ class _AppDrawerState extends State<AppDrawer> {
                     child: Center(
                       child: Icon(
                         Icons.close_rounded,
-                        color: AppColors.neutral,
+                        color: AppColors.classicText2(isDark),
                         size: 20,
                       ),
                     ),
@@ -844,223 +653,55 @@ class _AppDrawerState extends State<AppDrawer> {
           ),
         ),
       ),
-    ).animate().fadeIn(delay: 300.ms, duration: 400.ms);
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // EMPTY SEARCH
-  // ═══════════════════════════════════════════════════════════════
-
-  Widget _buildEmptySearch() {
-    return const AppEmpty(
-      message: 'لا توجد نتائج',
-      hint: 'جرّب كلمة بحث مختلفة',
-      icon: Icons.search_off_rounded,
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // MENU LIST
-  // ═══════════════════════════════════════════════════════════════
-
-  Widget _buildMenuList() {
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      physics: const BouncingScrollPhysics(),
-      itemCount: _filteredItems.length,
-      itemBuilder: (context, index) {
-        return _buildSection(_filteredItems[index], index);
-      },
-    );
-  }
-
-  Widget _buildSection(MenuItem item, int index) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget _buildClassicList(bool isDark) {
     final searching = _searchQuery.isNotEmpty;
-    // مطابقة عنوان القسم نفسه تجلب كل عناصره (وليس المطابقة فقط).
-    final titleMatches =
-        searching && _normalizeArabic(item.title).contains(_searchQuery);
 
-    final visibleChildren = item.children.where((sub) {
-      if (sub.isHeader) return !searching || titleMatches;
-      if (!_canViewMenu(sub.formName)) return false;
-      if (!searching || titleMatches) return true;
-      return _normalizeArabic(sub.title).contains(_searchQuery);
+    // أطفال كل قسم بعد مرشّح البحث؛ القسم الذي لا يبقى فيه عنصر
+    // يُخفى كاملًا. بلا بحث تظهر الأقسام كما بُنيت من هيكل القائمة.
+    final sectionChildren = <MenuItem, List<SubMenuItem>>{};
+    var anyVisible = false;
+    for (final section in _visibleItems) {
+      final children =
+          searching ? _searchFilteredChildren(section) : section.children;
+      sectionChildren[section] = children;
+      if (children.isNotEmpty) anyVisible = true;
+    }
+
+    // صفوف النظام الثابتة (الإشعارات/الإعدادات) تُرشّح بالبحث أيضًا.
+    final systemRows = _systemRows().where((row) {
+      return !searching ||
+          _normalizeArabic(row.title).contains(_searchQuery);
     }).toList();
+    if (systemRows.isNotEmpty) anyVisible = true;
 
-    if (visibleChildren.isEmpty) return const SizedBox.shrink();
-
-    final isExpanded = _expandedSections.contains(index) ||
-        (_searchQuery.isNotEmpty && visibleChildren.isNotEmpty);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: isExpanded
-            ? AppColors.gold.withValues(alpha: 0.08)
-            : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.03),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isExpanded
-              ? AppColors.gold.withValues(alpha: 0.20)
-              : Theme.of(
-                  context,
-                ).colorScheme.outlineVariant.withValues(alpha: 0.4),
-        ),
-      ),
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          // المفتاح يتغيّر عند الدخول/الخروج من وضع البحث حتى تُعاد
-          // تهيئة البلاطة وتُقرأ initiallyExpanded من جديد — فتظهر
-          // الأقسام المطابقة مفتوحة أثناء البحث كما في V2.
-          key: ValueKey<String>(
-            'drawer-section-${item.title}-$searching',
-          ),
-          initiallyExpanded: isExpanded,
-          onExpansionChanged: (expanded) {
-            // أثناء البحث تكون فهارس القائمة المُصفّاة غير فهارس
-            // القائمة الكاملة؛ لا نكتبها في مجموعة التوسيع حتى لا
-            // تتلوّث حالة أقسام أخرى بعد مسح البحث.
-            if (searching) return;
-            setState(() {
-              if (expanded) {
-                _expandedSections.add(index);
-              } else {
-                _expandedSections.remove(index);
-              }
-            });
-            if (expanded) _markSectionSeen(item.title);
-          },
-          tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-          leading: Stack(
-            clipBehavior: Clip.none,
-            children: <Widget>[
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: isExpanded
-                      ? AppColors.gold.withValues(alpha: 0.12)
-                      : AppColors.textSecondary(
-                          isDark,
-                        ).withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  item.icon,
-                  color: isExpanded
-                      ? AppColors.gold
-                      : AppColors.textSecondary(isDark),
-                  size: 18,
-                ),
-              ),
-              if (_unseenNewSections.contains(item.title))
-                Positioned(
-                  top: -3,
-                  left: -3,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    constraints: const BoxConstraints(minWidth: 16),
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: AppColors.error,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: Theme.of(context).colorScheme.surface,
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Center(
-                      child: Text(
-                        'جديد',
-                        style: GoogleFonts.cairo(
-                          color: Colors.white,
-                          fontSize: 7.5,
-                          fontWeight: FontWeight.w800,
-                          height: 1,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          title: Text(
-            item.title,
-            style: GoogleFonts.cairo(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: isExpanded
-                  ? (isDark ? AppColors.gold : AppColors.goldDark)
-                  : AppColors.text(isDark),
-            ),
-          ),
-          subtitle: Text(
-            '${visibleChildren.where((SubMenuItem sub) => !sub.isHeader).length} عناصر',
-            style: GoogleFonts.cairo(
-              fontSize: 10,
-              color: AppColors.textSecondary(isDark),
-            ),
-          ),
-          trailing: AnimatedRotation(
-            turns: isExpanded ? 0.5 : 0,
-            duration: const Duration(milliseconds: 300),
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: isExpanded
-                    ? AppColors.gold.withValues(alpha: 0.12)
-                    : AppColors.textSecondary(isDark).withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Icon(
-                Icons.keyboard_arrow_down_rounded,
-                color: isExpanded
-                    ? AppColors.gold
-                    : AppColors.textSecondary(isDark),
-                size: 16,
-              ),
-            ),
-          ),
-          childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-          children: visibleChildren
-              .map((sub) => _buildSubItem(sub, AppColors.gold))
-              .toList(),
-        ),
-      ),
-    ).animate().fadeIn(
-          delay: Duration(milliseconds: 40 * index),
-          duration: 300.ms,
-        );
-  }
-
-  Widget _buildSubItem(SubMenuItem sub, Color sectionColor) {
-    // عنوان تجميع: يظهر كنص فاصل وليس عنصراً قابلاً للنقر.
-    if (sub.isHeader) {
-      final isDark = Theme.of(context).brightness == Brightness.dark;
-      return Padding(
-        padding: const EdgeInsets.only(top: 14, bottom: 4, right: 12, left: 12),
-        child: Row(
+    if (searching && !anyVisible) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 3,
-              height: 13,
-              decoration: BoxDecoration(
-                color: sectionColor,
-                borderRadius: BorderRadius.circular(2),
+            Icon(
+              Icons.search_off_rounded,
+              size: 40,
+              color: AppColors.classicText2(isDark),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'لا توجد نتائج',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.classicText(isDark),
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                sub.title,
-                style: GoogleFonts.cairo(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textSecondary(isDark),
-                  letterSpacing: 0.2,
-                ),
+            const SizedBox(height: 4),
+            Text(
+              'جرّب كلمة بحث مختلفة',
+              style: TextStyle(
+                fontSize: 12,
+                color: AppColors.classicText2(isDark),
               ),
             ),
           ],
@@ -1068,273 +709,427 @@ class _AppDrawerState extends State<AppDrawer> {
       );
     }
 
-    final isActive = _routeBelongsToItem(sub.formName, widget.currentRoute);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      margin: const EdgeInsets.only(top: 4),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          splashColor: sectionColor.withOpacity(0.1),
-          highlightColor: sectionColor.withOpacity(0.05),
-          onTap: () {
-            Navigator.pop(context);
-            _navigateToScreen(sub.formName);
-          },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: isActive
-                  ? sectionColor.withOpacity(0.12)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: isActive
-                    ? sectionColor.withOpacity(0.2)
-                    : Colors.transparent,
-              ),
-            ),
-            child: Row(
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      children: [
+        for (final section in _visibleItems)
+          if (sectionChildren[section]!.isNotEmpty)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: isActive
-                        ? sectionColor.withOpacity(0.15)
-                        : AppColors.textSecondary(
-                            isDark,
-                          ).withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    sub.icon,
-                    color: isActive
-                        ? sectionColor
-                        : AppColors.textSecondary(isDark),
-                    size: 15,
-                  ),
+                _buildMenuSectionHeader(
+                  section,
+                  isDark,
+                  expanded: searching ||
+                      _expandedSections.contains(section.title),
+                  searching: searching,
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    sub.title,
-                    style: GoogleFonts.cairo(
-                      fontSize: 12,
-                      fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-                      color: isActive
-                          ? (isDark ? sectionColor : AppColors.goldDark)
-                          : AppColors.textSecondary(isDark),
-                    ),
-                  ),
-                ),
-                if (isActive)
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: sectionColor,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: sectionColor.withOpacity(0.5),
-                          blurRadius: 6,
+                if (searching || _expandedSections.contains(section.title))
+                  for (final sub in sectionChildren[section]!)
+                    if (sub.isHeader)
+                      _buildMenuSubHeader(sub.title, isDark)
+                    else
+                      _buildClassicRow(
+                        _ClassicDrawerRow(
+                          sub.title,
+                          sub.icon,
+                          formName: sub.formName,
+                          badge: _badgeForFormName(sub.formName),
                         ),
-                      ],
-                    ),
-                  )
-                else
-                  Icon(
-                    Icons.arrow_forward_ios_rounded,
-                    size: 10,
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                  ),
+                        isDark,
+                      ),
               ],
             ),
+        if (systemRows.isNotEmpty)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildMenuGroupTitle('النظام', isDark),
+              for (final row in systemRows) _buildClassicRow(row, isDark),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// أطفال القسم أثناء البحث: العناصر المطابقة لعنوانها فقط،
+  /// والعنوان التجميعي يظهر فقط إذا تبعه عنصر مطابق قبل العنوان
+  /// التجميعي التالي (وإلا بقي معلّقًا بلا عناصر تحته).
+  List<SubMenuItem> _searchFilteredChildren(MenuItem section) {
+    final result = <SubMenuItem>[];
+    SubMenuItem? pendingHeader;
+    for (final sub in section.children) {
+      if (sub.isHeader) {
+        pendingHeader = sub;
+        continue;
+      }
+      if (_normalizeArabic(sub.title).contains(_searchQuery)) {
+        if (pendingHeader != null) {
+          result.add(pendingHeader);
+          pendingHeader = null;
+        }
+        result.add(sub);
+      }
+    }
+    return result;
+  }
+
+  // ── عنوان قسم من هيكل القائمة: أيقونته + اسمه بالذهبي + سهم
+  // طيّ/فتح. النقر يبدّل إظهار عناصر القسم (مطوية افتراضيًا)؛
+  // أثناء البحث يظهر القسم مفتوحًا دائمًا ولا يعمل العنوان كمبدّل ──
+  Widget _buildMenuSectionHeader(
+    MenuItem section,
+    bool isDark, {
+    required bool expanded,
+    required bool searching,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: searching
+            ? null
+            : () {
+                setState(() {
+                  if (!_expandedSections.remove(section.title)) {
+                    _expandedSections.add(section.title);
+                  }
+                });
+              },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+          child: Row(
+            children: [
+              Icon(
+                section.icon,
+                size: 16,
+                color: AppColors.classicGold(isDark),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  section.title,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.classicGold(isDark),
+                  ),
+                ),
+              ),
+              Icon(
+                expanded
+                    ? Icons.expand_less_rounded
+                    : Icons.expand_more_rounded,
+                size: 18,
+                color: AppColors.classicText2(isDark),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
+
+  // ── عنوان مجموعة بلا أيقونة (صفوف النظام الثابتة) ──
+  Widget _buildMenuGroupTitle(String title, bool isDark) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: AppColors.classicGold(isDark),
+        ),
+      ),
+    );
+  }
+
+  // ── عنوان تجميع فرعي داخل القسم: نص صغير باهت، غير قابل للنقر ──
+  Widget _buildMenuSubHeader(String title, bool isDark) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 10, 4, 2),
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: AppColors.classicText2(isDark),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildClassicRow(_ClassicDrawerRow row, bool isDark) {
+    return Builder(
+      builder: (context) {
+        final badgeCount =
+            row.badge != null ? _badgeCount(context, row.badge!) : 0;
+
+        return Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () {
+              if (row.onTap != null) {
+                row.onTap!();
+              } else if (row.formName != null) {
+                // إغلاق الدرج أولًا ثم التنقّل — كما كان الدرج القديم
+                Navigator.pop(context);
+                _navigateToScreen(row.formName!);
+              }
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+              child: Row(
+                children: [
+                  // أيقونة في إطار مربع ناعم — بلا تعبئة ذهبية
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: AppColors.classicInner(isDark),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      row.icon,
+                      size: 19,
+                      color: AppColors.classicText(isDark),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      row.title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.classicText(isDark),
+                      ),
+                    ),
+                  ),
+                  if (badgeCount > 0)
+                    Container(
+                      width: 22,
+                      height: 22,
+                      alignment: Alignment.center,
+                      margin: const EdgeInsets.only(left: 6),
+                      decoration: const BoxDecoration(
+                        color: AppColors.classicError,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        '$badgeCount',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          height: 1,
+                        ),
+                      ),
+                    ),
+                  Icon(
+                    Icons.chevron_left_rounded,
+                    size: 18,
+                    color: AppColors.classicText2(isDark),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // ── التذييل: تسجيل الخروج + رقم الإصدار من pubspec ──
+  Widget _buildClassicFooter(bool isDark) {
+    final versionText =
+        'الإصدار ${_appVersion.isEmpty ? '' : _appVersion}';
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: AppColors.classicBorder(isDark)),
+        ),
+      ),
+      child: Column(
+        children: [
+          _buildUpdateCheckTile(isDark),
+          const SizedBox(height: 6),
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: _showLogoutDialog,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'تسجيل الخروج',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.classicError,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.logout_rounded,
+                    size: 18,
+                    color: AppColors.classicError,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            versionText,
+            style: TextStyle(
+              fontSize: 11,
+              color: AppColors.classicText2(isDark),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // HEADER
+  // ═══════════════════════════════════════════════════════════════
+
+
+
+  // ═══════════════════════════════════════════════════════════════
+  // QUICK ACTIONS - Permission Based
+  // ═══════════════════════════════════════════════════════════════
+
+
+
+  // ═══════════════════════════════════════════════════════════════
+  // SEARCH
+  // ═══════════════════════════════════════════════════════════════
+
+
+  // ═══════════════════════════════════════════════════════════════
+  // EMPTY SEARCH
+  // ═══════════════════════════════════════════════════════════════
+
+
+  // ═══════════════════════════════════════════════════════════════
+  // MENU LIST
+  // ═══════════════════════════════════════════════════════════════
+
+
+
 
   // ═══════════════════════════════════════════════════════════════
   // 🔄 البحث عن التحديثات
   // ═══════════════════════════════════════════════════════════════
 
-  Widget _buildUpdateCheckTile() {
-    return ListTile(
-      dense: true,
-      leading: Icon(
-        Icons.system_update_rounded,
-        color: Theme.of(context).colorScheme.primary,
-        size: 20,
-      ),
-      title: Text(
-        'البحث عن التحديثات',
-        style: GoogleFonts.cairo(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      subtitle: Text(
-        _appVersion.isNotEmpty
-            ? 'الإصدار الحالي: v$_appVersion'
-            : 'تحقق من وجود نسخة أحدث',
-        style: GoogleFonts.cairo(fontSize: 10),
-      ),
-      onTap: () async {
-        try {
-          final info = await UpdateService.checkForUpdate();
-          if (!mounted) return;
-          if (info != null && info['hasUpdate'] == true) {
-            await UpdateService.showUpdateDialog(
-                context: context, updateInfo: info);
-          } else {
-            // مفيش تحديث → رسالة مطمئنة
+  /// بلاطة فحص التحديثات في التذييل — نفس آلية الدرج القديم وخدمته
+  /// (UpdateService: فحص ثم حوار التحديث)، بمظهر «الكلاسي الهادئ»،
+  /// وتحت عنوانها الإصدار الحالي كما كان يعرضه الدرج القديم.
+  Widget _buildUpdateCheckTile(bool isDark) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () async {
+          try {
+            final info = await UpdateService.checkForUpdate();
+            if (!mounted) return;
+            if (info != null && info['hasUpdate'] == true) {
+              await UpdateService.showUpdateDialog(
+                  context: context, updateInfo: info);
+            } else {
+              // لا يوجد تحديث → رسالة مطمئنة
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'أنت على أحدث إصدار ✅',
+                    style: GoogleFonts.cairo(),
+                  ),
+                  backgroundColor: AppColors.success,
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            }
+          } catch (e) {
+            if (!mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(
-                  'أنت على أحدث إصدار ✅',
-                  style: GoogleFonts.cairo(),
-                ),
-                backgroundColor: AppColors.success,
+                content: Text('تعذر التحقق من التحديثات',
+                    style: GoogleFonts.cairo()),
+                backgroundColor: AppColors.error,
                 behavior: SnackBarBehavior.floating,
               ),
             );
           }
-        } catch (e) {
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content:
-                  Text('تعذر التحقق من التحديثات', style: GoogleFonts.cairo()),
-              backgroundColor: AppColors.error,
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
-      },
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  // FOOTER (Logout + Version)
-  // ═══════════════════════════════════════════════════════════════
-
-  Widget _buildFooter() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(
-            color: Theme.of(
-              context,
-            ).colorScheme.outlineVariant.withValues(alpha: 0.5),
-          ),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            // Logout Button
-            GestureDetector(
-              onTap: _showLogoutDialog,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 12),
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
-                  color: AppColors.error.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.error.withOpacity(0.12)),
+                  color: AppColors.classicInner(isDark),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Icon(
+                  Icons.system_update_rounded,
+                  size: 19,
+                  color: AppColors.classicText(isDark),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.logout_rounded,
-                      color: AppColors.error,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
                     Text(
-                      'تسجيل الخروج',
-                      style: GoogleFonts.cairo(
-                        color: AppColors.error,
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
+                      'البحث عن التحديثات',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.classicText(isDark),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _appVersion.isNotEmpty
+                          ? 'الإصدار الحالي: v$_appVersion'
+                          : 'تحقق من وجود نسخة أحدث',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColors.classicText2(isDark),
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
-
-            const SizedBox(height: 10),
-
-            // Version
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.code_rounded,
-                  size: 10,
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  _appVersion.isNotEmpty ? 'v$_appVersion' : '...',
-                  style: GoogleFonts.cairo(
-                    fontSize: 10,
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                  ),
-                ),
-                if (_buildNumber.isNotEmpty)
-                  Text(
-                    ' ($_buildNumber)',
-                    style: GoogleFonts.cairo(
-                      fontSize: 9,
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-                    ),
-                  ),
-                Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 8),
-                  width: 3,
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                Text(
-                  '© ${DateTime.now().year}',
-                  style: GoogleFonts.cairo(
-                    fontSize: 9,
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                  ),
-                ),
-              ],
-            ),
-          ],
+              Icon(
+                Icons.chevron_left_rounded,
+                size: 18,
+                color: AppColors.classicText2(isDark),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+
+
+  // ═══════════════════════════════════════════════════════════════
+  // FOOTER (Logout + Version)
+  // ═══════════════════════════════════════════════════════════════
+
 
   // ═══════════════════════════════════════════════════════════════
   // DIALOGS
@@ -1471,11 +1266,6 @@ class _AppDrawerState extends State<AppDrawer> {
     }
   }
 
-  // لون شارة الدور في الترويسة: ذهبي الهوية لجميع الأدوار (الشارة فوق
-  // تدرّج كحلي في الوضعين، فالذهبي يعمل في النهاري والليلي معًا).
-  Color _getRoleColor() {
-    return AppColors.gold;
-  }
 
   // ═══════════════════════════════════════════════════════════════
   // NAVIGATION
@@ -1972,16 +1762,3 @@ class _AppDrawerState extends State<AppDrawer> {
 // QUICK ACTION DATA
 // ═══════════════════════════════════════════════════════════════
 
-class _QuickAction {
-  final dynamic icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  _QuickAction({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-}

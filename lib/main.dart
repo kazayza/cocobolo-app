@@ -137,6 +137,7 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   bool _isChecking = true;
   bool _splashDone = false; // السبلاش خلص أنيميشن
+  bool _expediteSplash = false; // يوجد حمول إشعار معلّق من بدء بارد
   bool _isLoggedIn = false;
   bool _hasSeenOnboarding = false;
   int _userId = 0;
@@ -150,6 +151,16 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     ThemeService().addListener(_onThemeChanged);
     _checkLoginStatus();
     _loadOnboardingStatus();
+    _checkPendingNotification();
+  }
+
+  // بدء بارد من ضغطة إشعار: نختصر شاشة البداية حتى يُفرَّغ الحمول
+  // المعلّق فور معرفة حالة الدخول بدل انتظار المؤقّت الكامل.
+  Future<void> _checkPendingNotification() async {
+    final hasPending = await NotificationNavigator.hasPending();
+    if (mounted && hasPending) {
+      setState(() => _expediteSplash = true);
+    }
   }
 
   @override
@@ -290,6 +301,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           // ═══════════════════════════
           home: _isChecking || !_splashDone
               ? SplashScreen(
+                  fastFinish: _expediteSplash,
                   onFinished: () {
                     if (!mounted) return;
                     setState(() => _splashDone = true);

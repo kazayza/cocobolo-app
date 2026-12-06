@@ -5,7 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart'; // ✅ إضافة المكتبة دي
 import '../services/icon_utils.dart';
-import './Reports/expense_reports.dart';
+import './reports/expense_reports.dart';
 import 'reports/crm_dashboard_screen.dart'; // ✅ إضافة شاشة الداشبورد
 import 'reports/sales_analytics_screen.dart'; // ✅ تحليلات المبيعات (بند 23)
 import 'expenses/expense_dashboard_screen.dart';

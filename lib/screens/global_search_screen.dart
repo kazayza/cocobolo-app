@@ -148,7 +148,13 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       for (final section in _sections) _searchSection(section, query),
     ];
 
-    final results = await Future.wait(futures);
+    List<List<SearchItem>?> results;
+    try {
+      results = await Future.wait(futures);
+    } catch (_) {
+      // لا يبقى مؤشر التحميل معلّقًا أبدًا مهما فشل قسم.
+      results = const [];
+    }
 
     if (!mounted) return;
 
@@ -169,17 +175,19 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     String query,
   ) async {
     try {
+      // الانتظار داخل المحاولة شرط لالتقاط أخطاء القسم غير المتزامنة؛
+      // الإرجاع المباشر دون انتظار كان يترك الخطأ يفلت فيعلّق البحث كله.
       switch (section.type) {
         case SearchSectionType.clients:
-          return _searchClients(query);
+          return await _searchClients(query);
         case SearchSectionType.leads:
-          return _searchLeads(query);
+          return await _searchLeads(query);
         case SearchSectionType.products:
-          return _searchProducts(query);
+          return await _searchProducts(query);
         case SearchSectionType.expenses:
-          return _searchExpenses(query);
+          return await _searchExpenses(query);
         case SearchSectionType.employees:
-          return _searchEmployees(query);
+          return await _searchEmployees(query);
       }
     } catch (_) {
       // قسم فشل → لا نوقف البحث كله
@@ -293,7 +301,13 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         .timeout(const Duration(seconds: 8));
     if (res.statusCode != 200) return null;
 
-    final list = jsonDecode(res.body) as List<dynamic>;
+    // الخادم يرد بمظروف صفحات {items, totalCount, ...} لا قائمة مباشرة.
+    final decoded = jsonDecode(res.body);
+    final list = decoded is List
+        ? decoded
+        : (decoded is Map
+            ? (decoded['items'] as List<dynamic>? ?? const [])
+            : const <dynamic>[]);
     return list
         .whereType<Map>()
         .map((m) => Map<String, dynamic>.from(m))

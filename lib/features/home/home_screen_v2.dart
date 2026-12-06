@@ -2,18 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../core/navigation/app_routes.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../providers/auth_provider.dart';
 import '../../screens/add_client_screen.dart';
 import '../../screens/add_expense_screen.dart';
 import '../../screens/add_opportunity_screen.dart';
+import '../../screens/cashbox_manual_screen.dart';
+import '../../screens/cashbox_summary_screen.dart';
+import '../../screens/closure_approval_requests_screen.dart';
+import '../../screens/invoice/add_invoice_screen.dart';
+import '../../screens/invoice/invoices_list_screen.dart';
+import '../../screens/quotation_form_screen.dart';
 import '../../screens/complaints_screen.dart';
 import '../../screens/delivery_tracking_screen.dart';
 import '../../screens/followups_screen.dart';
 import '../../screens/global_search_screen.dart';
 import '../../screens/attendance_screen.dart';
-import '../../screens/leads_screen.dart';
 import '../../screens/add_lead_screen.dart';
 import '../../screens/notifications_screen.dart';
 import '../../screens/settings_screen.dart';
@@ -23,32 +27,27 @@ import '../../services/permission_service.dart';
 import '../../services/update_service.dart';
 import '../../services/user_service.dart';
 import '../../services/profile_avatar_service.dart';
-import '../../services/theme_service.dart';
 import '../../services/app_colors.dart';
-import '../../widgets/design_kit.dart';
 import '../../core/responsive.dart';
 import '../../widgets/app_drawer.dart';
 
-import 'models/home_dashboard_config.dart';
 import 'models/home_quick_action.dart';
 import 'providers/home_provider.dart';
 import 'services/home_service.dart';
-import 'widgets/activities_section.dart';
-import 'widgets/alerts_section.dart';
-import 'widgets/latest_invoices_section.dart';
-import 'widgets/latest_quotations_section.dart';
-import 'widgets/my_tasks_strip.dart';
+import 'widgets/due_list_section.dart';
 import 'widgets/upcoming_deliveries_section.dart';
 import 'widgets/finance_carousel.dart';
-import 'widgets/home_stats_carousel.dart';
 import 'widgets/home_accent.dart';
-import 'widgets/home_hero_header.dart';
+import 'widgets/home_bottom_nav.dart';
+import 'widgets/home_greeting_section.dart';
+import 'widgets/home_search_bar.dart';
 import 'widgets/home_skeleton.dart';
+import 'widgets/home_top_bar.dart';
 import 'widgets/modules_section.dart';
+import 'widgets/week_sales_chart.dart';
 import 'widgets/quick_actions_row.dart';
-import 'widgets/staggered_reveal.dart';
-import 'widgets/summary_section.dart';
-import 'widgets/tasks_section.dart';
+import 'widgets/today_numbers_strip.dart';
+import 'widgets/top_task_card.dart';
 
 /// ─────────────────────────────────────────────────────────────
 ///  COCOBOLO HOME V2 — "Premium 2026"
@@ -84,7 +83,6 @@ final GlobalKey<ScaffoldState> homeScaffoldKey = GlobalKey<ScaffoldState>();
 
 class _HomeViewState extends State<_HomeView>
     with RouteAware, WidgetsBindingObserver {
-  HomeDashboardConfig? _config;
   bool _initialized = false;
   bool _showAttendance = false;
   int? _employeeId;
@@ -151,12 +149,6 @@ class _HomeViewState extends State<_HomeView>
   Future<void> _initialize() async {
     if (!mounted || _initialized) return;
     _initialized = true;
-
-    // بناء الوحدات حسب صلاحيات المستخدم
-    final permissions = PermissionService();
-    setState(() {
-      _config = HomeDashboardConfig.fromPermissions(permissions);
-    });
 
     final auth = AuthProvider();
     final userId = auth.userId;
@@ -326,6 +318,14 @@ class _HomeViewState extends State<_HomeView>
       case 'add_expense':
         _navigateTo(AddExpenseScreen(username: _auth.username ?? 'Unknown'));
         break;
+      case 'add_quotation':
+        _navigateTo(
+          QuotationFormScreen(
+            userId: _auth.userId!,
+            username: _auth.username ?? 'Unknown',
+          ),
+        );
+        break;
 
       case 'add_task':
         _navigateTo(
@@ -396,11 +396,11 @@ class _HomeViewState extends State<_HomeView>
 
   @override
   Widget build(BuildContext context) {
-    final config = _config;
     final homeProvider = context.watch<HomeProvider>();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // ── تحميل أولي: سكلتون متلألئ ─────────────────────────
-    if (config == null || (homeProvider.isLoading && !homeProvider.hasData)) {
+    if (homeProvider.isLoading && !homeProvider.hasData) {
       return const Scaffold(body: SafeArea(child: HomeSkeleton()));
     }
 
@@ -409,140 +409,323 @@ class _HomeViewState extends State<_HomeView>
       return _ErrorView(provider: homeProvider);
     }
 
-    final showCrm = config.hasCard('crm') ||
-        config.hasCard('leads') ||
-        config.hasCard('opportunities') ||
-        config.hasCard('pipeline');
-    final showTasks = config.hasCard('tasks');
-
     final auth = AuthProvider();
 
     return Scaffold(
       key: homeScaffoldKey,
+      backgroundColor: AppColors.classicBg(isDark),
       drawer: AppDrawer(
         userId: auth.userId ?? 0,
         username: auth.username ?? '',
         fullName: auth.fullName,
         currentRoute: 'home',
       ),
+      bottomNavigationBar: HomeBottomNav(
+        onMore: _openMenuPlaceholder,
+        onCreate: HomeBottomNav.hasAnyCreatePermission(PermissionService())
+            ? _openCreateSheet
+            : null,
+        middleItems: _middleNavItems(),
+      ),
       body: SafeArea(
-        child: Stack(
-          children: [
-            RefreshIndicator(
-              onRefresh: _refresh,
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  if (homeProvider.isOffline)
-                    const SliverToBoxAdapter(child: _OfflineBanner()),
-                  SliverToBoxAdapter(
-                    child: HomeHeroHeader(
-                      onNotificationPressed: _openNotificationsPlaceholder,
-                      onMenuPressed: _openMenuPlaceholder,
-                      onSettingsPressed: _openSettingsPlaceholder,
-                      onSearchPressed: _openSearchPlaceholder,
-                      onThemeToggle: _toggleThemePlaceholder,
-                      onAccentPressed: _openAccentSheetPlaceholder,
-                      onAvatarTap: _openSettingsPlaceholder,
-                    ),
-                  ),
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      Responsive.horizontalPadding(context),
-                      16,
-                      Responsive.horizontalPadding(context),
-                      32,
-                    ),
-                    sliver: SliverList(
-                      delegate: SliverChildListDelegate([
-                        // ── كاروسيل مالي متحرك (خزينة/مبيعات/مصروفات) ──
-                        StaggeredReveal(
-                          index: 0,
-                          child: const FinanceCarousel(),
-                        ),
-
-                        const SizedBox(height: 24),
-
-                        // ── مؤشرات الكميات (عملاء/ليدز/مخزون/مهام...) ──
-                        StaggeredReveal(
-                          index: 1,
-                          child: SummarySection(config: config),
-                        ),
-
-                        const SizedBox(height: 24),
-
-                        StaggeredReveal(
-                          index: 2,
-                          child: QuickActionsRow(
-                            onAction: _handleQuickAction,
-                            employeeId: _employeeId,
-                          ),
-                        ),
-
-                        // ── شريط «مهامي» (مقابل بلازور — للحساب المرتبط بموظف) ──
-                        const MyTasksStrip(),
-
-                        // ── التسليمات القادمة — 10 أيام (مقابل بلازور) ──
-                        const UpcomingDeliveriesSection(),
-
-                        // ── كاروسيل الإحصائيات: CRM + حركة الخزينة
-                        // في موضع واحد قابل للسحب (حسب الصلاحية) ──
-                        StaggeredReveal(
-                          index: 3,
-                          child: HomeStatsCarousel(showCrm: showCrm),
-                        ),
-
-                        const SizedBox(height: 24),
-
-                        StaggeredReveal(
-                          index: 4,
-                          child: AlertsSection(config: config),
-                        ),
-
-                        const SizedBox(height: 24),
-
-                        StaggeredReveal(
-                          index: 5,
-                          child: ModulesSection(config: config),
-                        ),
-
-                        if (showTasks) ...[
-                          const SizedBox(height: 24),
-                          StaggeredReveal(
-                            index: 6,
-                            child: const TasksSection(),
-                          ),
-                        ],
-
-                        const SizedBox(height: 24),
-
-                        StaggeredReveal(
-                          index: 7,
-                          child: const ActivitiesSection(),
-                        ),
-
-                        // ── آخر فواتير المبيعات + آخر عروض الأسعار (مقابل بلازور) ──
-                        const LatestInvoicesSection(),
-
-                        const LatestQuotationsSection(),
-
-                        const SizedBox(height: 16),
-
-                        _LastUpdated(provider: homeProvider),
-                      ]),
-                    ),
-                  ),
-                ],
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              if (homeProvider.isOffline)
+                const SliverToBoxAdapter(child: _OfflineBanner()),
+              SliverToBoxAdapter(
+                child: HomeTopBar(
+                  onNotificationPressed: _openNotificationsPlaceholder,
+                  onAvatarTap: _openSettingsPlaceholder,
+                ),
               ),
-            ),
-            // زر عائم قابل للسحب لفتح القائمة الجانبية — في الرئيسية
-            // فقط، وزر القائمة الأصلي في الترويسة باقٍ كما هو
-            const _DraggableDrawerButton(onTap: _openMenuPlaceholder),
-          ],
+              SliverToBoxAdapter(
+                child: HomeSearchBar(onTap: _openSearchPlaceholder),
+              ),
+              const SliverToBoxAdapter(child: HomeGreetingSection()),
+              SliverToBoxAdapter(
+                child: TopTaskCard(
+                  onOpenFollowUps: _openFollowUps,
+                  onOpenTasks: _openTasks,
+                  onOpenApprovals: _openApprovals,
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: DueListSection(
+                  onOpenApprovals: _openApprovals,
+                  onOpenTasks: _openTasks,
+                  onOpenAttendance: _openAttendance,
+                  showAttendance: _showAttendance,
+                ),
+              ),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  Responsive.horizontalPadding(context),
+                  16,
+                  Responsive.horizontalPadding(context),
+                  24,
+                ),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate([
+                    // ── التسليمات القادمة (القسم القائم) ──
+                    const UpcomingDeliveriesSection(),
+
+                    // ── إجراء سريع (٤ أزرار مصفّاة بالصلاحيات) ──
+                    QuickActionsRow(
+                      onAction: _handleQuickAction,
+                      employeeId: _employeeId,
+                    ),
+
+                    // ── أرقام اليوم ──
+                    const TodayNumbersStrip(),
+
+                    const SizedBox(height: 20),
+
+                    // ── كاروسيل المالية ──
+                    const FinanceCarousel(),
+
+                    const SizedBox(height: 20),
+
+                    // ── مبيعات الأسبوع ──
+                    const WeekSalesChart(),
+
+                    const SizedBox(height: 24),
+
+                    // ── الأقسام (شبكة ٢×٢ مصفّاة بالصلاحيات) ──
+                    const ModulesSection(),
+
+                    const SizedBox(height: 16),
+
+                    _LastUpdated(provider: homeProvider),
+                  ]),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+
+  /// فتح المتابعات (أولوية بطاقة أهم مهمة اليوم)
+  void _openFollowUps() {
+    final auth = AuthProvider();
+    if (auth.userId == null) return;
+    _navigateTo(
+      FollowUpsScreen(userId: auth.userId!, username: auth.username ?? ''),
+    );
+  }
+
+  /// فتح التكليفات
+  void _openTasks() {
+    final auth = AuthProvider();
+    if (auth.userId == null) return;
+    _navigateTo(
+      TasksScreen(userId: auth.userId!, username: auth.username ?? ''),
+    );
+  }
+
+  /// فتح طلبات الاعتماد
+  void _openApprovals() {
+    final auth = AuthProvider();
+    if (auth.userId == null) return;
+    _navigateTo(
+      ClosureApprovalRequestsScreen(
+        userId: auth.userId!,
+        username: auth.username ?? '',
+      ),
+    );
+  }
+
+  /// الخانتان الوسطيان في شريط التنقل السفلي حسب دور المستخدم:
+  /// البائع ← المبيعات ومهامي؛ المحاسب ← المالية ومهامي.
+  List<HomeNavItem> _middleNavItems() {
+    final p = PermissionService();
+    final auth = AuthProvider();
+    final items = <HomeNavItem>[];
+
+    if (p.canSeeAllSales || p.canView(FormNames.partiesInvoices)) {
+      items.add(
+        HomeNavItem(
+          label: 'المبيعات',
+          icon: Icons.point_of_sale_rounded,
+          onTap: () {
+            if (auth.userId == null) return;
+            _navigateTo(
+              SalesInvoicesScreen(
+                userId: auth.userId!,
+                username: auth.username ?? '',
+              ),
+            );
+          },
+        ),
+      );
+    } else if (p.canSeeAllAccounts || p.canView(FormNames.cashBoxDashboard)) {
+      items.add(
+        HomeNavItem(
+          label: 'المالية',
+          icon: Icons.account_balance_rounded,
+          onTap: () {
+            _navigateTo(
+              CashboxSummaryScreen(username: auth.username ?? ''),
+            );
+          },
+        ),
+      );
+    }
+
+    if (p.canView(FormNames.dailyTasks)) {
+      items.add(
+        HomeNavItem(
+          label: 'مهامي',
+          icon: Icons.check_circle_outline_rounded,
+          onTap: () {
+            if (auth.userId == null) return;
+            _navigateTo(
+              TasksScreen(userId: auth.userId!, username: auth.username ?? ''),
+            );
+          },
+        ),
+      );
+    }
+
+    return items;
+  }
+
+  /// قائمة الإنشاء من زر «+» — مصفّاة بصلاحيات المستخدم فقط
+  void _openCreateSheet() {
+    final p = PermissionService();
+    final auth = AuthProvider();
+    final context = navigatorKey.currentContext;
+    if (context == null) return;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final entries = <_CreateEntry>[
+      if (p.canAdd(FormNames.partiesInvoices) && auth.userId != null)
+        _CreateEntry(
+          label: 'فاتورة',
+          icon: Icons.receipt_long_rounded,
+          screen: AddInvoiceScreen(
+            userId: auth.userId!,
+            username: auth.username ?? '',
+          ),
+        ),
+      if (p.canAdd(FormNames.quotationsList) && auth.userId != null)
+        _CreateEntry(
+          label: 'عرض سعر',
+          icon: Icons.request_quote_rounded,
+          screen: QuotationFormScreen(
+            userId: auth.userId!,
+            username: auth.username ?? '',
+          ),
+        ),
+      if (p.canAdd(FormNames.leadsCrm))
+        _CreateEntry(
+          label: 'عميل محتمل',
+          icon: Icons.person_add_alt_rounded,
+          screen: AddLeadScreen(
+            userId: auth.userId,
+            username: auth.username ?? '',
+          ),
+        ),
+      if (p.canAdd(FormNames.expensesAdd))
+        _CreateEntry(
+          label: 'مصروف',
+          icon: Icons.account_balance_wallet_rounded,
+          screen: AddExpenseScreen(username: auth.username ?? ''),
+        ),
+      if (p.canAdd(FormNames.dailyTasks) && auth.userId != null)
+        _CreateEntry(
+          label: 'تكليف',
+          icon: Icons.add_task_rounded,
+          screen: TasksScreen(
+            userId: auth.userId!,
+            username: auth.username ?? '',
+          ),
+        ),
+      if (p.canView(FormNames.cashBoxDashboard))
+        _CreateEntry(
+          label: 'سند قبض / دفع',
+          icon: Icons.payments_rounded,
+          screen: CashboxManualScreen(
+            userId: auth.userId,
+            username: auth.username ?? '',
+          ),
+        ),
+    ];
+
+    if (entries.isEmpty) return;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.classicCard(isDark),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.classicBorder(isDark),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'إنشاء جديد',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.classicText(isDark),
+                ),
+              ),
+              const SizedBox(height: 10),
+              for (final entry in entries)
+                ListTile(
+                  leading: Icon(
+                    entry.icon,
+                    color: AppColors.classicGold(isDark),
+                  ),
+                  title: Text(
+                    entry.label,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.classicText(isDark),
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _navigateTo(entry.screen);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// عنصر في قائمة الإنشاء
+class _CreateEntry {
+  final String label;
+  final IconData icon;
+  final Widget screen;
+
+  const _CreateEntry({
+    required this.label,
+    required this.icon,
+    required this.screen,
+  });
 }
 
 // ── ربط جرس الإشعارات ──────────────────────────────────────
@@ -584,120 +767,6 @@ void _openSettingsPlaceholder() {
 void _openSearchPlaceholder() {
   navigatorKey.currentState?.push(
     MaterialPageRoute(builder: (_) => const GlobalSearchScreen()),
-  );
-}
-
-// ── تبديل الوضع الليلي / النهاري ───────────────────────────
-void _toggleThemePlaceholder() {
-  ThemeService().toggleTheme();
-}
-
-// ── فتح شيت اختيار اللون ────────────────────────────────────
-void _openAccentSheetPlaceholder() {
-  final context = navigatorKey.currentContext;
-  if (context == null) return;
-
-  final themeService = ThemeService();
-  final scheme = Theme.of(context).colorScheme;
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-
-  showModalBottomSheet(
-    context: context,
-    backgroundColor: isDark ? AppColors.navy : Colors.white,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
-    builder: (sheetContext) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.onSurfaceVariant.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'لون التطبيق',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'اختر اللون الأساسي للأزرار والمفاتيح',
-              style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 20),
-            // شبكة الألوان
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (var i = 0; i < ThemeService.accentOptions.length; i++) ...[
-                  GestureDetector(
-                    onTap: () {
-                      themeService.setAccent(i);
-                      Navigator.pop(sheetContext);
-                    },
-                    child: Column(
-                      children: [
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 250),
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: ThemeService.accentOptions[i].color,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: themeService.accentIndex == i
-                                  ? scheme.onSurface
-                                  : Colors.transparent,
-                              width: 3,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: ThemeService.accentOptions[i].color
-                                    .withValues(alpha: 0.4),
-                                blurRadius: 8,
-                              ),
-                            ],
-                          ),
-                          child: themeService.accentIndex == i
-                              ? const Icon(
-                                  Icons.check_rounded,
-                                  color: Colors.white,
-                                  size: 20,
-                                )
-                              : null,
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          ThemeService.accentOptions[i].name,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: themeService.accentIndex == i
-                                ? FontWeight.w800
-                                : FontWeight.w500,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
-    ),
   );
 }
 

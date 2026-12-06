@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -76,6 +77,23 @@ class NotificationNavigator {
     await prefs.setString(_pendingKey, payload);
   }
 
+  /// هل يوجد حمول إشعار معلّق من بدء بارد؟
+  /// تستخدمه شاشة البداية لتقصير انتظارها بدل المؤقّت الكامل.
+  static Future<bool> hasPending() async {
+    final prefs = await SharedPreferences.getInstance();
+    final payload = prefs.getString(_pendingKey);
+    return payload != null && payload.isNotEmpty;
+  }
+
+  /// تعليم «مقروء» في الخلفية: لا يُنتظَر ولا يجوز أن يعطّل فتح الشاشة.
+  static Future<void> _markAsReadSilently(int notificationId) async {
+    try {
+      await ApiClient.instance.put('/api/notifications/$notificationId/read');
+    } catch (_) {
+      // صامت عمدًا: حالة القراءة تُقرأ من الخادم عند كل فتح لقائمة الإشعارات.
+    }
+  }
+
   static Future<void> flushPending(
     GlobalKey<NavigatorState> navigatorKey,
   ) async {
@@ -133,22 +151,20 @@ class NotificationNavigator {
           ? _buildPage(decision, userId: userId, username: username)
           : const NotificationAccessDeniedScreen();
 
-      // تعليم الإشعار كمقروء لا يعطل فتح الشاشة لو الشبكة فشلت.
       final notificationId = int.tryParse(
         (data['notificationId'] ?? data['NotificationID'] ?? '').toString(),
       );
-      if (notificationId != null && notificationId > 0) {
-        try {
-          await ApiClient.instance.put(
-            '/api/notifications/$notificationId/read',
-          );
-        } catch (_) {}
-      }
 
       await prefs.remove(_pendingKey);
       _lastPayload = payload;
       _lastHandledAt = DateTime.now();
       nav.push(MaterialPageRoute(builder: (_) => page));
+
+      // تعليم «مقروء» بعد فتح الشاشة ودون انتظار: كان يُنتظَر هنا قبل
+      // التنقّل، فتدفع كل ضغطة رحلة شبكة كاملة قبل أن تفتح الشاشة.
+      if (notificationId != null && notificationId > 0) {
+        unawaited(_markAsReadSilently(notificationId));
+      }
     } catch (e) {
       print('NotificationNavigator error: $e');
       if (!fromPending) await queuePayload(payload);

@@ -4,6 +4,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../core/network/api_client.dart';
+import 'notification_watermark.dart';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
@@ -15,7 +16,7 @@ class NotificationService {
 
   Timer? _pollingTimer;
   String? _currentUsername;
-  int _lastNotificationId = 0;
+  final NotificationWatermark _watermark = NotificationWatermark();
   bool _initialized = false;
   String? _launchPayload;
 
@@ -121,8 +122,8 @@ class NotificationService {
 
   Future<void> showRemoteMessage(RemoteMessage message) async {
     final routedId = int.tryParse('${message.data['notificationId'] ?? ''}');
-    if (routedId != null && routedId > _lastNotificationId) {
-      _lastNotificationId = routedId;
+    if (routedId != null) {
+      _watermark.observe([routedId]);
     }
     final title = message.notification?.title ??
         message.data['title']?.toString() ??
@@ -143,6 +144,12 @@ class NotificationService {
     String username, {
     Duration interval = const Duration(seconds: 30),
   }) {
+    if (_currentUsername != username) {
+      _watermark.reset();
+    }
+    // أول فحص بعد كل بدء استطلاع = بذر صامت من الخادم (أعلى معرّف موجود)،
+    // حتى لا تُحتسب الإشعارات القديمة غير المقروءة وصولًا جديدًا.
+    _watermark.unseed();
     _currentUsername = username;
     stopPolling();
     _checkForNewNotifications();
@@ -200,32 +207,20 @@ class NotificationService {
       final data = ApiClient.instance.decode(response);
       final notifications = (data['notifications'] as List?) ?? const [];
 
-      var surfacedNew = false;
+      final ids = <int>[];
       for (final raw in notifications) {
         final notification = Map<String, dynamic>.from(raw as Map);
         final notificationId = notification['NotificationID'] is int
             ? notification['NotificationID'] as int
             : int.tryParse('${notification['NotificationID']}') ?? 0;
-        if (notificationId <= _lastNotificationId) continue;
-
-        await showLocalNotification(
-          id: notificationId,
-          title: notification['Title'] ?? 'إشعار جديد',
-          body: notification['Message'] ?? '',
-          payload: jsonEncode({
-            'routeVersion': '2',
-            'notificationId': notificationId,
-            'relatedTable': notification['RelatedTable'],
-            'relatedId': notification['RelatedID'],
-            'formName': notification['FormName'],
-          }),
-        );
-        _lastNotificationId = notificationId;
-        surfacedNew = true;
+        if (notificationId > 0) ids.add(notificationId);
       }
 
-      // جديد وصل: نُعلم مستمع الشارة ليقرأ العدّاد الطازج من الخادم.
-      if (surfacedNew) {
+      // لا عرض محلي هنا بعد الآن: الدفعات (FCM) هي مسار العرض الوحيد لكل
+      // حدث، وكان عرض المستطلع المحلي بمعرّف مختلف يظهر الحدث نفسه مرتين.
+      // مهمة المستطلع الآن: بذر العلامة عند البدء، ثم تنبيه مستمع الشارة
+      // فقط عند وصول جديد فعلي ليقرأ العدّاد الطازج من الخادم.
+      if (_watermark.processPoll(ids)) {
         onUnreadCountMayHaveChanged?.call();
       }
     } catch (e) {

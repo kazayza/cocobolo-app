@@ -61,10 +61,29 @@ class OfflineCacheService {
     }
   }
 
+  /// تهيئة التخزين مسبقًا حتى تنجح قراءات [get] المتزامنة منذ أول
+  /// فتح للشاشة (الكاش يُقرأ بمفتاح منسوب للمستخدم الحالي).
+  Future<void> warmUp() async {
+    await _getPrefs();
+  }
+
   /// حذف مفتاح مؤقت.
   Future<void> remove(String cacheKey) async {
     final prefs = await _getPrefs();
     await prefs.remove(_key(cacheKey));
+  }
+
+  /// حذف كل المفاتيح التي يبدأ مفتاحها الخام ببادئة معينة (مثال:
+  /// '/api/products' يبطل قائمة المنتجات وإحصاءاتها ومجموعاتها معًا
+  /// بعد أي إضافة/تعديل/حذف) — لمستخدم الحالي فقط كما في [_key].
+  Future<void> removeByPrefix(String cacheKeyPrefix) async {
+    final prefs = await _getPrefs();
+    final uid = prefs.getInt('userId') ?? 0;
+    final fullPrefix = '${_prefix}u${uid}_$cacheKeyPrefix';
+    final keys = prefs.getKeys().where((k) => k.startsWith(fullPrefix));
+    for (final key in keys) {
+      await prefs.remove(key);
+    }
   }
 
   /// مسح كل ذاكرة التخزين المؤقت.

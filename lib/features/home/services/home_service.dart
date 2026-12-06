@@ -65,12 +65,29 @@ class HomeService {
     final cashbox = await loadCashboxTotal();
     final monthExpenses = await loadMonthExpenses();
 
+    // مفاتيح أقسام الرئيسية («أرقام اليوم» و«مبيعات الأسبوع»):
+    // تُقرأ من ملخص الـ API كما هي متى وُجدت — مبيعات الأسبوع وإجمالي
+    // الأسبوع الماضي بمسمياتهما نفسها، والباقي بأسماء الأقسام.
+    final homeSections = <String, dynamic>{
+      if (dashboard.summary['salesWeek'] != null)
+        'salesWeek': dashboard.summary['salesWeek'],
+      if (dashboard.summary['salesPrevWeekTotal'] != null)
+        'salesPrevWeekTotal': dashboard.summary['salesPrevWeekTotal'],
+      if (dashboard.summary['newClientsToday'] != null)
+        'leads': dashboard.summary['newClientsToday'],
+      if (dashboard.summary['openOpportunities'] != null)
+        'opportunities': dashboard.summary['openOpportunities'],
+      if (dashboard.summary['pendingInvoices'] != null)
+        'pendingInvoices': dashboard.summary['pendingInvoices'],
+    };
+
     final updatedSummary = <String, dynamic>{
       ...dashboard.summary,
       ...clientCount,
       ...followUps,
       ...cashbox,
       ...monthExpenses,
+      ...homeSections,
     };
 
     return dashboard.copyWith(

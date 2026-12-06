@@ -100,18 +100,9 @@ class HomeDashboardConfig {
       );
     }
 
-    if (permissions.canView(FormNames.priceRequests)) {
-      cards.add(
-        const HomeDashboardCard(
-          id: 'price_requests',
-          title: 'طلبات الأسعار',
-          subtitle: 'طلبات تحتاج متابعة',
-          icon: Icons.request_quote_rounded,
-          type: HomeDashboardCardType.priceRequests,
-          permission: FormNames.priceRequests,
-        ),
-      );
-    }
+    // بطاقة «طلبات الأسعار» محذوفة من الرئيسية بقرار المالك
+    // (2026-12-02): مداخل طلبات تعديل الأسعار أُزيلت من كل المواضع
+    // المرئية، والشاشة باقية لمن يملك صلاحيتها.
 
     // =========================
     // FINANCE

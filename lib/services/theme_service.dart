@@ -68,8 +68,8 @@ class ThemeService extends ChangeNotifier {
 
   // ── الألوان المتاحة ─────────────────────────────────────
   static const List<ThemeAccentOption> accentOptions = [
-    ThemeAccentOption(name: 'ذهبي', color: Color(0xFFD4A853)),
-    ThemeAccentOption(name: 'كحلي', color: Color(0xFF1B2A4A)),
+    ThemeAccentOption(name: 'ذهبي', color: Color(0xFFE3C878)),
+    ThemeAccentOption(name: 'كحلي', color: Color(0xFF14243C)),
     ThemeAccentOption(name: 'تركوازي', color: Color(0xFF26A69A)),
     ThemeAccentOption(name: 'نيلي', color: Color(0xFF5C6BC0)),
     ThemeAccentOption(name: 'زمردي', color: Color(0xFF43A047)),
@@ -174,12 +174,12 @@ class ThemeService extends ChangeNotifier {
       surface: AppColors.lightSurface,
     ).copyWith(
       surfaceContainerLowest: AppColors.lightSurface,
-      surfaceContainerLow: const Color(0xFFF8FAFC),
+      surfaceContainerLow: const Color(0xFFFBF8F1),
       surfaceContainer: AppColors.lightInputFill,
       surfaceContainerHigh: AppColors.lightDivider,
       surfaceContainerHighest: AppColors.lightDivider,
       primaryContainer: AppColors.goldLight,
-      secondaryContainer: const Color(0xFFE8ECF4),
+      secondaryContainer: const Color(0xFFF3EDDD),
     );
 
     return ThemeData(
