@@ -28,6 +28,7 @@ import '../../services/update_service.dart';
 import '../../services/user_service.dart';
 import '../../services/profile_avatar_service.dart';
 import '../../services/app_colors.dart';
+import 'widgets/profile_sheet.dart';
 import '../../core/responsive.dart';
 import '../../widgets/app_drawer.dart';
 
@@ -48,6 +49,7 @@ import 'widgets/week_sales_chart.dart';
 import 'widgets/quick_actions_row.dart';
 import 'widgets/today_numbers_strip.dart';
 import 'widgets/top_task_card.dart';
+import 'widgets/staggered_reveal.dart';
 
 /// ─────────────────────────────────────────────────────────────
 ///  COCOBOLO HOME V2 — "Premium 2026"
@@ -430,6 +432,8 @@ class _HomeViewState extends State<_HomeView>
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _refresh,
+          color: AppColors.classicGold(isDark),
+          backgroundColor: AppColors.classicCard(isDark),
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
@@ -438,7 +442,7 @@ class _HomeViewState extends State<_HomeView>
               SliverToBoxAdapter(
                 child: HomeTopBar(
                   onNotificationPressed: _openNotificationsPlaceholder,
-                  onAvatarTap: _openSettingsPlaceholder,
+                  onAvatarTap: _openProfileSheet,
                 ),
               ),
               SliverToBoxAdapter(
@@ -470,31 +474,49 @@ class _HomeViewState extends State<_HomeView>
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
                     // ── التسليمات القادمة (القسم القائم) ──
-                    const UpcomingDeliveriesSection(),
+                    const StaggeredReveal(
+                      index: 0,
+                      child: UpcomingDeliveriesSection(),
+                    ),
 
                     // ── إجراء سريع (٤ أزرار مصفّاة بالصلاحيات) ──
-                    QuickActionsRow(
-                      onAction: _handleQuickAction,
-                      employeeId: _employeeId,
+                    StaggeredReveal(
+                      index: 1,
+                      child: QuickActionsRow(
+                        onAction: _handleQuickAction,
+                        employeeId: _employeeId,
+                      ),
                     ),
 
                     // ── أرقام اليوم ──
-                    const TodayNumbersStrip(),
+                    const StaggeredReveal(
+                      index: 2,
+                      child: TodayNumbersStrip(),
+                    ),
 
                     const SizedBox(height: 20),
 
                     // ── كاروسيل المالية ──
-                    const FinanceCarousel(),
+                    const StaggeredReveal(
+                      index: 3,
+                      child: FinanceCarousel(),
+                    ),
 
                     const SizedBox(height: 20),
 
                     // ── مبيعات الأسبوع ──
-                    const WeekSalesChart(),
+                    const StaggeredReveal(
+                      index: 4,
+                      child: WeekSalesChart(),
+                    ),
 
                     const SizedBox(height: 24),
 
                     // ── الأقسام (شبكة ٢×٢ مصفّاة بالصلاحيات) ──
-                    const ModulesSection(),
+                    const StaggeredReveal(
+                      index: 5,
+                      child: ModulesSection(),
+                    ),
 
                     const SizedBox(height: 16),
 
@@ -745,6 +767,13 @@ void _openNotificationsPlaceholder() {
 // ── فتح القائمة الجانبية (Drawer) ──────────────────────────
 void _openMenuPlaceholder() {
   homeScaffoldKey.currentState?.openDrawer();
+}
+
+// ── فتح بطاقة الملف السريعة (Bottom Sheet) ───────────────
+void _openProfileSheet() {
+  final context = homeScaffoldKey.currentContext;
+  if (context == null) return;
+  ProfileSheet.show(context);
 }
 
 // ── فتح الإعدادات (فيها تغيير كلمة المرور) ─────────────────

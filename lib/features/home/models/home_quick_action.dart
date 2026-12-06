@@ -35,7 +35,7 @@ class HomeQuickAction {
     if (permissions.canAdd(FormNames.leadsCrm)) {
       actions.add(
         const HomeQuickAction(
-          title: 'عميل محتمل',
+          title: 'عميل جديد',
           action: 'add_lead',
           icon: Icons.person_search_rounded,
         ),
@@ -68,7 +68,7 @@ class HomeQuickAction {
     if (permissions.canAdd(FormNames.dailyTasks)) {
       actions.add(
         const HomeQuickAction(
-          title: 'تكليف',
+          title: 'مهمة',
           action: 'add_task',
           icon: Icons.add_task_rounded,
         ),

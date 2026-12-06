@@ -71,7 +71,26 @@ class ModulesSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(title: 'الأقسام'),
+        SectionHeader(
+          title: 'الأقسام',
+          // «عرض الكل» تفتح الدرج حيث تقع كل الأقسام (لا توجد شاشة
+          // وسيطة لكل الأقسام، والدرج هو وجهة «المزيد» المعتمدة)
+          trailing: InkWell(
+            borderRadius: BorderRadius.circular(30),
+            onTap: () => Scaffold.of(context).openDrawer(),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: Text(
+                'عرض الكل',
+                style: TextStyle(
+                  color: AppColors.goldDark,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ),
         const SizedBox(height: 12),
         GridView.builder(
           itemCount: cards.length,
@@ -102,8 +121,9 @@ class ModulesSection extends StatelessWidget {
       ];
       return parts.join('، ');
     }
-    final leads = summary['leads'];
-    final opps = summary['opportunities'];
+    // مفاتيح /api/dashboard الفعلية مع احتياطي للقِدم
+    final leads = summary['newClientsToday'] ?? summary['leads'];
+    final opps = summary['openOpportunities'] ?? summary['opportunities'];
     final parts = <String>[
       if (leads != null && leads != 0) '$leads عميل محتمل',
       if (opps != null && opps != 0) '$opps فرصة مفتوحة',

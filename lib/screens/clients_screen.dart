@@ -732,7 +732,33 @@ Widget _buildEmptyState() {
 
   return Padding(
     padding: const EdgeInsets.only(bottom: AppSpacing.md),
-    child: GestureDetector(
+    // سحب البطاقة: يمين للاتصال، يسار للواتساب — بلا حذف (اقتراح مُعتمد)
+    child: Dismissible(
+      key: ValueKey('client-swipe-${client['PartyID'] ?? index}'),
+      direction:
+          hasPhone ? DismissDirection.horizontal : DismissDirection.none,
+      confirmDismiss: (direction) async {
+        HapticFeedback.lightImpact();
+        if (direction == DismissDirection.startToEnd) {
+          _makePhoneCall(phone);
+        } else {
+          _openWhatsApp(phone);
+        }
+        return false; // البطاقة ترجع مكانها — السحب إجراء فقط
+      },
+      background: _SwipeActionBackground(
+        alignment: Alignment.centerRight,
+        color: AppColors.success,
+        icon: Icons.phone_rounded,
+        label: 'اتصال',
+      ),
+      secondaryBackground: _SwipeActionBackground(
+        alignment: Alignment.centerLeft,
+        color: AppColors.whatsapp,
+        icon: FontAwesomeIcons.whatsapp,
+        label: 'واتساب',
+      ),
+      child: GestureDetector(
       onLongPress: () => _showClientOptions(client),
       child: AppCard(
         padding: const EdgeInsets.all(AppSpacing.lg),
@@ -859,6 +885,7 @@ Widget _buildEmptyState() {
             ],
           ],
         ),
+      ),
       ),
     ),
   )
@@ -1265,5 +1292,49 @@ Widget _buildEmptyState() {
           RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
           (Match m) => '${m[1]},',
         );
+  }
+}
+
+/// خلفية إجراء السحب في قائمة العملاء (اتصال / واتساب).
+class _SwipeActionBackground extends StatelessWidget {
+  final Alignment alignment;
+  final Color color;
+  final dynamic icon;
+  final String label;
+
+  const _SwipeActionBackground({
+    required this.alignment,
+    required this.color,
+    required this.icon,
+    required this.label,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      alignment: alignment,
+      padding: const EdgeInsets.symmetric(horizontal: 22),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: AppRadius.all(AppRadius.lg),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          icon is FaIconData
+              ? FaIcon(icon, color: Colors.white, size: 24)
+              : Icon(icon as IconData, color: Colors.white, size: 24),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

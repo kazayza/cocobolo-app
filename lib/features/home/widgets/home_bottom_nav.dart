@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../services/app_colors.dart';
 import '../../../../services/permission_service.dart';
@@ -81,7 +82,10 @@ class HomeBottomNav extends StatelessWidget {
                   child: onCreate == null
                       ? const SizedBox.shrink()
                       : GestureDetector(
-                          onTap: onCreate,
+                          onTap: () {
+                            HapticFeedback.mediumImpact();
+                            onCreate!();
+                          },
                           child: Container(
                             width: 46,
                             height: 46,
@@ -134,7 +138,10 @@ class _NavCell extends StatelessWidget {
 
     return Expanded(
       child: InkWell(
-        onTap: item.onTap,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          item.onTap();
+        },
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [

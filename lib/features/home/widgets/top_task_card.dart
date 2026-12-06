@@ -91,35 +91,8 @@ class TopTaskCard extends StatelessWidget {
           ],
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // حلقة نسبة الإنجاز
-            SizedBox(
-              width: 64,
-              height: 64,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  CircularProgressIndicator(
-                    value: percent,
-                    strokeWidth: 5,
-                    backgroundColor:
-                        AppColors.classicInner(isDark),
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      AppColors.classicGold(isDark),
-                    ),
-                  ),
-                  Text(
-                    percentText,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.classicText(isDark),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -165,32 +138,88 @@ class TopTaskCard extends StatelessWidget {
                       color: AppColors.classicText2(isDark),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  // الزر الذهبي الوحيد المملوء في الشاشة
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.gold,
-                        foregroundColor: AppColors.classicInk,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                  const SizedBox(height: 14),
+                  // الزر الذهبي الوحيد المملوء في الشاشة — بتدرّج اللوحة v2
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: onAction,
+                      borderRadius: BorderRadius.circular(30),
+                      child: Ink(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 22,
+                          vertical: 11,
                         ),
-                      ),
-                      onPressed: onAction,
-                      icon: const Icon(Icons.arrow_back_rounded, size: 16),
-                      label: Text(
-                        buttonLabel,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: AppColors.classicGoldGradient(isDark),
+                          ),
+                          borderRadius: BorderRadius.circular(30),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              buttonLabel,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.classicInk,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Icon(
+                              Icons.arrow_back_rounded,
+                              size: 16,
+                              color: AppColors.classicInk,
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ],
               ),
+            ),
+            const SizedBox(width: 14),
+            // حلقة نسبة الإنجاز + سطر التوضيح — يسار البطاقة
+            Column(
+              children: [
+                SizedBox(
+                  width: 74,
+                  height: 74,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CircularProgressIndicator(
+                        value: percent,
+                        strokeWidth: 5,
+                        backgroundColor:
+                            AppColors.classicInner(isDark),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          AppColors.classicGold(isDark),
+                        ),
+                      ),
+                      Text(
+                        percentText,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.classicText(isDark),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'من شغل اليوم خلص',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: AppColors.classicText2(isDark),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

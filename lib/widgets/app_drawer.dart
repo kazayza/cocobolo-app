@@ -880,30 +880,33 @@ class _AppDrawerState extends State<AppDrawer> {
               }
             },
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
               child: Row(
                 children: [
-                  // أيقونة في إطار مربع ناعم — بلا تعبئة ذهبية
+                  // أيقونة في صندوق ناعم بلون داخلي — بلا تعبئة ذهبية
                   Container(
                     width: 36,
                     height: 36,
                     decoration: BoxDecoration(
                       color: AppColors.classicInner(isDark),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(11),
                     ),
                     child: Icon(
                       row.icon,
-                      size: 19,
-                      color: AppColors.classicText(isDark),
+                      size: 20,
+                      color: isDark
+                          ? AppColors.classicText2(true)
+                          : AppColors.classicText(false),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 13),
                   Expanded(
                     child: Text(
                       row.title,
                       style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w500,
                         color: AppColors.classicText(isDark),
                       ),
                     ),
@@ -914,8 +917,8 @@ class _AppDrawerState extends State<AppDrawer> {
                       height: 22,
                       alignment: Alignment.center,
                       margin: const EdgeInsets.only(left: 6),
-                      decoration: const BoxDecoration(
-                        color: AppColors.classicError,
+                      decoration: BoxDecoration(
+                        color: AppColors.classicError(isDark),
                         shape: BoxShape.circle,
                       ),
                       child: Text(
@@ -964,21 +967,29 @@ class _AppDrawerState extends State<AppDrawer> {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
+                  const Spacer(),
                   Text(
                     'تسجيل الخروج',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.classicError,
+                      color: AppColors.classicError(isDark),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  const Icon(
-                    Icons.logout_rounded,
-                    size: 18,
-                    color: AppColors.classicError,
+                  const SizedBox(width: 10),
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: AppColors.classicInner(isDark),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.logout_rounded,
+                      size: 18,
+                      color: AppColors.classicError(isDark),
+                    ),
                   ),
                 ],
               ),

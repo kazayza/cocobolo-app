@@ -9,7 +9,10 @@ import '../providers/home_provider.dart';
 /// سطر التاريخ + التحية باسم المستخدم + ملخص يُبنى من البيانات الفعلية
 /// (المتابعات المتأخرة + التكليفات الجديدة + طلبات الاعتماد المعلقة).
 class HomeGreetingSection extends StatelessWidget {
-  const HomeGreetingSection({super.key});
+  const HomeGreetingSection({super.key, this.now});
+
+  /// وقت ثابت اختياري (للقطات الذهبية حتى لا تتغير مع الساعة/اليوم).
+  final DateTime? now;
 
   static const List<String> _weekdays = [
     'الاثنين',
@@ -48,7 +51,7 @@ class HomeGreetingSection extends StatelessWidget {
             ? auth.fullName!
             : (auth.username ?? '');
 
-    final now = DateTime.now();
+    final now = this.now ?? DateTime.now();
     final dateText =
         '${_weekdays[now.weekday - 1]} ${DateFormat('d MMMM y', 'ar').format(now)}';
 

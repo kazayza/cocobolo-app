@@ -6,6 +6,7 @@ import '../../../constants.dart';
 import '../../../core/network/api_client.dart';
 import '../models/home_dashboard_model.dart';
 import '../../../services/cashbox_service.dart';
+import '../../../services/delivery_service.dart';
 import '../../../services/expense_service.dart';
 import '../../../services/followups_service.dart';
 import '../../../services/permission_service.dart';
@@ -81,6 +82,9 @@ class HomeService {
         'pendingInvoices': dashboard.summary['pendingInvoices'],
     };
 
+    // عدد مواعيد التسليم القادمة (شارة الدرج) — من نفس نقطة قسم الرئيسية
+    final deliveries = await loadDeliveriesUpcomingCount();
+
     final updatedSummary = <String, dynamic>{
       ...dashboard.summary,
       ...clientCount,
@@ -88,6 +92,7 @@ class HomeService {
       ...cashbox,
       ...monthExpenses,
       ...homeSections,
+      ...deliveries,
     };
 
     return dashboard.copyWith(
@@ -242,6 +247,20 @@ class HomeService {
         'todayExpenses': summary['todayAmount'] ?? 0,
         'expensesPrevMonth': summary['prevMonthAmount'] ?? 0,
       };
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// عدد مواعيد «التسليمات القادمة» من /api/delivery/home-upcoming —
+  /// الإجمالي (total) كما يعيده الخادم، ولا شارة عند أي فشل
+  Future<Map<String, dynamic>> loadDeliveriesUpcomingCount() async {
+    if (!permissions.canViewDelivery) return const {};
+    try {
+      final data = await DeliveryService().getHomeUpcoming();
+      final total = (data['total'] as num?)?.toInt() ??
+          ((data['appointments'] as List?) ?? const []).length;
+      return {'deliveriesUpcoming': total};
     } catch (_) {
       return const {};
     }

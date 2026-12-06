@@ -41,9 +41,11 @@ class DueListSection extends StatelessWidget {
     final approvals = _asInt(summary['pendingApprovals']);
     final newTasks = _asInt(summary['tasksToday']);
 
+    // قائمة مرقّمة تبدأ من ٢ (بطاقة «أهم مهمة اليوم» هي البند ١)
     final rows = <Widget>[
       if (approvals > 0)
         _DueRow(
+          number: 2,
           icon: Icons.verified_outlined,
           title: 'طلبات تحتاج اعتماد',
           subtitle: 'طلبات إغلاق بالانتظار من مدير المبيعات',
@@ -52,6 +54,7 @@ class DueListSection extends StatelessWidget {
         ),
       if (newTasks > 0)
         _DueRow(
+          number: 3,
           icon: Icons.assignment_outlined,
           title: 'تكليفات جديدة',
           subtitle: 'تكليفات من مدير المبيعات تنتظر قراءتك',
@@ -60,6 +63,7 @@ class DueListSection extends StatelessWidget {
         ),
       if (showAttendance)
         _DueRow(
+          number: 4,
           icon: Icons.fingerprint_rounded,
           title: 'تسجيل بصمة الحضور',
           subtitle: 'لم تسجل حضورك بعد اليوم',
@@ -87,7 +91,7 @@ class DueListSection extends StatelessWidget {
               const Spacer(),
               if (extraCount > 0)
                 Text(
-                  '+ $extraCount يوم',
+                  '$extraCount+ بنود',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -96,14 +100,21 @@ class DueListSection extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 10),
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.classicCard(isDark),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.classicBorder(isDark)),
-            ),
-            child: Column(children: rows),
+          const SizedBox(height: 6),
+          // صفوف مسطّحة تفصلها خطوط شعرية — بلا بطاقة محيطة
+          Column(
+            children: [
+              for (var i = 0; i < rows.length; i++) ...[
+                rows[i],
+                if (i < rows.length - 1)
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: AppColors.classicBorder(isDark)
+                        .withValues(alpha: 0.5),
+                  ),
+              ],
+            ],
           ),
         ],
       ),
@@ -112,6 +123,7 @@ class DueListSection extends StatelessWidget {
 }
 
 class _DueRow extends StatelessWidget {
+  final int number;
   final IconData icon;
   final String title;
   final String subtitle;
@@ -119,12 +131,17 @@ class _DueRow extends StatelessWidget {
   final VoidCallback onTap;
 
   const _DueRow({
+    required this.number,
     required this.icon,
     required this.title,
     required this.subtitle,
     required this.onTap,
     this.badgeCount = 0,
   });
+
+  static const List<String> _arabicDigits = [
+    '٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩',
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -134,45 +151,81 @@ class _DueRow extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 11),
           child: Row(
             children: [
-              // شارة العدد الحمراء الصغيرة (الأحمر للشارات فقط)
-              if (badgeCount > 0)
-                Container(
-                  width: 22,
-                  height: 22,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: AppColors.classicError,
-                    shape: BoxShape.circle,
+              // رقم البند بالذهبي — تكملة لترقيم «أهم مهمة اليوم»
+              SizedBox(
+                width: 22,
+                child: Text(
+                  _arabicDigits[number],
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.classicGold(isDark),
                   ),
-                  child: Text(
-                    '$badgeCount',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      height: 1,
-                    ),
-                  ),
-                )
-              else
-                Icon(icon, size: 22, color: AppColors.classicGold(isDark)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              // أيقونة في إطار دائري
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.classicBorder(isDark)),
+                ),
+                child: Icon(
+                  icon,
+                  size: 18,
+                  color: AppColors.classicText(isDark),
+                ),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.classicText(isDark),
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.classicText(isDark),
+                            ),
+                          ),
+                        ),
+                        if (badgeCount > 0) ...[
+                          const SizedBox(width: 7),
+                          // شارة العدد الحمراء الصغيرة (الأحمر للشارات فقط)
+                          Container(
+                            width: 20,
+                            height: 20,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: AppColors.classicError(isDark),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Text(
+                              '$badgeCount',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                height: 1,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(

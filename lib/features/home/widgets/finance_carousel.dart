@@ -19,14 +19,18 @@ import '../providers/home_provider.dart';
 ///  - من لا يملك صلاحية رؤية المبالغ لا تظهر له البطاقات كلها
 /// ─────────────────────────────────────────────────────────────
 class FinanceCarousel extends StatefulWidget {
-  const FinanceCarousel({super.key});
+  const FinanceCarousel({super.key, this.initialPage = 0});
+
+  /// صفحة البداية — للقطات التصميم والاختبارات فقط (0 في التشغيل)
+  final int initialPage;
 
   @override
   State<FinanceCarousel> createState() => _FinanceCarouselState();
 }
 
 class _FinanceCarouselState extends State<FinanceCarousel> {
-  final PageController _controller = PageController();
+  late final PageController _controller =
+      PageController(initialPage: widget.initialPage);
   Timer? _autoPlay;
   int _currentPage = 0;
 
@@ -205,14 +209,14 @@ class _FinanceCard extends StatelessWidget {
       case _FinanceCardKind.todayExpenses:
         title = 'مصروفات اليوم';
         icon = Icons.account_balance_wallet_outlined;
-        total = _num(summary['todayExpenses']);
+        total = '${_num(summary['todayExpenses'])}−';
         goldTotal = false;
       case _FinanceCardKind.todayCollections:
         title = 'تحصيلات اليوم';
         icon = Icons.savings_outlined;
         total = summary['collectionsToday'] != null
-            ? _num(summary['collectionsToday'])
-            : (todayIn != null ? _num(todayIn) : '--');
+            ? '${_num(summary['collectionsToday'])}+'
+            : (todayIn != null ? '${_num(todayIn)}+' : '--');
         goldTotal = true;
     }
 
@@ -263,24 +267,42 @@ class _FinanceCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          // الإجمالي الكبير
+          // الإجمالي الكبير — في المنتصف
           Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Flexible(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    total,
-                    style: TextStyle(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w900,
-                      height: 1,
-                      color: goldTotal
-                          ? AppColors.classicGold(isDark)
-                          : AppColors.classicText(isDark),
-                    ),
-                  ),
+                  // الرقم الكبير بتدرّج الذهبي المعتمد (v2) عند الذهبي
+                  child: goldTotal
+                      ? ShaderMask(
+                          blendMode: BlendMode.srcIn,
+                          shaderCallback: (rect) => LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: AppColors.classicGoldGradient(isDark),
+                          ).createShader(rect),
+                          child: Text(
+                            total,
+                            style: const TextStyle(
+                              fontSize: 30,
+                              fontWeight: FontWeight.w900,
+                              height: 1,
+                              color: Colors.white,
+                            ),
+                          ),
+                        )
+                      : Text(
+                          total,
+                          style: TextStyle(
+                            fontSize: 30,
+                            fontWeight: FontWeight.w900,
+                            height: 1,
+                            color: AppColors.classicText(isDark),
+                          ),
+                        ),
                 ),
               ),
               const SizedBox(width: 6),
@@ -298,12 +320,14 @@ class _FinanceCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Container(
-            width: 36,
-            height: 3,
-            decoration: BoxDecoration(
-              color: AppColors.classicGold(isDark),
-              borderRadius: BorderRadius.circular(2),
+          Center(
+            child: Container(
+              width: 36,
+              height: 3,
+              decoration: BoxDecoration(
+                color: AppColors.classicGold(isDark),
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
           ),
           const Spacer(),
@@ -317,18 +341,25 @@ class _FinanceCard extends StatelessWidget {
   Widget _buildDetails(bool isDark, Map<String, dynamic> summary) {
     switch (kind) {
       case _FinanceCardKind.mainCashbox:
+        // يفضّل حقول الملخص إن وفّرها الـ API، وإلا ما جلبه منحنى الخزينة
+        final inToday = summary['cashboxTodayIn'] ?? todayIn;
+        final outToday = summary['cashboxTodayOut'] ?? todayOut;
         return Row(
           children: [
             _MiniStat(
               label: 'وارد اليوم',
-              value: todayIn != null ? '${_num(todayIn)}+' : '--',
+              value: inToday != null ? '${_num(inToday)}+' : '--',
               isDark: isDark,
+              icon: Icons.arrow_downward_rounded,
+              valueColor: AppColors.classicSuccess(isDark),
             ),
             const SizedBox(width: 8),
             _MiniStat(
               label: 'صادر اليوم',
-              value: todayOut != null ? '${_num(todayOut)}-' : '--',
+              value: outToday != null ? '${_num(outToday)}-' : '--',
               isDark: isDark,
+              icon: Icons.arrow_upward_rounded,
+              valueColor: AppColors.classicError(isDark),
             ),
             const SizedBox(width: 8),
             _MiniStat(
@@ -337,6 +368,7 @@ class _FinanceCard extends StatelessWidget {
                   ? '${_num(summary['collectionsToday'])}+'
                   : '--',
               isDark: isDark,
+              icon: Icons.savings_outlined,
             ),
           ],
         );
@@ -395,11 +427,15 @@ class _MiniStat extends StatelessWidget {
   final String label;
   final String value;
   final bool isDark;
+  final IconData? icon;
+  final Color? valueColor;
 
   const _MiniStat({
     required this.label,
     required this.value,
     required this.isDark,
+    this.icon,
+    this.valueColor,
   });
 
   @override
@@ -413,14 +449,25 @@ class _MiniStat extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10,
-                color: AppColors.classicText2(isDark),
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 11, color: AppColors.classicText2(isDark)),
+                  const SizedBox(width: 3),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: AppColors.classicText2(isDark),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 3),
             Text(
@@ -430,7 +477,7 @@ class _MiniStat extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w800,
-                color: AppColors.classicText(isDark),
+                color: valueColor ?? AppColors.classicText(isDark),
               ),
             ),
           ],

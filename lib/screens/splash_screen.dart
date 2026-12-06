@@ -1,17 +1,19 @@
 import 'dart:async';
-import '../services/app_colors.dart';
-import '../services/design_tokens.dart';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-import '../features/home/widgets/home_accent.dart';
-import '../services/theme_service.dart';
+import '../services/app_colors.dart';
 
 /// ─────────────────────────────────────────────────────────────
-///  Splash Screen احترافي — هوية COCOBOLO
-///  - تدرج Navy عميق + توهج ذهبي متحرك
-///  - اللوجو يدخل بتدرج + حلقة ذهبية تدور
-///  - نص COCOBOLO بيظهر حرف بحرف + تحت "تصميم وتطوير"
+///  Splash COCOBOLO — النسخة المعتمدة من المالك (معاينة الفيديو)
+///  خلفية كحلية عميقة بمركز مضيء خفيف، ثم:
+///  1. مونوجرام اللوجو الذهبي يظهر ويرتفع بلطف
+///  2. COCOBOLO تترسم حرفًا حرفًا من اليسار لليمين بخط ذهبي
+///     شعري (آرت ديكو) بتدرّج شمبين→ذهبي وتوهّج دافئ خفيف
+///  3. خط شعري يتمدد من المنتصف وتحته معيّن في الوسط
+///  4. لمعة تعدي على الكلمة مرة واحدة
+///  5. تلاشي ناعم ثم الانتقال — بلا تكرار، ~2.9 ثانية
 /// ─────────────────────────────────────────────────────────────
 class SplashScreen extends StatefulWidget {
   final VoidCallback? onFinished;
@@ -28,13 +30,10 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
+  static const String _word = 'COCOBOLO';
+  static const Duration _duration = Duration(milliseconds: 2900);
+
   late final AnimationController _controller;
-  late final Animation<double> _logoScale;
-  late final Animation<double> _logoFade;
-  late final Animation<double> _ringRotation;
-  late final Animation<double> _textSlide;
-  late final Animation<double> _textFade;
-  late final Animation<double> _subtitleFade;
 
   Timer? _timer;
   bool _finished = false;
@@ -58,56 +57,12 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
+    _controller = AnimationController(vsync: this, duration: _duration)
+      ..forward();
 
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 3500),
-    );
-
-    // اللوجو: يكبر ويظهر
-    _logoScale = Tween<double>(begin: 0.4, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
-    );
-    _logoFade = Tween<double>(begin: 0, end: 1).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.35, curve: Curves.easeIn),
-      ),
-    );
-
-    // الحلقة الذهبية: تدور
-    _ringRotation = Tween<double>(begin: 0, end: 1).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-
-    // النص: يطلع من تحت
-    _textSlide = Tween<double>(begin: 0.6, end: 0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.3, 0.55, curve: Curves.easeOutCubic),
-      ),
-    );
-    _textFade = Tween<double>(begin: 0, end: 1).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.3, 0.55, curve: Curves.easeIn),
-      ),
-    );
-
-    // السطر الفرعي: يظهر أخيراً
-    _subtitleFade = Tween<double>(begin: 0, end: 1).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.6, 0.85, curve: Curves.easeIn),
-      ),
-    );
-
-    _controller.forward();
-
-    // بعد الانتهاء → نستدعي onFinished.
-    // المدة الكاملة 4500ms للبدء العادي؛ ومع حمول إشعار معلّق تُختصر.
+    // بعد التلاشي الكامل → نستدعي onFinished.
     _timer = Timer(
-      Duration(milliseconds: widget.fastFinish ? 700 : 4500),
+      Duration(milliseconds: widget.fastFinish ? 700 : 2950),
       _finish,
     );
   }
@@ -119,241 +74,307 @@ class _SplashScreenState extends State<SplashScreen>
     super.dispose();
   }
 
+  /// نافذة ظهور كل حرف: تبدأ بعد المونوجرام وتتتابع من اليسار
+  Interval _letterWindow(int i) {
+    final start = 0.24 + i * 0.055;
+    return Interval(start, start + 0.20, curve: Curves.easeOutCubic);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isDark = ThemeService().isDarkMode;
-
     return Scaffold(
-      backgroundColor: AppColors.navyDark,
-      body: Stack(
-        children: [
-          // ── التدرج الأساسي ────────────────────────────
-          Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  AppColors.navyDark,
-                  AppColors.navy,
-                  AppColors.navyDark,
-                ],
-              ),
-            ),
-          ),
+      backgroundColor: AppColors.classicDarkBg,
+      body: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final t = _controller.value;
 
-          // ── توهجات ذهبية زخرفية ───────────────────────
-          Positioned(
-            top: -80,
-            right: -80,
-            child: Container(
-              width: 240,
-              height: 240,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: HomeAccent.gold.withValues(alpha: 0.06),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -100,
-            left: -60,
-            child: Container(
-              width: 260,
-              height: 260,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: HomeAccent.gold.withValues(alpha: 0.04),
-              ),
-            ),
-          ),
+          // المونوجرام: ظهور + ارتفاع خفيف
+          final monogram = CurvedAnimation(
+            parent: _controller,
+            curve: const Interval(0.0, 0.30, curve: Curves.easeOutCubic),
+          );
 
-          // ── المحتوى ────────────────────────────────────
-          Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+          // الخط الشعري + المعيّن: يتمدد من المنتصف
+          final hairline = CurvedAnimation(
+            parent: _controller,
+            curve: const Interval(0.70, 0.86, curve: Curves.easeOutCubic),
+          );
+
+          // اللمعة: تمر مرة واحدة بعد اكتمال الكلمة
+          final shimmerT = CurvedAnimation(
+            parent: _controller,
+            curve: const Interval(0.78, 0.97, curve: Curves.easeInOut),
+          ).value;
+
+          // التلاشي الختامي
+          final outro = CurvedAnimation(
+            parent: _controller,
+            curve: const Interval(0.93, 1.0, curve: Curves.easeIn),
+          ).value;
+
+          return Opacity(
+            opacity: 1 - outro,
+            child: Stack(
               children: [
-                // اللوجو + الحلقة الذهبية الدوارة
-                AnimatedBuilder(
-                  animation: _controller,
-                  builder: (context, child) {
-                    return Opacity(
-                      opacity: _logoFade.value,
-                      child: Transform.scale(
-                        scale: _logoScale.value,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            // الحلقة الذهبية الدوارة
-                            Transform.rotate(
-                              angle: _ringRotation.value * 6.2832,
-                              child: Container(
-                                width: 190,
-                                height: 190,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: HomeAccent.gold.withValues(
-                                      alpha: 0.5,
-                                    ),
-                                    width: 2,
-                                  ),
-                                  gradient: SweepGradient(
-                                    colors: [
-                                      Colors.transparent,
-                                      HomeAccent.gold.withValues(alpha: 0.7),
-                                      Colors.transparent,
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                            // اللوجو
-                            Container(
-                              width: 150,
-                              height: 150,
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    HomeAccent.navyDark,
-                                    HomeAccent.navyLight,
-                                  ],
-                                ),
-                                borderRadius: BorderRadius.circular(36),
-                                border: Border.all(
-                                  color: HomeAccent.gold.withValues(
-                                    alpha: 0.4,
-                                  ),
-                                  width: 1.5,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: HomeAccent.gold.withValues(
-                                      alpha: 0.25,
-                                    ),
-                                    blurRadius: 40,
-                                    spreadRadius: 4,
-                                  ),
-                                ],
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(AppRadius.xxxl),
-                                child: Image.asset(
-                                  'assets/images/logo.png',
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => const Icon(
-                                    Icons.diamond_rounded,
-                                    color: HomeAccent.gold,
-                                    size: 60,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+                // ── الخلفية: كحلي عميق بمركز مضيء دافئ خفيف ──
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      radius: 1.15,
+                      colors: [Color(0xFF0D1B30), AppColors.classicDarkBg],
+                    ),
+                  ),
+                  child: SizedBox.expand(),
                 ),
 
-                const SizedBox(height: 40),
-
-                // اسم الشركة — يظهر بحركة
-                AnimatedBuilder(
-                  animation: _controller,
-                  builder: (context, child) {
-                    return Opacity(
-                      opacity: _textFade.value,
+                Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      // ── المونوجرام ─────────────────────────
+                    Opacity(
+                      opacity: monogram.value,
                       child: Transform.translate(
-                        offset: Offset(0, 30 * _textSlide.value),
-                        child: Column(
-                          children: [
-                            const Text(
-                              'COCOBOLO',
-                              style: TextStyle(
-                                color: HomeAccent.gold,
-                                fontSize: 34,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 6,
+                        offset: Offset(0, 14 * (1 - monogram.value)),
+                        child: ShaderMask(
+                          blendMode: BlendMode.srcATop,
+                          shaderCallback: (rect) => const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0xFFF2DFA6), Color(0xFFC9A24D)],
+                          ).createShader(rect),
+                          child: ImageFiltered(
+                            imageFilter: ui.ImageFilter.blur(
+                              sigmaX: 0.4,
+                              sigmaY: 0.4,
+                            ),
+                            child: Image.asset(
+                              'assets/images/logo.png',
+                              width: 108,
+                              height: 108,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) => const Icon(
+                                Icons.diamond_outlined,
+                                size: 96,
+                                color: Colors.white,
                               ),
                             ),
-                            const SizedBox(height: 8),
-                            Container(
-                              width: 120,
-                              height: 2,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    HomeAccent.gold.withValues(alpha: 0),
-                                    HomeAccent.gold,
-                                    HomeAccent.gold.withValues(alpha: 0),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            const Text(
-                              'Luxury Furniture & Design',
-                              style: TextStyle(
-                                color: Color(0xFFB8C4D4),
-                                fontSize: 13,
-                                letterSpacing: 2,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                    );
-                  },
+                    ),
+
+                      const SizedBox(height: 34),
+
+                      // ── الكلمة: حرف حرف بخط شعري متدرج ────
+                      _Wordmark(
+                        word: _word,
+                        letterOpacity: [
+                          for (var i = 0; i < _word.length; i++)
+                            CurvedAnimation(
+                              parent: _controller,
+                              curve: _letterWindow(i),
+                            ).value,
+                        ],
+                        shimmerT: t < 0.78 ? 0 : shimmerT,
+                      ),
+
+                      const SizedBox(height: 18),
+
+                      // ── الخط الشعري + المعيّن ──────────────
+                      Opacity(
+                        opacity: hairline.value,
+                        child: SizedBox(
+                          width: 190,
+                          height: 14,
+                          child: CustomPaint(
+                            painter: _DecoLinePainter(
+                              progress: hairline.value,
+                              color: AppColors.classicGoldChampagne,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
 
-                const SizedBox(height: 50),
-
-                // التحميل + السطر الأخير
-                AnimatedBuilder(
-                  animation: _controller,
-                  builder: (context, child) {
-                    return Opacity(
-                      opacity: _subtitleFade.value,
-                      child: Column(
-                        children: [
-                          SizedBox(
-                            width: 30,
-                            height: 30,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: HomeAccent.gold.withValues(alpha: 0.6),
-                            ),
+                // ── توقيع المالك — ثابت مكانه كما كان ───────
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 26,
+                  child: Opacity(
+                    opacity: monogram.value,
+                    child: const Column(
+                      children: [
+                        Text(
+                          '© 2026 COCOBOLO — جميع الحقوق محفوظة',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Color(0xFF8197B0),
+                            fontSize: 10,
                           ),
-                          const SizedBox(height: 20),
-                          const Text(
-                            '© 2026 COCOBOLO — جميع الحقوق محفوظة',
-                            style: TextStyle(
-                              color: Color(0xFF5A6B80),
-                              fontSize: 10,
-                            ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'تصميم وتطوير: أحمد الرفاعى',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Color(0xFF8197B0),
+                            fontSize: 10,
                           ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'تصميم وتطوير: أحمد الرفاعى',
-                            style: TextStyle(
-                              color: Color(0xFF5A6B80),
-                              fontSize: 10,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
+}
+
+/// كلمة COCOBOLO مرسومة بحدود ذهبية شعرية (آرت ديكو) مع توهّج
+/// دافئ خفيف ولمعة تعرض مرة واحدة.
+class _Wordmark extends StatelessWidget {
+  final String word;
+  final List<double> letterOpacity;
+  final double shimmerT;
+
+  const _Wordmark({
+    required this.word,
+    required this.letterOpacity,
+    required this.shimmerT,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Widget letters = Directionality(
+      textDirection: ui.TextDirection.ltr,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < word.length; i++)
+            Opacity(
+              opacity: letterOpacity[i],
+              child: Transform.translate(
+                offset: Offset(0, 10 * (1 - letterOpacity[i])),
+                child: Text(
+                  word[i],
+                  style: TextStyle(
+                    fontFamily: 'Alexandria',
+                    fontSize: 34,
+                    letterSpacing: 2,
+                    foreground: Paint()
+                      ..style = PaintingStyle.stroke
+                      ..strokeWidth = 1.1
+                      ..color = Colors.white,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    // التدرج الذهبي على الحدود
+    letters = ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (rect) => const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFFF2DFA6), Color(0xFFC9A24D)],
+      ).createShader(rect),
+      child: letters,
+    );
+
+    // اللمعة: تدرج أبيض ضيق يمشي عبر الكلمة مرة واحدة
+    if (shimmerT > 0 && shimmerT < 1) {
+      final center = -0.3 + shimmerT * 1.6;
+      letters = ShaderMask(
+        blendMode: BlendMode.srcATop,
+        shaderCallback: (rect) => LinearGradient(
+          begin: Alignment(center - 0.35, 0),
+          end: Alignment(center + 0.35, 0),
+          colors: const [
+            Colors.transparent,
+            Color(0x66FFFFFF),
+            Colors.transparent,
+          ],
+        ).createShader(rect),
+        child: letters,
+      );
+    }
+
+    // توهّج دافئ خفيف خلف الكلمة
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        if (letterOpacity.last > 0.4)
+          Opacity(
+            opacity: 0.35,
+            child: ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              child: Text(
+                word,
+                style: const TextStyle(
+                  fontFamily: 'Alexandria',
+                  fontSize: 34,
+                  letterSpacing: 2,
+                  color: Color(0xFFC9A24D),
+                ),
+              ),
+            ),
+          ),
+        letters,
+      ],
+    );
+  }
+}
+
+/// الخط الشعري الآرت ديكو: يتمدد من المنتصف للطرفين ومعيّن في الوسط.
+class _DecoLinePainter extends CustomPainter {
+  final double progress;
+  final Color color;
+
+  _DecoLinePainter({required this.progress, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1
+      ..style = PaintingStyle.stroke;
+
+    final centerX = size.width / 2;
+    final y = size.height / 2;
+    final half = (size.width / 2) * progress;
+
+    canvas.drawLine(
+      Offset(centerX - half, y),
+      Offset(centerX + half, y),
+      paint,
+    );
+
+    // المعيّن في المنتصف
+    if (progress > 0.4) {
+      final d = 5.0 * ((progress - 0.4) / 0.6).clamp(0.0, 1.0);
+      final path = Path()
+        ..moveTo(centerX, y - d)
+        ..lineTo(centerX + d, y)
+        ..lineTo(centerX, y + d)
+        ..lineTo(centerX - d, y)
+        ..close();
+      canvas.drawPath(path, paint..style = PaintingStyle.fill);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DecoLinePainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }

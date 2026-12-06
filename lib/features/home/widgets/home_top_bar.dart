@@ -29,64 +29,44 @@ class HomeTopBar extends StatelessWidget {
             ? auth.fullName!
             : (auth.username ?? 'المستخدم');
 
+    // لون اللوجو حسب الوضع: ذهبي ليلًا، كحلي نهارًا (طلب المالك)
+    final logoColor =
+        isDark ? AppColors.classicGold(isDark) : AppColors.navy;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
       child: Row(
         children: [
-          // صورة المستخدم الفعلية (لا حرف أول)
-          GestureDetector(
-            onTap: onAvatarTap,
-            child: ProfileAvatar(
-              initial: displayName.isNotEmpty
-                  ? displayName.substring(0, 1).toUpperCase()
-                  : 'U',
-              size: 42,
-              circle: true,
-              goldRing: true,
-            ),
-          ),
-          const Spacer(),
-          // لوجو البرنامج الحقيقي + الاسم بالإنجليزية فقط
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Image.asset(
-                'assets/images/logo.png',
-                width: 26,
-                height: 26,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => Icon(
-                  Icons.diamond_outlined,
-                  size: 22,
-                  color: AppColors.classicGold(isDark),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'COCOBOLO',
+          // لوجو البرنامج بلا إطار دائري + الاسم بالإنجليزية فقط — أقصى اليمين
+          ColorFiltered(
+            colorFilter: ColorFilter.mode(logoColor, BlendMode.srcIn),
+            child: Image.asset(
+              'assets/images/logo.png',
+              width: 34,
+              height: 34,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => Text(
+                'B',
                 style: TextStyle(
-                  fontSize: 15,
-                  letterSpacing: 1.6,
+                  fontSize: 26,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.classicText(isDark),
+                  color: logoColor,
                 ),
               ),
-            ],
-          ),
-          const Spacer(),
-          // زر تبديل الوضع الليلي / النهاري
-          IconButton(
-            tooltip: 'تبديل المظهر',
-            onPressed: () => ThemeService().toggleTheme(),
-            icon: Icon(
-              isDark
-                  ? Icons.light_mode_rounded
-                  : Icons.dark_mode_rounded,
-              size: 22,
-              color: AppColors.classicText(isDark),
             ),
           ),
-          // جرس الإشعارات بعدّاد غير المقروء
+          const SizedBox(width: 8),
+          Text(
+            'COCOBOLO',
+            style: TextStyle(
+              fontSize: 13,
+              letterSpacing: 2.6,
+              fontWeight: FontWeight.w800,
+              color: logoColor,
+            ),
+          ),
+          const Spacer(),
+          // جرس الإشعارات بعدّاد غير المقروء، ثم صورة المستخدم الفعلية
           Consumer<HomeProvider>(
             builder: (context, provider, _) {
               return _BellButton(
@@ -95,6 +75,27 @@ class HomeTopBar extends StatelessWidget {
                 onPressed: onNotificationPressed,
               );
             },
+          ),
+          // زر تبديل الوضع الليلي / النهاري — إضافة المالك، بجوار الجرس
+          IconButton(
+            tooltip: 'تبديل المظهر',
+            onPressed: () => ThemeService().toggleTheme(),
+            icon: Icon(
+              isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+              size: 22,
+              color: AppColors.classicText(isDark),
+            ),
+          ),
+          GestureDetector(
+            onTap: onAvatarTap,
+            child: ProfileAvatar(
+              initial: displayName.isNotEmpty
+                  ? displayName.substring(0, 1).toUpperCase()
+                  : 'U',
+              size: 52,
+              circle: true,
+              goldRing: true,
+            ),
           ),
         ],
       ),
@@ -118,23 +119,32 @@ class _BellButton extends StatelessWidget {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        IconButton(
-          onPressed: onPressed,
-          icon: Icon(
-            Icons.notifications_none_rounded,
-            size: 24,
-            color: AppColors.classicText(isDark),
+        InkWell(
+          onTap: onPressed,
+          customBorder: const CircleBorder(),
+          child: Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.classicBorder(isDark)),
+            ),
+            child: Icon(
+              Icons.notifications_none_rounded,
+              size: 21,
+              color: AppColors.classicText(isDark),
+            ),
           ),
         ),
         if (count > 0)
           Positioned(
-            top: 6,
-            left: 6,
+            top: -2,
+            left: -2,
             child: Container(
               padding: const EdgeInsets.all(4),
-              constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
-              decoration: const BoxDecoration(
-                color: AppColors.classicError,
+              constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+              decoration: BoxDecoration(
+                color: AppColors.classicError(isDark),
                 shape: BoxShape.circle,
               ),
               child: Center(

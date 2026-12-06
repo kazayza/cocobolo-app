@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'home_accent.dart';
 
 /// ترويسة موحدة لكل قسم: شريط ذهبي + عنوان + وصف + عنصر جانبي اختياري
 class SectionHeader extends StatelessWidget {
@@ -22,20 +21,6 @@ class SectionHeader extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        // شريط ذهبي صغير — بصمة العلامة التجارية
-        Container(
-          width: 4,
-          height: 22,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [HomeAccent.accent, HomeAccent.accent],
-            ),
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ),
-        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -44,6 +29,7 @@ class SectionHeader extends StatelessWidget {
                 title,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w800,
+                  fontSize: 16,
                 ),
               ),
               if (subtitle != null) ...[

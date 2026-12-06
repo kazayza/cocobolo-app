@@ -74,6 +74,9 @@ flutter:
         - asset: assets/fonts/Cairo-Regular.ttf
         - asset: assets/fonts/Cairo-Bold.ttf
           weight: 700
+    - family: Alexandria
+      fonts:
+        - asset: assets/fonts/Alexandria-Light.ttf
 
 # 👇 ده في الجذر، برا flutter:
 flutter_launcher_icons:

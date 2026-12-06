@@ -132,8 +132,8 @@ class WeekSalesChart extends StatelessWidget {
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: changeBadge.startsWith('-')
-                              ? AppColors.classicError.withValues(alpha: 0.5)
-                              : AppColors.classicSuccess.withValues(alpha: 0.5),
+                              ? AppColors.classicError(isDark).withValues(alpha: 0.5)
+                              : AppColors.classicSuccess(isDark).withValues(alpha: 0.5),
                         ),
                       ),
                       child: Text(
@@ -142,8 +142,8 @@ class WeekSalesChart extends StatelessWidget {
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
                           color: changeBadge.startsWith('-')
-                              ? AppColors.classicError
-                              : AppColors.classicSuccess,
+                              ? AppColors.classicError(isDark)
+                              : AppColors.classicSuccess(isDark),
                         ),
                       ),
                     ),

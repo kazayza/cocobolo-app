@@ -193,6 +193,17 @@ class ThemeService extends ChangeNotifier {
         foregroundColor: AppColors.navy,
         elevation: 0,
       ),
+      // انتقالات موحّدة وناعمة بين الشاشات على كل المنصات (اقتراح مُعتمد)
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.macOS: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: FadeUpwardsPageTransitionsBuilder(),
+        },
+      ),
     );
   }
 
@@ -224,6 +235,17 @@ class ThemeService extends ChangeNotifier {
         backgroundColor: AppColors.navy,
         foregroundColor: Colors.white,
         elevation: 0,
+      ),
+      // انتقالات موحّدة وناعمة بين الشاشات على كل المنصات (اقتراح مُعتمد)
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.macOS: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: FadeUpwardsPageTransitionsBuilder(),
+        },
       ),
     );
   }
