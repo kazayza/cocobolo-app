@@ -4,6 +4,9 @@ import '../services/app_colors.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'dart:io';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -44,6 +47,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
   final ScrollController _scrollController = ScrollController();
 
   final TextEditingController _searchController = TextEditingController();
+  bool _exporting = false;
   String searchQuery = '';
   String selectedFilter = 'all';
   String sortBy = 'newest';
@@ -393,6 +397,90 @@ Widget _buildSortOption(String value, String label, IconData icon) {
   await fetchClients(refresh: true);
 }
 
+  // تصدير العملاء — مرآة زر «تصدير Excel» في بلازور: الملف
+  // يُبنى في الخادم (GET /api/clients/export) بنفس الأعمدة
+  // والفلاتر الظاهرة هنا (بحث + رقاقة الفترة + ترتيب)،
+  // والبوابة عرض قائمة الأطراف كما في صفحة بلازور.
+  bool get _canExportClients {
+    final permissions = PermissionService();
+    return permissions.isAdmin ||
+        permissions.canView(FormNames.partiesList);
+  }
+
+  Future<void> _exportClients() async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final now = DateTime.now();
+      String dateOnly(DateTime d) =>
+          '${d.year.toString().padLeft(4, '0')}-'
+          '${d.month.toString().padLeft(2, '0')}-'
+          '${d.day.toString().padLeft(2, '0')}';
+      final params = <String, String>{
+        'partyType': '1',
+        'isActive': 'true',
+        if (searchQuery.trim().isNotEmpty) 'search': searchQuery.trim(),
+        'sortBy': sortBy.startsWith('name') ? 'PartyName' : 'CreatedAt',
+        'sortDescending':
+            (sortBy == 'newest' || sortBy == 'nameZA') ? 'true' : 'false',
+        if (selectedFilter == 'today') ...{
+          'createdFrom': dateOnly(now),
+          'createdTo': dateOnly(now),
+        },
+        if (selectedFilter == 'month') ...{
+          'createdFrom': dateOnly(DateTime(now.year, now.month, 1)),
+          'createdTo': dateOnly(now),
+        },
+      };
+      final uri = Uri.parse('$baseUrl/api/clients/export')
+          .replace(queryParameters: params);
+      final res = await http.get(uri, headers: {
+        ...SessionService.instance.authHeaders,
+        'Accept': 'text/csv',
+      }).timeout(const Duration(seconds: 60));
+
+      if (res.statusCode == 403) {
+        _showErrorSnackBar('غير مصرح لك بتصدير العملاء');
+        return;
+      }
+      if (res.statusCode != 200) {
+        _showErrorSnackBar('حدث خطأ في التصدير');
+        return;
+      }
+
+      // اسم الملف من الخادم (Customers_yyyyMMdd_HHmmss.csv)
+      var fileName = 'Customers.csv';
+      final disposition = res.headers['content-disposition'] ?? '';
+      final match = RegExp(r'filename="?([^";]+)"?').firstMatch(disposition);
+      if (match != null) fileName = match.group(1)!;
+
+      final directory = await getApplicationDocumentsDirectory();
+      final file = File('${directory.path}/$fileName');
+      await file.writeAsBytes(res.bodyBytes, flush: true);
+
+      if (!mounted) return;
+      final count = res.headers['x-export-count'];
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            count != null ? 'تم تصدير $count سجل بنجاح' : 'تم التصدير بنجاح',
+          ),
+          backgroundColor: AppColors.success,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+      await SharePlus.instance.share(ShareParams(
+        files: <XFile>[XFile(file.path, mimeType: 'text/csv')],
+        text: 'تصدير العملاء',
+      ));
+    } catch (e) {
+      if (mounted) _showErrorSnackBar('حدث خطأ في التصدير');
+      print('❌ Export Error: $e');
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   void _showErrorSnackBar(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -522,6 +610,23 @@ Widget build(BuildContext context) {
       ],
     ),
     actions: [
+      // تصدير Excel — يظهر لمن له عرض قائمة الأطراف فقط،
+      // إجراء ثانوي بأيقونة (الذهبي المملوء للإجراء الرئيس وحده)
+      if (_canExportClients)
+        IconButton(
+          tooltip: 'تصدير Excel',
+          icon: _exporting
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.gold,
+                  ),
+                )
+              : const Icon(Icons.file_download_rounded),
+          onPressed: _exporting ? null : _exportClients,
+        ),
       // ✅ زر الترتيب
       IconButton(
         icon: const Icon(Icons.sort),

@@ -29,6 +29,9 @@ import 'package:cocobolo_app/services/permission_service.dart';
 import 'package:cocobolo_app/features/home/widgets/profile_sheet.dart';
 import 'package:cocobolo_app/screens/splash_screen.dart';
 import 'package:cocobolo_app/widgets/app_drawer.dart';
+import 'package:cocobolo_app/screens/hr/commissions_screen.dart';
+import 'package:cocobolo_app/services/theme_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeHomeProvider extends HomeProvider {
   _FakeHomeProvider(this._summary)
@@ -492,6 +495,96 @@ void main() {
       ),
       'profile_sheet_dark',
       size: const Size(412, 620),
+    );
+  });
+
+  // العمولات (المرحلة ب): لقطة ثابتة بلا شبكة — صف معتمد وصف
+  // قيد الاعتماد حتى تظهر الشارات وأزرار الإجراء في الوضعين.
+  // حقول الشهر والموظف تقرأ ThemeService، لذا يُضبط وضعه صراحة.
+  Map<String, dynamic> commissionsSnapshot() => {
+        'month': '2026-12',
+        'rows': [
+          {
+            'AssignmentID': 11,
+            'TransactionID': 901,
+            'EmployeeID': 5,
+            'CommissionMonth': 12,
+            'CommissionYear': 2026,
+            'TransactionAmount': 185000,
+            'CommissionRate': 2.5,
+            'CommissionAmount': 4625,
+            'ApprovedBy': null,
+            'ApprovedAt': null,
+            'CreatedBy': 'ahmed',
+            'CreatedAt': '2026-12-10T10:00:00',
+            'EmployeeName': 'محمود سامي',
+            'TransactionDate': '2026-12-08T00:00:00',
+            'GrandTotal': 185000,
+            'ClientName': 'شركة النور للتوريدات',
+          },
+          {
+            'AssignmentID': 10,
+            'TransactionID': 887,
+            'EmployeeID': 7,
+            'CommissionMonth': 12,
+            'CommissionYear': 2026,
+            'TransactionAmount': 96000,
+            'CommissionRate': 3,
+            'CommissionAmount': 2880,
+            'ApprovedBy': 'ahmed',
+            'ApprovedAt': '2026-12-05T12:00:00',
+            'CreatedBy': 'ahmed',
+            'CreatedAt': '2026-12-03T09:00:00',
+            'EmployeeName': 'سارة فؤاد',
+            'TransactionDate': '2026-12-01T00:00:00',
+            'GrandTotal': 96000,
+            'ClientName': 'أ. كريم حسن',
+          },
+        ],
+        'monthly': [
+          {
+            'EmployeeID': 5,
+            'FullName': 'محمود سامي',
+            'transactionsCount': 1,
+            'totalSales': 185000,
+            'totalCommission': 4625,
+          },
+        ],
+      };
+
+  testWidgets('commissions light', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await ThemeService().setDarkMode(false);
+    await snap(
+      tester,
+      _wrap(
+        dark: false,
+        child: CommissionsScreen(
+          userId: 1,
+          username: 'ahmed',
+          debugSnapshot: commissionsSnapshot(),
+        ),
+      ),
+      'commissions_light',
+      size: const Size(412, 915),
+    );
+  });
+
+  testWidgets('commissions dark', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await ThemeService().setDarkMode(true);
+    await snap(
+      tester,
+      _wrap(
+        dark: true,
+        child: CommissionsScreen(
+          userId: 1,
+          username: 'ahmed',
+          debugSnapshot: commissionsSnapshot(),
+        ),
+      ),
+      'commissions_dark',
+      size: const Size(412, 915),
     );
   });
 }

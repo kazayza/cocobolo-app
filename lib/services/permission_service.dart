@@ -311,6 +311,47 @@ class PermissionService {
   bool get canViewHrDashboard =>
       canView('frm_HR_Dashboard') || hasClaim('frm_HR_Dashboard:View');
 
+  // ═══ العمولات — بوابة بلازور الوحيدة frm_Commissions:View ═══
+  // في بلازور لا شاشة عمولات عاملة (رابط القائمة معلّق)، والبوابة
+  // الوحيدة المعلنة هي صلاحية frm_Commissions. وفي الـAPI مسارات
+  // الوحدة تطلب جلسة صالحة فقط بلا بوابة دور، فبوابة التطبيق هنا
+  // هي الحاجز الفعلي: مطالبة الشاشة أو أدوار إدارة الحسابات
+  // والموارد البشرية (عائلة الرواتب نفسها) حتى لا يختفي المدخل
+  // عن المديرين قبل منح المطالبة في قاعدة الصلاحيات.
+
+  /// فتح شاشة العمولات: مطالبة العرض أو عائلة إدارة الرواتب.
+  bool get canViewCommissions =>
+      isAdmin ||
+      isAccountManager ||
+      isHrManager ||
+      isGeneralManager ||
+      canView(FormNames.commissions) ||
+      hasClaim('frm_Commissions:View');
+
+  /// إنشاء تكليف عمولة: مطالبة الإضافة أو مديرو الحسابات/الموارد.
+  bool get canAddCommissions =>
+      isAdmin ||
+      isAccountManager ||
+      isHrManager ||
+      canAdd(FormNames.commissions) ||
+      hasClaim('frm_Commissions:Add');
+
+  /// اعتماد عمولة أو شهر كامل: مطالبة التعديل (لا مطالبة اعتماد
+  /// مستقلة في النموذج) أو الأدمن ومدير الحسابات والمدير العام.
+  bool get canApproveCommissions =>
+      isAdmin ||
+      isAccountManager ||
+      isGeneralManager ||
+      canEdit(FormNames.commissions) ||
+      hasClaim('frm_Commissions:Edit');
+
+  /// حذف تكليف قيد الاعتماد: مطالبة الحذف أو الأدمن ومدير الحسابات.
+  bool get canDeleteCommissions =>
+      isAdmin ||
+      isAccountManager ||
+      canDelete(FormNames.commissions) ||
+      hasClaim('frm_Commissions:Delete');
+
   // ═══ الاستثناءات اليومية — مرآة ExemptionsPage + MyExemptions ═══
 
   /// أدوار إدارة الاستثناءات (IsExemptionManagerRole في بلازور):
@@ -1077,6 +1118,11 @@ class MenuStructure {
             'دفعات خارج الراتب',
             FormNames.offPayroll,
             Icons.card_giftcard_rounded,
+          ),
+          SubMenuItem(
+            'العمولات',
+            FormNames.commissions,
+            Icons.percent_rounded,
           ),
           SubMenuItem(
             'إدارة الشيفتات',

@@ -65,6 +65,7 @@ import '../screens/hr/my_payslips_screen.dart';
 import '../screens/hr/loans_screen.dart';
 import '../screens/hr/hr_dashboard_screen.dart';
 import '../screens/hr/off_payroll_screen.dart';
+import '../screens/hr/commissions_screen.dart';
 import '../screens/delivery_tracking_screen.dart';
 import '../screens/delivery_maintenance_screen.dart';
 import '../screens/purchase_receipts_screen.dart';
@@ -273,6 +274,12 @@ class _AppDrawerState extends State<AppDrawer> {
       return perms.canEnterOffPayrollModule ||
           perms.canSeeAllHR ||
           perms.isGeneralManager;
+    }
+    if (formName == FormNames.commissions) {
+      // العمولات: مطالبة frm_Commissions:View (بوابة بلازور
+      // المعلنة) أو عائلة إدارة الحسابات والموارد — الـAPI نفسه
+      // بلا بوابة دور، فهذه هي الحاجز الفعلي.
+      return perms.canViewCommissions;
     }
     if (formName == FormNames.dailyExemptions) {
       // الاستثناءات: مديروها أو حامل المطالبة أو الموظف المرتبط
@@ -1597,6 +1604,12 @@ class _AppDrawerState extends State<AppDrawer> {
       case 'frm_OffPayroll':
       case 'frm_PayrollPayment':
         screen = OffPayrollScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'frm_Commissions':
+        screen = CommissionsScreen(
           userId: widget.userId,
           username: widget.username,
         );
