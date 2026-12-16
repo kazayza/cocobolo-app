@@ -90,19 +90,20 @@ class HomeBottomNav extends StatelessWidget {
                             width: 46,
                             height: 46,
                             decoration: BoxDecoration(
-                              color: AppColors.gold,
+                              // ليس مملوءًا بالذهبي: العنصر الذهبي المملوء
+                              // الوحيد في الشاشة هو زر بطاقة «أهم مهمة
+                              // اليوم». هذا الزر سطح داخلي بحدّ شعري ذهبي
+                              // وأيقونة ذهبية — يبقى بارزًا دون كسر القاعدة.
+                              color: AppColors.classicInner(isDark),
                               shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.gold.withValues(alpha: 0.35),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
+                              border: Border.all(
+                                color: AppColors.classicGold(isDark),
+                                width: 1.2,
+                              ),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.add_rounded,
-                              color: AppColors.classicInk,
+                              color: AppColors.classicGold(isDark),
                               size: 26,
                             ),
                           ),

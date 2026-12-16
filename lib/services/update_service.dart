@@ -1,3 +1,4 @@
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -56,16 +57,9 @@ class UpdateService {
       print('🌐 آخر نسخة: $latestVersion');
 
       if (_isNewerVersion(latestVersion, currentVersion)) {
-        // البحث عن ملف الـ APK في الـ Assets
-        String? apkUrl;
+        // البحث عن ملف الـ APK المناسب لمعالج هذا الجهاز في الـ Assets
         final assets = data['assets'] as List<dynamic>? ?? [];
-        for (var asset in assets) {
-          final name = asset['name'] as String? ?? '';
-          if (name.endsWith('.apk')) {
-            apkUrl = asset['browser_download_url'] as String;
-            break;
-          }
-        }
+        final apkUrl = _pickAssetUrl(assets);
 
         if (apkUrl != null) {
           return {
@@ -92,6 +86,54 @@ class UpdateService {
       return {'hasUpdate': false, 'currentVersion': currentVersion, 'latestVersion': latestVersion};
     } catch (e) {
       print('❌ خطأ في تشييك التحديث: $e');
+    }
+    return null;
+  }
+
+  // ===================================
+  // 📱 اختيار ملف التحديث المناسب لمعالج هذا الجهاز
+  // ===================================
+  // الإصدارات تُبنى مقسّمة حسب المعالج (--split-per-abi) فيصغر حجم ما
+  // ينزّله كل هاتف إلى الثلث تقريبًا. يبحث المحدّث عن ملف يحمل اسم
+  // معالج الجهاز، فإن لم يجده اختار ملفًا شاملًا بلا اسم معالج، فإن
+  // لم يوجد إلا ملفات المعالجات اختار أول ملف APK.
+  static String? _pickAssetUrl(dynamic assets) {
+    if (assets == null || assets is! List || assets.isEmpty) return null;
+
+    String token = '';
+    final abi = Abi.current();
+    if (abi == Abi.androidArm64) {
+      token = 'arm64-v8a';
+    } else if (abi == Abi.androidArm) {
+      token = 'armeabi-v7a';
+    } else if (abi == Abi.androidX64) {
+      token = 'x86_64';
+    }
+
+    if (token.isNotEmpty) {
+      for (final asset in assets) {
+        final name = asset['name']?.toString() ?? '';
+        if (name.endsWith('.apk') && name.contains(token)) {
+          return asset['browser_download_url']?.toString();
+        }
+      }
+    }
+
+    for (final asset in assets) {
+      final name = asset['name']?.toString() ?? '';
+      if (name.endsWith('.apk') &&
+          !name.contains('arm64-v8a') &&
+          !name.contains('armeabi-v7a') &&
+          !name.contains('x86_64')) {
+        return asset['browser_download_url']?.toString();
+      }
+    }
+
+    for (final asset in assets) {
+      final name = asset['name']?.toString() ?? '';
+      if (name.endsWith('.apk')) {
+        return asset['browser_download_url']?.toString();
+      }
     }
     return null;
   }

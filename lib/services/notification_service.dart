@@ -133,7 +133,11 @@ class NotificationService {
         message.data['body']?.toString() ??
         '';
     await showLocalNotification(
-      id: message.messageId?.hashCode ?? message.hashCode,
+      // نفس معرّف الإشعار الذي يستخدمه المستطلع: حدث واحد = إشعار محلي
+      // واحد بنفس الرقم، فلا تكرار بين مسار FCM ومسار الاستطلاع أبدًا.
+      id: (routedId != null && routedId > 0)
+          ? routedId
+          : (message.messageId?.hashCode ?? message.hashCode),
       title: title,
       body: body,
       payload: jsonEncode(message.data),
@@ -207,20 +211,40 @@ class NotificationService {
       final data = ApiClient.instance.decode(response);
       final notifications = (data['notifications'] as List?) ?? const [];
 
-      final ids = <int>[];
+      final byId = <int, Map<String, dynamic>>{};
       for (final raw in notifications) {
         final notification = Map<String, dynamic>.from(raw as Map);
         final notificationId = notification['NotificationID'] is int
             ? notification['NotificationID'] as int
             : int.tryParse('${notification['NotificationID']}') ?? 0;
-        if (notificationId > 0) ids.add(notificationId);
+        if (notificationId > 0) byId[notificationId] = notification;
       }
 
-      // لا عرض محلي هنا بعد الآن: الدفعات (FCM) هي مسار العرض الوحيد لكل
-      // حدث، وكان عرض المستطلع المحلي بمعرّف مختلف يظهر الحدث نفسه مرتين.
-      // مهمة المستطلع الآن: بذر العلامة عند البدء، ثم تنبيه مستمع الشارة
-      // فقط عند وصول جديد فعلي ليقرأ العدّاد الطازج من الخادم.
-      if (_watermark.processPoll(ids)) {
+      // العرض المحلي عاد — هو المسار المضمون الوحيد: دفعات FCM قد لا تصل
+      // أصلًا (Firebase معطّل على الخادم، أو توكن مفقود/منتهٍ، أو حدث لا
+      // يمر بمسار الدفع)، وحذف العرض هنا جعل كل كسر في سلسلة FCM صمتًا
+      // كاملًا. التكرار القديم سببه اختلاف رقم العرض بين المسارين، وقد
+      // وُحّد الرقم الآن (معرّف الإشعار نفسه)، وما رآه FCM أولًا رفع
+      // العلامة بـ observe فلن يعيد المستطلع عرضه.
+      final freshIds = _watermark.newIdsFromPoll(byId.keys);
+      for (final notificationId in freshIds) {
+        final notification = byId[notificationId]!;
+        await showLocalNotification(
+          id: notificationId,
+          title: notification['Title'] ?? 'إشعار جديد',
+          body: notification['Message'] ?? '',
+          payload: jsonEncode({
+            'routeVersion': '2',
+            'notificationId': notificationId,
+            'relatedTable': notification['RelatedTable'],
+            'relatedId': notification['RelatedID'],
+            'formName': notification['FormName'],
+          }),
+        );
+      }
+
+      // جديد وصل: نُعلم مستمع الشارة ليقرأ العدّاد الطازج من الخادم.
+      if (freshIds.isNotEmpty) {
         onUnreadCountMayHaveChanged?.call();
       }
     } catch (e) {

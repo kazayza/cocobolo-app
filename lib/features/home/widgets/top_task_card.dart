@@ -59,29 +59,35 @@ class TopTaskCard extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    // حلقة نسبة إنجاز مهام اليوم: من نسبة جاهزة في الملخص إن وُجدت،
-    // وإلا نسبة تقريبية من عدد المهام العاجلة المنفذة.
-    double percent = 0;
+    // حلقة النسبة تظهر فقط بنسبة حقيقية مرسلة من الخادم. لا نسبة
+    // تقريبية بعد اليوم: الخادم لا يرسل tasksTodayPercent أصلًا (كانت
+    // الـ ٦٢٪ في الصور من بيانات الاختبار فقط)، وعند غيابها يعرض
+    // مكان الحلقة رقمًا حقيقيًا هو مجموع مستحقات اليوم.
     final rawPercent = summary['tasksTodayPercent'];
-    if (rawPercent is num) {
-      percent = (rawPercent / 100).clamp(0.0, 1.0);
-    } else {
-      final urgent = provider.urgentTasks.length;
-      final total = tasksToday + overdue;
-      if (total > 0) {
-        percent = ((total - urgent).clamp(0, total) / total).clamp(0.0, 1.0);
-      }
-    }
+    final hasRealPercent = rawPercent is num;
+    final percent =
+        hasRealPercent ? (rawPercent / 100).clamp(0.0, 1.0) : 0.0;
     final percentText = '${(percent * 100).round()}%';
+    final totalDues = overdue + tasksToday + approvals;
+
+    // البطاقة مرساة الهوية: كحلية في الوضعين معًا (نصوص وذهبي بدرجات
+    // الوضع الداكن دائمًا) — لا تتحول إلى بطاقة بيضاء في الوضع الفاتح.
+    final anchorBg =
+        isDark ? AppColors.classicCard(isDark) : AppColors.classicInk;
+    final anchorBorder = AppColors.classicBorder(true);
+    final anchorText = AppColors.classicText(true);
+    final anchorText2 = AppColors.classicText2(true);
+    final anchorGold = AppColors.classicGold(true);
+    final anchorInner = AppColors.classicInner(true);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Container(
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: AppColors.classicCard(isDark),
+          color: anchorBg,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.classicBorder(isDark)),
+          border: Border.all(color: anchorBorder),
           boxShadow: [
             BoxShadow(
               color: AppColors.classicInk.withValues(alpha: isDark ? 0.3 : 0.06),
@@ -103,7 +109,7 @@ class TopTaskCard extends StatelessWidget {
                         width: 3,
                         height: 14,
                         decoration: BoxDecoration(
-                          color: AppColors.classicGold(isDark),
+                          color: anchorGold,
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
@@ -113,7 +119,7 @@ class TopTaskCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.classicGold(isDark),
+                          color: anchorGold,
                         ),
                       ),
                     ],
@@ -124,7 +130,7 @@ class TopTaskCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 16.5,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.classicText(isDark),
+                      color: anchorText,
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -135,7 +141,7 @@ class TopTaskCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.5,
-                      color: AppColors.classicText2(isDark),
+                      color: anchorText2,
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -182,43 +188,72 @@ class TopTaskCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 14),
-            // حلقة نسبة الإنجاز + سطر التوضيح — يسار البطاقة
+            // يسار البطاقة: حلقة النسبة الحقيقية إن وُجدت، وإلا دائرة
+            // بحدّ ذهبي تحمل مجموع المستحقات — رقم حقيقي لا تقدير.
             Column(
               children: [
-                SizedBox(
-                  width: 74,
-                  height: 74,
-                  child: Stack(
+                if (hasRealPercent) ...[
+                  SizedBox(
+                    width: 74,
+                    height: 74,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        CircularProgressIndicator(
+                          value: percent,
+                          strokeWidth: 5,
+                          backgroundColor: anchorInner,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            anchorGold,
+                          ),
+                        ),
+                        Text(
+                          percentText,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: anchorText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'من شغل اليوم خلص',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: anchorText2,
+                    ),
+                  ),
+                ] else ...[
+                  Container(
+                    width: 74,
+                    height: 74,
                     alignment: Alignment.center,
-                    children: [
-                      CircularProgressIndicator(
-                        value: percent,
-                        strokeWidth: 5,
-                        backgroundColor:
-                            AppColors.classicInner(isDark),
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          AppColors.classicGold(isDark),
-                        ),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: anchorInner,
+                      border: Border.all(color: anchorGold, width: 1.2),
+                    ),
+                    child: Text(
+                      '$totalDues',
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        color: anchorText,
                       ),
-                      Text(
-                        percentText,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.classicText(isDark),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'من شغل اليوم خلص',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    color: AppColors.classicText2(isDark),
+                  const SizedBox(height: 6),
+                  Text(
+                    'مستحق اليوم',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: anchorText2,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ],

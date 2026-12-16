@@ -33,7 +33,7 @@ class AppColors {
   // ===================================
   // 🌙 Dark Theme Colors
   // ===================================
-  static const Color darkBackground = Color(0xFF060F1E);
+  static const Color darkBackground = Color(0xFF0A1B31); // رُفعت درجة: كانت #060F1E شبه سوداء
   static const Color darkSurface = Color(0xFF0D1B30);
   static const Color darkCard = Color(0xFF14263F);
   static const Color darkText = Color(0xFFF5F1E6);
@@ -109,7 +109,7 @@ class AppColors {
   // ===================================
   // 🌟 Premium Dark/Light Layer
   // ===================================
-  static const Color premiumBackgroundDark = Color(0xFF060F1E);
+  static const Color premiumBackgroundDark = Color(0xFF0A1B31);
   static const Color premiumBackgroundLight = Color(0xFFF8F2E4);
   static const Color premiumSurfaceDark = Color(0xFF0D1B30);
   static const Color premiumSurfaceLight = Color(0xFFFFFFFF);
@@ -174,10 +174,13 @@ class AppColors {
   static const Color classicLightInner = Color(0xFFF3EDDD);
   static const Color classicInk = Color(0xFF0E1C33);
   static const Color classicGoldDeep = Color(0xFF85600F);
-  static const Color classicDarkBg = Color(0xFF060F1E);
-  static const Color classicDarkCard = Color(0xFF14263F);
-  static const Color classicDarkInner = Color(0xFF1B3150);
-  static const Color classicDarkDivider = Color(0xFF2B456A);
+  // سُلّم داكن مرفوع درجة واحدة بقرار المالك («الليلي غامق أوي»):
+  // الخلفية كانت شبه سوداء #060F1E فابتلعت البطاقات؛ القيم الجديدة
+  // تبقي الهوية الكحلية وتفصل الطبقات بوضوح يُقرأ.
+  static const Color classicDarkBg = Color(0xFF0A1B31);
+  static const Color classicDarkCard = Color(0xFF1B3050);
+  static const Color classicDarkInner = Color(0xFF243A5E);
+  static const Color classicDarkDivider = Color(0xFF38537E);
   static const Color classicDarkText2 = Color(0xFFB4C2D8);
   static const Color classicDarkHint = Color(0xFF8197B0);
   static const Color classicLightHint = Color(0xFF756C5B);

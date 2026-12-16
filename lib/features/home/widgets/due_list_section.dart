@@ -100,21 +100,30 @@ class DueListSection extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 6),
-          // صفوف مسطّحة تفصلها خطوط شعرية — بلا بطاقة محيطة
-          Column(
-            children: [
-              for (var i = 0; i < rows.length; i++) ...[
-                rows[i],
-                if (i < rows.length - 1)
-                  Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: AppColors.classicBorder(isDark)
-                        .withValues(alpha: 0.5),
-                  ),
+          const SizedBox(height: 10),
+          // الصفوف داخل بطاقة بسطح وحدود كسائر أقسام الشاشة — كانت عائمة
+          // على الخلفية مباشرة فبدت ناقصة بلا إطار يجمعها.
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppColors.classicCard(isDark),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.classicBorder(isDark)),
+            ),
+            child: Column(
+              children: [
+                for (var i = 0; i < rows.length; i++) ...[
+                  rows[i],
+                  if (i < rows.length - 1)
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: AppColors.classicBorder(isDark)
+                          .withValues(alpha: 0.5),
+                    ),
+                ],
               ],
-            ],
+            ),
           ),
         ],
       ),
@@ -152,12 +161,14 @@ class _DueRow extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 11),
+          // حشوة أفقية أوسع وعمود رقم أعرض: الرقم كان ملتصقًا بحافة
+          // الشاشة في اتجاه البداية ويبدو مقصوصًا في الوضعين.
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
           child: Row(
             children: [
               // رقم البند بالذهبي — تكملة لترقيم «أهم مهمة اليوم»
               SizedBox(
-                width: 22,
+                width: 26,
                 child: Text(
                   _arabicDigits[number],
                   textAlign: TextAlign.center,

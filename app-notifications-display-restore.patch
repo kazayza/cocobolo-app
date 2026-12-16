@@ -1,0 +1,143 @@
+diff --git a/lib/services/notification_service.dart b/lib/services/notification_service.dart
+index 6cea599..84c16ba 100644
+--- a/lib/services/notification_service.dart
++++ b/lib/services/notification_service.dart
+@@ -133,7 +133,11 @@ class NotificationService {
+         message.data['body']?.toString() ??
+         '';
+     await showLocalNotification(
+-      id: message.messageId?.hashCode ?? message.hashCode,
++      // نفس معرّف الإشعار الذي يستخدمه المستطلع: حدث واحد = إشعار محلي
++      // واحد بنفس الرقم، فلا تكرار بين مسار FCM ومسار الاستطلاع أبدًا.
++      id: (routedId != null && routedId > 0)
++          ? routedId
++          : (message.messageId?.hashCode ?? message.hashCode),
+       title: title,
+       body: body,
+       payload: jsonEncode(message.data),
+@@ -207,20 +211,40 @@ class NotificationService {
+       final data = ApiClient.instance.decode(response);
+       final notifications = (data['notifications'] as List?) ?? const [];
+ 
+-      final ids = <int>[];
++      final byId = <int, Map<String, dynamic>>{};
+       for (final raw in notifications) {
+         final notification = Map<String, dynamic>.from(raw as Map);
+         final notificationId = notification['NotificationID'] is int
+             ? notification['NotificationID'] as int
+             : int.tryParse('${notification['NotificationID']}') ?? 0;
+-        if (notificationId > 0) ids.add(notificationId);
++        if (notificationId > 0) byId[notificationId] = notification;
+       }
+ 
+-      // لا عرض محلي هنا بعد الآن: الدفعات (FCM) هي مسار العرض الوحيد لكل
+-      // حدث، وكان عرض المستطلع المحلي بمعرّف مختلف يظهر الحدث نفسه مرتين.
+-      // مهمة المستطلع الآن: بذر العلامة عند البدء، ثم تنبيه مستمع الشارة
+-      // فقط عند وصول جديد فعلي ليقرأ العدّاد الطازج من الخادم.
+-      if (_watermark.processPoll(ids)) {
++      // العرض المحلي عاد — هو المسار المضمون الوحيد: دفعات FCM قد لا تصل
++      // أصلًا (Firebase معطّل على الخادم، أو توكن مفقود/منتهٍ، أو حدث لا
++      // يمر بمسار الدفع)، وحذف العرض هنا جعل كل كسر في سلسلة FCM صمتًا
++      // كاملًا. التكرار القديم سببه اختلاف رقم العرض بين المسارين، وقد
++      // وُحّد الرقم الآن (معرّف الإشعار نفسه)، وما رآه FCM أولًا رفع
++      // العلامة بـ observe فلن يعيد المستطلع عرضه.
++      final freshIds = _watermark.newIdsFromPoll(byId.keys);
++      for (final notificationId in freshIds) {
++        final notification = byId[notificationId]!;
++        await showLocalNotification(
++          id: notificationId,
++          title: notification['Title'] ?? 'إشعار جديد',
++          body: notification['Message'] ?? '',
++          payload: jsonEncode({
++            'routeVersion': '2',
++            'notificationId': notificationId,
++            'relatedTable': notification['RelatedTable'],
++            'relatedId': notification['RelatedID'],
++            'formName': notification['FormName'],
++          }),
++        );
++      }
++
++      // جديد وصل: نُعلم مستمع الشارة ليقرأ العدّاد الطازج من الخادم.
++      if (freshIds.isNotEmpty) {
+         onUnreadCountMayHaveChanged?.call();
+       }
+     } catch (e) {
+diff --git a/lib/services/notification_watermark.dart b/lib/services/notification_watermark.dart
+index bf2dcff..d9b1738 100644
+--- a/lib/services/notification_watermark.dart
++++ b/lib/services/notification_watermark.dart
+@@ -1,7 +1,9 @@
+ /// منطق «العلامة المائية» لإشعارات الاستطلاع — نقي وقابل للاختبار.
+ ///
+-/// الدفعات (FCM) هي مسار العرض الوحيد للإشعارات؛ المستطلع لا يعرض شيئًا،
+-/// ومهمته فقط اكتشاف وصول إشعارات جديدة لمزامنة عدّاد الشارة.
++/// المستطلع هو مسار العرض الاحتياطي المضمون: يعرض محليًا كل إشعار جديد
++/// يصل بعد البذر، بنفس معرّف الإشعار الذي يستخدمه مسار دفعات FCM في
++/// المقدمة — فيستحيل أن يظهر الحدث نفسه مرتين برقمين مختلفين. وما رآه
++/// مسار FCM أولًا (observe) لا يعيد المستطلع عرضه أبدًا.
+ ///
+ /// العلامة = أعلى معرّف إشعار رآه التطبيق. عند بدء الاستطلاع تُبذَر من
+ /// الخادم (أعلى معرّف موجود في غير المقروء) حتى لا تُعامَل الإشعارات
+@@ -24,19 +26,28 @@ class NotificationWatermark {
+   /// (لا تنبيه شارة — الشاشة الرئيسية تقرأ العدّاد عند فتحها أصلًا).
+   /// بعد البذر: تعيد true فقط إن وُجد معرّف أعلى من العلامة (وصول فعلي).
+   bool processPoll(Iterable<int> ids) {
++    return newIdsFromPoll(ids).isNotEmpty;
++  }
++
++  /// معالجة نتيجة استطلاع واحدة وإعادة المعرّفات الجديدة فعلًا.
++  ///
++  /// أول نتيجة بعد بدء الاستطلاع = بذر صامت: ترفع العلامة وتعيد قائمة
++  /// فارغة (لا عرض — الشاشة الرئيسية تقرأ العدّاد عند فتحها أصلًا).
++  /// بعد البذر: تعيد فقط المعرّفات الأعلى من العلامة، بترتيب ورودها،
++  /// وترفع العلامة إليها — فلا يُعرَض إشعار مرتين أبدًا.
++  List<int> newIdsFromPoll(Iterable<int> ids) {
+     if (!seeded) {
+       observe(ids);
+       seeded = true;
+-      return false;
++      return const [];
+     }
+-    var hasNew = false;
++    final previous = lastId;
++    final fresh = <int>[];
+     for (final id in ids) {
+-      if (id > lastId) {
+-        lastId = id;
+-        hasNew = true;
+-      }
++      if (id > previous) fresh.add(id);
++      if (id > lastId) lastId = id;
+     }
+-    return hasNew;
++    return fresh;
+   }
+ 
+   /// إعادة الضبط الكاملة (تغيّر المستخدم).
+diff --git a/test/notification_watermark_test.dart b/test/notification_watermark_test.dart
+index 30d27b0..cfec181 100644
+--- a/test/notification_watermark_test.dart
++++ b/test/notification_watermark_test.dart
+@@ -50,6 +50,21 @@ void main() {
+       expect(w.lastId, 30);
+     });
+ 
++    test('newIdsFromPoll: البذر صامت، ثم يعيد الجديد فقط بترتيب الورود', () {
++      final w = NotificationWatermark();
++      expect(w.newIdsFromPoll([3, 9, 5]), isEmpty);
++      expect(w.newIdsFromPoll([9, 12]), [12]);
++      expect(w.newIdsFromPoll([12]), isEmpty);
++    });
++
++    test('newIdsFromPoll: قائمة تنازلية لا تُسقط الأصغر الجديد', () {
++      final w = NotificationWatermark();
++      w.newIdsFromPoll([10]);
++      // الخادم قد يرسل غير المقروء تنازليًا: 25 و20 كلاهما جديد فوق 10
++      expect(w.newIdsFromPoll([25, 20]), [25, 20]);
++      expect(w.lastId, 25);
++    });
++
+     test('reset يصفّر كل شيء (تغيّر المستخدم)', () {
+       final w = NotificationWatermark();
+       w.processPoll([50]);

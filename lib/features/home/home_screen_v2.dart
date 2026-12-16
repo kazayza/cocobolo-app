@@ -44,7 +44,6 @@ import 'widgets/home_greeting_section.dart';
 import 'widgets/home_search_bar.dart';
 import 'widgets/home_skeleton.dart';
 import 'widgets/home_top_bar.dart';
-import 'widgets/modules_section.dart';
 import 'widgets/week_sales_chart.dart';
 import 'widgets/quick_actions_row.dart';
 import 'widgets/today_numbers_strip.dart';
@@ -510,15 +509,12 @@ class _HomeViewState extends State<_HomeView>
                       child: WeekSalesChart(),
                     ),
 
-                    const SizedBox(height: 24),
-
-                    // ── الأقسام (شبكة ٢×٢ مصفّاة بالصلاحيات) ──
-                    const StaggeredReveal(
-                      index: 5,
-                      child: ModulesSection(),
-                    ),
-
                     const SizedBox(height: 16),
+
+                    // شبكة «الأقسام» حُذفت من الرئيسية بقرار المالك:
+                    // تصلها من «المزيد» في الشريط السفلي أو القائمة
+                    // الجانبية — فلا يبقى في الشاشة إلا طريق تنقل رئيسي
+                    // واحد، وتنتهي الرئيسية عند مبيعات الأسبوع.
 
                     _LastUpdated(provider: homeProvider),
                   ]),

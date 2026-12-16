@@ -50,6 +50,21 @@ void main() {
       expect(w.lastId, 30);
     });
 
+    test('newIdsFromPoll: البذر صامت، ثم يعيد الجديد فقط بترتيب الورود', () {
+      final w = NotificationWatermark();
+      expect(w.newIdsFromPoll([3, 9, 5]), isEmpty);
+      expect(w.newIdsFromPoll([9, 12]), [12]);
+      expect(w.newIdsFromPoll([12]), isEmpty);
+    });
+
+    test('newIdsFromPoll: قائمة تنازلية لا تُسقط الأصغر الجديد', () {
+      final w = NotificationWatermark();
+      w.newIdsFromPoll([10]);
+      // الخادم قد يرسل غير المقروء تنازليًا: 25 و20 كلاهما جديد فوق 10
+      expect(w.newIdsFromPoll([25, 20]), [25, 20]);
+      expect(w.lastId, 25);
+    });
+
     test('reset يصفّر كل شيء (تغيّر المستخدم)', () {
       final w = NotificationWatermark();
       w.processPoll([50]);

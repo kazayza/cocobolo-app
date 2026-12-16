@@ -1,0 +1,305 @@
+diff --git a/lib/features/home/home_screen_v2.dart b/lib/features/home/home_screen_v2.dart
+index a0a854c..f558f70 100644
+--- a/lib/features/home/home_screen_v2.dart
++++ b/lib/features/home/home_screen_v2.dart
+@@ -44,7 +44,6 @@ import 'widgets/home_greeting_section.dart';
+ import 'widgets/home_search_bar.dart';
+ import 'widgets/home_skeleton.dart';
+ import 'widgets/home_top_bar.dart';
+-import 'widgets/modules_section.dart';
+ import 'widgets/week_sales_chart.dart';
+ import 'widgets/quick_actions_row.dart';
+ import 'widgets/today_numbers_strip.dart';
+@@ -510,16 +509,13 @@ class _HomeViewState extends State<_HomeView>
+                       child: WeekSalesChart(),
+                     ),
+ 
+-                    const SizedBox(height: 24),
+-
+-                    // ── الأقسام (شبكة ٢×٢ مصفّاة بالصلاحيات) ──
+-                    const StaggeredReveal(
+-                      index: 5,
+-                      child: ModulesSection(),
+-                    ),
+-
+                     const SizedBox(height: 16),
+ 
++                    // شبكة «الأقسام» حُذفت من الرئيسية بقرار المالك:
++                    // تصلها من «المزيد» في الشريط السفلي أو القائمة
++                    // الجانبية — فلا يبقى في الشاشة إلا طريق تنقل رئيسي
++                    // واحد، وتنتهي الرئيسية عند مبيعات الأسبوع.
++
+                     _LastUpdated(provider: homeProvider),
+                   ]),
+                 ),
+diff --git a/lib/features/home/widgets/due_list_section.dart b/lib/features/home/widgets/due_list_section.dart
+index 5729aa0..166ef63 100644
+--- a/lib/features/home/widgets/due_list_section.dart
++++ b/lib/features/home/widgets/due_list_section.dart
+@@ -100,21 +100,30 @@ class DueListSection extends StatelessWidget {
+                 ),
+             ],
+           ),
+-          const SizedBox(height: 6),
+-          // صفوف مسطّحة تفصلها خطوط شعرية — بلا بطاقة محيطة
+-          Column(
+-            children: [
+-              for (var i = 0; i < rows.length; i++) ...[
+-                rows[i],
+-                if (i < rows.length - 1)
+-                  Divider(
+-                    height: 1,
+-                    thickness: 1,
+-                    color: AppColors.classicBorder(isDark)
+-                        .withValues(alpha: 0.5),
+-                  ),
++          const SizedBox(height: 10),
++          // الصفوف داخل بطاقة بسطح وحدود كسائر أقسام الشاشة — كانت عائمة
++          // على الخلفية مباشرة فبدت ناقصة بلا إطار يجمعها.
++          Container(
++            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
++            decoration: BoxDecoration(
++              color: AppColors.classicCard(isDark),
++              borderRadius: BorderRadius.circular(18),
++              border: Border.all(color: AppColors.classicBorder(isDark)),
++            ),
++            child: Column(
++              children: [
++                for (var i = 0; i < rows.length; i++) ...[
++                  rows[i],
++                  if (i < rows.length - 1)
++                    Divider(
++                      height: 1,
++                      thickness: 1,
++                      color: AppColors.classicBorder(isDark)
++                          .withValues(alpha: 0.5),
++                    ),
++                ],
+               ],
+-            ],
++            ),
+           ),
+         ],
+       ),
+diff --git a/lib/features/home/widgets/home_greeting_section.dart b/lib/features/home/widgets/home_greeting_section.dart
+index 090c058..3488f42 100644
+--- a/lib/features/home/widgets/home_greeting_section.dart
++++ b/lib/features/home/widgets/home_greeting_section.dart
+@@ -65,9 +65,12 @@ class HomeGreetingSection extends StatelessWidget {
+       if (newTasks > 0) '$newTasks تكليفات جديدة',
+       if (approvals > 0) '$approvals طلبات اعتماد بالانتظار',
+     ];
+-    final summaryLine = parts.isEmpty
+-        ? 'لا مستحقات معلقة اليوم — يومك هادئ'
+-        : 'عندك ${parts.join(' و')}';
++    // لا سطر أرقام في التحية: الأعداد نفسها تظهر في بطاقة «أهم مهمة
++    // اليوم» وقائمة المستحقات تحتها مباشرة، وتكرارها هنا كان أول مصادر
++    // ثقل الشاشة. يظهر السطر فقط عند غياب أي مستحق — حينها هو معلومة
++    // جديدة لا تكرار.
++    final summaryLine =
++        parts.isEmpty ? 'لا مستحقات معلقة اليوم — يومك هادئ' : null;
+ 
+     return Padding(
+       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+@@ -99,15 +102,17 @@ class HomeGreetingSection extends StatelessWidget {
+               color: AppColors.classicText(isDark),
+             ),
+           ),
+-          const SizedBox(height: 4),
+-          Text(
+-            summaryLine,
+-            style: TextStyle(
+-              fontSize: 12.5,
+-              height: 1.5,
+-              color: AppColors.classicText2(isDark),
++          if (summaryLine != null) ...[
++            const SizedBox(height: 4),
++            Text(
++              summaryLine,
++              style: TextStyle(
++                fontSize: 12.5,
++                height: 1.5,
++                color: AppColors.classicText2(isDark),
++              ),
+             ),
+-          ),
++          ],
+         ],
+       ),
+     );
+diff --git a/lib/features/home/widgets/top_task_card.dart b/lib/features/home/widgets/top_task_card.dart
+index 2a61017..06f1c96 100644
+--- a/lib/features/home/widgets/top_task_card.dart
++++ b/lib/features/home/widgets/top_task_card.dart
+@@ -59,20 +59,16 @@ class TopTaskCard extends StatelessWidget {
+       return const SizedBox.shrink();
+     }
+ 
+-    // حلقة نسبة إنجاز مهام اليوم: من نسبة جاهزة في الملخص إن وُجدت،
+-    // وإلا نسبة تقريبية من عدد المهام العاجلة المنفذة.
+-    double percent = 0;
++    // حلقة النسبة تظهر فقط بنسبة حقيقية مرسلة من الخادم. لا نسبة
++    // تقريبية بعد اليوم: الخادم لا يرسل tasksTodayPercent أصلًا (كانت
++    // الـ ٦٢٪ في الصور من بيانات الاختبار فقط)، وعند غيابها يعرض
++    // مكان الحلقة رقمًا حقيقيًا هو مجموع مستحقات اليوم.
+     final rawPercent = summary['tasksTodayPercent'];
+-    if (rawPercent is num) {
+-      percent = (rawPercent / 100).clamp(0.0, 1.0);
+-    } else {
+-      final urgent = provider.urgentTasks.length;
+-      final total = tasksToday + overdue;
+-      if (total > 0) {
+-        percent = ((total - urgent).clamp(0, total) / total).clamp(0.0, 1.0);
+-      }
+-    }
++    final hasRealPercent = rawPercent is num;
++    final percent =
++        hasRealPercent ? (rawPercent / 100).clamp(0.0, 1.0) : 0.0;
+     final percentText = '${(percent * 100).round()}%';
++    final totalDues = overdue + tasksToday + approvals;
+ 
+     // البطاقة مرساة الهوية: كحلية في الوضعين معًا (نصوص وذهبي بدرجات
+     // الوضع الداكن دائمًا) — لا تتحول إلى بطاقة بيضاء في الوضع الفاتح.
+@@ -192,43 +188,72 @@ class TopTaskCard extends StatelessWidget {
+               ),
+             ),
+             const SizedBox(width: 14),
+-            // حلقة نسبة الإنجاز + سطر التوضيح — يسار البطاقة
++            // يسار البطاقة: حلقة النسبة الحقيقية إن وُجدت، وإلا دائرة
++            // بحدّ ذهبي تحمل مجموع المستحقات — رقم حقيقي لا تقدير.
+             Column(
+               children: [
+-                SizedBox(
+-                  width: 74,
+-                  height: 74,
+-                  child: Stack(
+-                    alignment: Alignment.center,
+-                    children: [
+-                      CircularProgressIndicator(
+-                        value: percent,
+-                        strokeWidth: 5,
+-                        backgroundColor:
+-                            anchorInner,
+-                        valueColor: AlwaysStoppedAnimation<Color>(
+-                          anchorGold,
++                if (hasRealPercent) ...[
++                  SizedBox(
++                    width: 74,
++                    height: 74,
++                    child: Stack(
++                      alignment: Alignment.center,
++                      children: [
++                        CircularProgressIndicator(
++                          value: percent,
++                          strokeWidth: 5,
++                          backgroundColor: anchorInner,
++                          valueColor: AlwaysStoppedAnimation<Color>(
++                            anchorGold,
++                          ),
+                         ),
+-                      ),
+-                      Text(
+-                        percentText,
+-                        style: TextStyle(
+-                          fontSize: 15,
+-                          fontWeight: FontWeight.w800,
+-                          color: anchorText,
++                        Text(
++                          percentText,
++                          style: TextStyle(
++                            fontSize: 15,
++                            fontWeight: FontWeight.w800,
++                            color: anchorText,
++                          ),
+                         ),
++                      ],
++                    ),
++                  ),
++                  const SizedBox(height: 6),
++                  Text(
++                    'من شغل اليوم خلص',
++                    style: TextStyle(
++                      fontSize: 10.5,
++                      color: anchorText2,
++                    ),
++                  ),
++                ] else ...[
++                  Container(
++                    width: 74,
++                    height: 74,
++                    alignment: Alignment.center,
++                    decoration: BoxDecoration(
++                      shape: BoxShape.circle,
++                      color: anchorInner,
++                      border: Border.all(color: anchorGold, width: 1.2),
++                    ),
++                    child: Text(
++                      '$totalDues',
++                      style: TextStyle(
++                        fontSize: 26,
++                        fontWeight: FontWeight.w800,
++                        color: anchorText,
+                       ),
+-                    ],
++                    ),
+                   ),
+-                ),
+-                const SizedBox(height: 6),
+-                Text(
+-                  'من شغل اليوم خلص',
+-                  style: TextStyle(
+-                    fontSize: 10.5,
+-                    color: anchorText2,
++                  const SizedBox(height: 6),
++                  Text(
++                    'مستحق اليوم',
++                    style: TextStyle(
++                      fontSize: 10.5,
++                      color: anchorText2,
++                    ),
+                   ),
+-                ),
++                ],
+               ],
+             ),
+           ],
+diff --git a/lib/services/app_colors.dart b/lib/services/app_colors.dart
+index 66b8ad2..4de7b3d 100644
+--- a/lib/services/app_colors.dart
++++ b/lib/services/app_colors.dart
+@@ -33,7 +33,7 @@ class AppColors {
+   // ===================================
+   // 🌙 Dark Theme Colors
+   // ===================================
+-  static const Color darkBackground = Color(0xFF060F1E);
++  static const Color darkBackground = Color(0xFF0A1B31); // رُفعت درجة: كانت #060F1E شبه سوداء
+   static const Color darkSurface = Color(0xFF0D1B30);
+   static const Color darkCard = Color(0xFF14263F);
+   static const Color darkText = Color(0xFFF5F1E6);
+@@ -109,7 +109,7 @@ class AppColors {
+   // ===================================
+   // 🌟 Premium Dark/Light Layer
+   // ===================================
+-  static const Color premiumBackgroundDark = Color(0xFF060F1E);
++  static const Color premiumBackgroundDark = Color(0xFF0A1B31);
+   static const Color premiumBackgroundLight = Color(0xFFF8F2E4);
+   static const Color premiumSurfaceDark = Color(0xFF0D1B30);
+   static const Color premiumSurfaceLight = Color(0xFFFFFFFF);
+@@ -174,10 +174,13 @@ class AppColors {
+   static const Color classicLightInner = Color(0xFFF3EDDD);
+   static const Color classicInk = Color(0xFF0E1C33);
+   static const Color classicGoldDeep = Color(0xFF85600F);
+-  static const Color classicDarkBg = Color(0xFF060F1E);
+-  static const Color classicDarkCard = Color(0xFF14263F);
+-  static const Color classicDarkInner = Color(0xFF1B3150);
+-  static const Color classicDarkDivider = Color(0xFF2B456A);
++  // سُلّم داكن مرفوع درجة واحدة بقرار المالك («الليلي غامق أوي»):
++  // الخلفية كانت شبه سوداء #060F1E فابتلعت البطاقات؛ القيم الجديدة
++  // تبقي الهوية الكحلية وتفصل الطبقات بوضوح يُقرأ.
++  static const Color classicDarkBg = Color(0xFF0A1B31);
++  static const Color classicDarkCard = Color(0xFF1B3050);
++  static const Color classicDarkInner = Color(0xFF243A5E);
++  static const Color classicDarkDivider = Color(0xFF38537E);
+   static const Color classicDarkText2 = Color(0xFFB4C2D8);
+   static const Color classicDarkHint = Color(0xFF8197B0);
+   static const Color classicLightHint = Color(0xFF756C5B);

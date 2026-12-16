@@ -65,9 +65,12 @@ class HomeGreetingSection extends StatelessWidget {
       if (newTasks > 0) '$newTasks تكليفات جديدة',
       if (approvals > 0) '$approvals طلبات اعتماد بالانتظار',
     ];
-    final summaryLine = parts.isEmpty
-        ? 'لا مستحقات معلقة اليوم — يومك هادئ'
-        : 'عندك ${parts.join(' و')}';
+    // لا سطر أرقام في التحية: الأعداد نفسها تظهر في بطاقة «أهم مهمة
+    // اليوم» وقائمة المستحقات تحتها مباشرة، وتكرارها هنا كان أول مصادر
+    // ثقل الشاشة. يظهر السطر فقط عند غياب أي مستحق — حينها هو معلومة
+    // جديدة لا تكرار.
+    final summaryLine =
+        parts.isEmpty ? 'لا مستحقات معلقة اليوم — يومك هادئ' : null;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -99,15 +102,17 @@ class HomeGreetingSection extends StatelessWidget {
               color: AppColors.classicText(isDark),
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            summaryLine,
-            style: TextStyle(
-              fontSize: 12.5,
-              height: 1.5,
-              color: AppColors.classicText2(isDark),
+          if (summaryLine != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              summaryLine,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.5,
+                color: AppColors.classicText2(isDark),
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

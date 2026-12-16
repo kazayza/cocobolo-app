@@ -95,17 +95,21 @@ class _QuickActionTile extends StatelessWidget {
                 height: 44,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  // الإجراء الأول (عميل جديد) مميّز بتعبئة كحلي؛ الباقي
-                  // دوائر فاتحة/مفرّغة بحدود رفيعة كما في التصميم المعتمد
+                  // الإجراء الأول مميّز: نهارًا تعبئة كحلية بأيقونة بيضاء،
+                  // وليلًا سطح داخلي بحدّ شعري ذهبي وأيقونة ذهبية — فالدائرة
+                  // الكحلية على الخلفية الكحلية الليلية كانت بلا تباين يُقرأ.
+                  // الباقي دوائر فاتحة/مفرّغة بحدود رفيعة كما في التصميم.
                   color: isPrimary
                       ? (isDark
-                          ? AppColors.classicCard(true)
+                          ? AppColors.classicInner(true)
                           : AppColors.navy)
                       : (isDark
                           ? Colors.transparent
                           : AppColors.classicCard(false)),
                   border: isPrimary
-                      ? null
+                      ? (isDark
+                          ? Border.all(color: AppColors.classicBorder(true))
+                          : null)
                       : Border.all(color: AppColors.classicBorder(isDark)),
                 ),
                 child: Icon(
@@ -113,7 +117,7 @@ class _QuickActionTile extends StatelessWidget {
                   size: 20,
                   color: isPrimary
                       ? (isDark
-                          ? AppColors.classicText(true)
+                          ? AppColors.classicGold(true)
                           : Colors.white)
                       : AppColors.classicText(isDark),
                 ),
