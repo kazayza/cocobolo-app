@@ -437,7 +437,7 @@ class _HomeViewState extends State<_HomeView>
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               if (homeProvider.isOffline)
-                const SliverToBoxAdapter(child: _OfflineBanner()),
+                SliverToBoxAdapter(child: _OfflineBanner(onRetry: _refresh)),
               SliverToBoxAdapter(
                 child: HomeTopBar(
                   onNotificationPressed: _openNotificationsPlaceholder,
@@ -796,7 +796,9 @@ void _openSearchPlaceholder() {
 }
 
 class _OfflineBanner extends StatelessWidget {
-  const _OfflineBanner();
+  final Future<void> Function() onRetry;
+
+  const _OfflineBanner({required this.onRetry});
 
   @override
   Widget build(BuildContext context) {
@@ -813,10 +815,21 @@ class _OfflineBanner extends StatelessWidget {
         children: [
           Icon(Icons.wifi_off_rounded, color: AppColors.warning, size: 20),
           const SizedBox(width: 8),
-          Expanded(
+          const Expanded(
             child: Text(
-              'أنت متصل أوفلاين — البيانات قد تكون قديمة',
+              'أنت غير متصل الآن — البيانات المعروضة قد تكون قديمة',
               style: TextStyle(color: AppColors.warning, fontSize: 12),
+            ),
+          ),
+          TextButton(
+            onPressed: onRetry,
+            child: const Text(
+              'إعادة المحاولة',
+              style: TextStyle(
+                color: AppColors.warning,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],

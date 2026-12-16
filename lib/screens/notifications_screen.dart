@@ -19,8 +19,18 @@ class NotificationsScreen extends StatefulWidget {
   final int userId;
   final String? username;
 
-  const NotificationsScreen({Key? key, required this.userId, this.username})
-    : super(key: key);
+  /// فلتر نوع ابتدائي (جزء من FormName) — يفتحه ضغط إشعار من نوع بلا
+  /// شاشة موبايل بعد، فيرى المستخدم إشعارات نوعه فقط لا القائمة كلها.
+  final String? initialFormFilter;
+  final String? initialFilterLabel;
+
+  const NotificationsScreen({
+    Key? key,
+    required this.userId,
+    this.username,
+    this.initialFormFilter,
+    this.initialFilterLabel,
+  }) : super(key: key);
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -32,10 +42,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   bool loading = true;
   String _searchText = '';
   bool _showUnreadOnly = false;
+  String? _formFilter;
 
   @override
   void initState() {
     super.initState();
+    _formFilter = widget.initialFormFilter;
     fetchNotifications();
   }
 
@@ -62,6 +74,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   void _applyFilter() {
     var list = notifications;
+    if (_formFilter != null && _formFilter!.isNotEmpty) {
+      final f = _formFilter!.toLowerCase();
+      list = list
+          .where((n) =>
+              (n['FormName'] ?? '').toString().toLowerCase().contains(f))
+          .toList();
+    }
     if (_showUnreadOnly) {
       list = list.where((n) => n['IsRead'] != true).toList();
     }
@@ -260,6 +279,53 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               ),
             ),
           ),
+
+          // ── شريحة فلتر النوع (من ضغط إشعار) ─────────────
+          if (_formFilter != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: GestureDetector(
+                  onTap: () => setState(() {
+                    _formFilter = null;
+                    _applyFilter();
+                  }),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.gold.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: AppColors.gold.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          widget.initialFilterLabel ?? 'فلتر النوع',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.gold,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(
+                          Icons.close_rounded,
+                          size: 14,
+                          color: AppColors.gold,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
 
           const SizedBox(height: 4),
           Expanded(

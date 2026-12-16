@@ -72,11 +72,13 @@ class HomeProvider extends ChangeNotifier {
     // ترطيب فوري من آخر لقطة محفوظة لهذا المستخدم على الجهاز:
     // تظهر البيانات السابقة مباشرة (بلا هيكل تحميل)، ثم يُحدّثها
     // طلب الشبكة بصمت في الخلفية دون أن تختفي أبدًا.
+    // ملحوظة مهمة: عرض اللقطة لا يعني «غير متصل» — علم عدم الاتصال
+    // لا يُرفع إلا بعد فشل طلب شبكة فعلي، وإلا ظهر شريط «أوفلاين»
+    // عند كل فتح رغم أن الاتصال سليم والإشعارات تعمل.
     if (_dashboard == null) {
       final snapshot = await _readSnapshot(userId);
       if (snapshot != null) {
         _dashboard = snapshot;
-        _isOffline = true;
         notifyListeners();
       }
     }

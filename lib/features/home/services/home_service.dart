@@ -34,7 +34,22 @@ class HomeService {
       },
     );
 
-    final response = await http.get(uri, headers: SessionService.instance.authHeaders).timeout(const Duration(seconds: 10));
+    // محاولة ثانية تلقائية عند أي فشل عابر (بدء بارد للخادم مثلًا):
+    // فشل واحد لا يعني أن المستخدم غير متصل، ولا يجوز أن يعلّق
+    // شريط «أوفلاين» على الشاشة طوال الجلسة.
+    http.Response response;
+    try {
+      response = await http.get(uri, headers: SessionService.instance.authHeaders).timeout(const Duration(seconds: 10));
+      if (response.statusCode != 200) {
+        throw HomeServiceException(
+          'فشل تحميل بيانات لوحة التحكم',
+          statusCode: response.statusCode,
+        );
+      }
+    } catch (_) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      response = await http.get(uri, headers: SessionService.instance.authHeaders).timeout(const Duration(seconds: 15));
+    }
 
     if (response.statusCode != 200) {
       throw HomeServiceException(
@@ -53,18 +68,23 @@ class HomeService {
 
     var dashboard = HomeDashboardModel.fromJson(data);
 
-    // تحميل المهام
-    final tasks = await loadUrgentTasks();
-
-    // تحميل ملخص المتابعات
-    final followUps = await loadFollowUpsSummary();
-
-    // تحميل عدد العملاء
-    final clientCount = await loadClientCount();
-
-    // تحميل رصيد الخزينة + مصروفات الشهر (للكاروسيل المالي)
-    final cashbox = await loadCashboxTotal();
-    final monthExpenses = await loadMonthExpenses();
+    // التحميلات الفرعية بالتوازي لا بالتتابع: كانت ستة طلبات متسلسلة
+    // تطيل زمن تحديث الرئيسية وتطيل معه أي إحساس بعدم الاتصال.
+    // كل تحميل منها يبتلع فشله بنفسه فلا يسقط اللوحة كلها.
+    final results = await Future.wait<dynamic>([
+      loadUrgentTasks(),
+      loadFollowUpsSummary(),
+      loadClientCount(),
+      loadCashboxTotal(),
+      loadMonthExpenses(),
+      loadDeliveriesUpcomingCount(),
+    ]);
+    final tasks = results[0] as List<HomeTaskModel>;
+    final followUps = results[1] as Map<String, dynamic>;
+    final clientCount = results[2] as Map<String, dynamic>;
+    final cashbox = results[3] as Map<String, dynamic>;
+    final monthExpenses = results[4] as Map<String, dynamic>;
+    final deliveries = results[5] as Map<String, dynamic>;
 
     // مفاتيح أقسام الرئيسية («أرقام اليوم» و«مبيعات الأسبوع»):
     // تُقرأ من ملخص الـ API كما هي متى وُجدت — مبيعات الأسبوع وإجمالي
@@ -81,9 +101,6 @@ class HomeService {
       if (dashboard.summary['pendingInvoices'] != null)
         'pendingInvoices': dashboard.summary['pendingInvoices'],
     };
-
-    // عدد مواعيد التسليم القادمة (شارة الدرج) — من نفس نقطة قسم الرئيسية
-    final deliveries = await loadDeliveriesUpcomingCount();
 
     final updatedSummary = <String, dynamic>{
       ...dashboard.summary,

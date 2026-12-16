@@ -411,6 +411,45 @@ class NotificationNavigator {
         return HrDashboardScreen(userId: userId, username: username);
       case MobileNotifTarget.mySchedule:
         return MyScheduleScreen(userId: userId, username: username);
+      // أنواع بلا شاشات موبايل بعد (التصنيع والخامات وB2B): تهبط على
+      // قائمة الإشعارات مفلترة بنوعها حتى تُبنى شاشاتها في مراحلها.
+      case MobileNotifTarget.productionPlans:
+        return NotificationsScreen(
+          userId: userId,
+          username: username,
+          initialFormFilter: 'factory/production-plans',
+          initialFilterLabel: 'إشعارات خطط الإنتاج',
+        );
+      case MobileNotifTarget.stageFollow:
+        return NotificationsScreen(
+          userId: userId,
+          username: username,
+          initialFormFilter: 'factory/stage-follow',
+          initialFilterLabel: 'إشعارات متابعة المراحل',
+        );
+      case MobileNotifTarget.factoryMaterials:
+        return NotificationsScreen(
+          userId: userId,
+          username: username,
+          initialFormFilter: 'factory/material-',
+          initialFilterLabel: 'إشعارات خامات المصنع',
+        );
+      case MobileNotifTarget.b2bRequests:
+        return NotificationsScreen(
+          userId: userId,
+          username: username,
+          initialFormFilter: 'b2b/requests',
+          initialFilterLabel: 'إشعارات طلبات B2B',
+        );
+      case MobileNotifTarget.jobSpec:
+        // أقرب شاشة قائمة لملف العميل التشغيلي هي بطاقة العميل نفسه
+        return d.relatedId != null && d.relatedId! > 0
+            ? ClientCardScreen(
+                userId: userId,
+                username: username,
+                initialPartyId: d.relatedId,
+              )
+            : ClientsScreen(userId: userId, username: username);
       case MobileNotifTarget.home:
       case MobileNotifTarget.notifications:
         return NotificationsScreen(userId: userId, username: username);
