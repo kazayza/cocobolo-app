@@ -10,7 +10,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:intl/intl.dart' as intl;
 
 import '../constants.dart';
 import 'add_interaction_screen.dart';
@@ -55,6 +54,7 @@ class _TasksScreenState extends State<TasksScreen>
   bool hasError = false;
   String errorMessage = '';
   String searchQuery = '';
+  bool _searchVisible = false;
 
   final List<_TabConfig> _tabConfigs = [
     _TabConfig(
@@ -78,6 +78,9 @@ class _TasksScreenState extends State<TasksScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 5, vsync: this);
+    _tabController.addListener(() {
+      if (mounted) setState(() {});
+    });
     _searchController.addListener(_onSearchChanged);
     _loadData();
   }
@@ -378,33 +381,6 @@ class _TasksScreenState extends State<TasksScreen>
     return time.toString();
   }
 
-  String _formatLastContact(dynamic lastContactDate) {
-    if (lastContactDate == null) return 'لا يوجد تواصل سابق';
-    try {
-      final dt = DateTime.parse(lastContactDate.toString());
-      final days = DateTime.now().difference(dt).inDays;
-
-      String relative;
-      if (days == 0) {
-        relative = 'اليوم';
-      } else if (days == 1) {
-        relative = 'أمس';
-      } else if (days == 2) {
-        relative = 'من يومين';
-      } else if (days <= 7) {
-        relative = 'من $days أيام';
-      } else if (days <= 30) {
-        relative = 'من ${(days / 7).floor()} أسبوع';
-      } else {
-        relative = 'من ${(days / 30).floor()} شهر';
-      }
-
-      return '$relative • ${dt.day}/${dt.month}/${dt.year}';
-    } catch (_) {
-      return 'غير محدد';
-    }
-  }
-
   void _showSnackBar(String message, Color color, FaIconData icon) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).clearSnackBars();
@@ -503,79 +479,86 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
+  static const _navy = Color(0xFF0E1A2E);
+  static const _navyMid = Color(0xFF22406E);
+  static const _gold = Color(0xFFC9A227);
+
   PreferredSizeWidget _buildAppBar() {
     return AppBar(
       backgroundColor: Colors.transparent,
       foregroundColor: Colors.white,
       elevation: 0,
+      toolbarHeight: 76,
       flexibleSpace: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: AlignmentDirectional.topStart,
             end: AlignmentDirectional.bottomEnd,
-            colors: [Color(0xFF22406E), Color(0xFF0E1A2E)],
+            colors: [_navyMid, _navy],
           ),
         ),
       ),
       leading: const AppDrawerMenuButton(),
-      title: Row(
+      titleSpacing: 0,
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: AppColors.gold.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(10),
+          Text(
+            'إدارة المهام',
+            style: GoogleFonts.cairo(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              fontSize: 24,
+              height: 1.1,
             ),
-            child: FaIcon(FontAwesomeIcons.listCheck,
-                color: AppColors.gold, size: 20),
           ),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'إدارة المهام',
-                style: GoogleFonts.cairo(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
-                ),
-              ),
-              Text(
-                'متابعة مهام العملاء والفرص • لديك ${todayTasks.length} مهام اليوم',
-                style: GoogleFonts.cairo(
-                  color: Colors.white70,
-                  fontSize: 10,
-                ),
-              ),
-            ],
+          Text(
+            'متابعة مهام العملاء والفرص • لديك ${todayTasks.length} مهام اليوم',
+            style: GoogleFonts.cairo(
+              color: Colors.white.withValues(alpha: 0.75),
+              fontSize: 12,
+            ),
+            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),
       actions: [
+        _headerCircleButton(
+          icon: Icons.search_rounded,
+          active: _searchVisible || searchQuery.isNotEmpty,
+          onTap: () => setState(() => _searchVisible = !_searchVisible),
+        ),
+        const SizedBox(width: 8),
         _buildFilterButton(),
-        const SizedBox(width: 12),
+        const SizedBox(width: 16),
       ],
-      bottom: PreferredSize(
-        preferredSize: const Size.fromHeight(108),
-        child: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: AppGradients.identityHeader,
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildSearchBar(),
-              _buildTabBar(),
-            ],
+    );
+  }
+
+  Widget _headerCircleButton({
+    required IconData icon,
+    required VoidCallback onTap,
+    bool active = false,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: active
+              ? _gold.withValues(alpha: 0.25)
+              : Colors.white.withValues(alpha: 0.10),
+          border: Border.all(
+            color: active
+                ? _gold.withValues(alpha: 0.6)
+                : Colors.white.withValues(alpha: 0.35),
           ),
         ),
+        child: Icon(icon,
+            color: active ? _gold : Colors.white, size: 20),
       ),
     );
   }
@@ -585,67 +568,73 @@ class _TasksScreenState extends State<TasksScreen>
     final bool hasFilter = selectedEmployeeId != null;
     return GestureDetector(
       onTap: _showEmployeeFilter,
-      child: Container(
-        padding: const EdgeInsets.all(AppSpacing.sm),
-        decoration: BoxDecoration(
-          color: hasFilter
-              ? AppColors.gold.withValues(alpha: 0.2)
-              : Colors.white.withValues(alpha: 0.1),
-          borderRadius: AppRadius.all(AppRadius.xs),
-          border: hasFilter
-              ? Border.all(color: AppColors.gold.withValues(alpha: 0.5))
-              : null,
-        ),
-        child: Stack(
-          children: [
-            FaIcon(
-              FontAwesomeIcons.filter,
-              color: hasFilter ? AppColors.gold : Colors.white,
-              size: 16,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: hasFilter
+                  ? _gold.withValues(alpha: 0.25)
+                  : Colors.white.withValues(alpha: 0.10),
+              border: Border.all(
+                color: hasFilter
+                    ? _gold.withValues(alpha: 0.6)
+                    : Colors.white.withValues(alpha: 0.35),
+              ),
             ),
-            if (hasFilter)
-              Positioned(
-                top: -2,
-                right: -2,
-                child: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: AppColors.gold,
-                    shape: BoxShape.circle,
-                  ),
+            child: Icon(Icons.filter_list_rounded,
+                color: hasFilter ? _gold : Colors.white, size: 20),
+          ),
+          if (hasFilter)
+            PositionedDirectional(
+              top: -2,
+              end: -2,
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: const BoxDecoration(
+                  color: _gold,
+                  shape: BoxShape.circle,
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
 
   // ─── شريط البحث ───
   Widget _buildSearchBar() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
-      padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.page, vertical: AppSpacing.sm),
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          AppSpacing.page, AppSpacing.md, AppSpacing.page, 0),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.06),
-          borderRadius: AppRadius.all(AppRadius.md),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+          color: isDark ? AppColors.darkCard : Colors.white,
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: [
+            BoxShadow(
+              color: _navy.withValues(alpha: 0.06),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
         ),
         child: TextField(
           controller: _searchController,
-          style: GoogleFonts.cairo(color: Colors.white, fontSize: 14),
+          autofocus: true,
+          style: GoogleFonts.cairo(fontSize: 14),
           decoration: InputDecoration(
             hintText: 'بحث بالاسم، الهاتف، الوصف...',
-            hintStyle:
-                GoogleFonts.cairo(color: Colors.white70, fontSize: 13),
-            prefixIcon: const Icon(Icons.search_rounded,
-                color: Colors.white70, size: 20),
+            hintStyle: GoogleFonts.cairo(fontSize: 13),
+            prefixIcon: const Icon(Icons.search_rounded, size: 20),
             suffixIcon: searchQuery.isNotEmpty
                 ? IconButton(
-                    icon: const Icon(Icons.close_rounded,
-                        color: Colors.white70, size: 18),
+                    icon: const Icon(Icons.close_rounded, size: 18),
                     onPressed: () {
                       _searchController.clear();
                       setState(() => searchQuery = '');
@@ -661,46 +650,91 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
-  // ─── التابات ───
-  Widget _buildTabBar() {
+  // ─── حبوب التبويبات ───
+  Widget _buildTabPills() {
     final filtered = _allFilteredLists;
-    return TabBar(
-      controller: _tabController,
-      isScrollable: true,
-      indicator: BoxDecoration(
-        color: const Color(0xFFC9A227),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      indicatorSize: TabBarIndicatorSize.tab,
-      labelColor: const Color(0xFF0E1A2E),
-      unselectedLabelColor: Colors.white70,
-      labelPadding:
-          const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-      dividerColor: Colors.transparent,
-      tabs: List.generate(5, (i) {
-        return _buildTab(
-          _tabConfigs[i].label,
-          filtered[i].length,
-          _tabConfigs[i].color,
-          _tabConfigs[i].icon,
-        );
-      }),
-    );
-  }
-
-  Widget _buildTab(String label, int count, Color color, FaIconData icon) {
-    return Tab(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          AppSpacing.page, AppSpacing.lg, AppSpacing.page, AppSpacing.xs),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          FaIcon(icon, size: 11, color: color),
-          const SizedBox(width: 6),
-          Text(label, style: GoogleFonts.cairo(fontSize: 12)),
-          if (count > 0) ...[
-            const SizedBox(width: 6),
-            StatusBadge(label: '$count', color: color, filled: true, small: true),
-          ],
-        ],
+        children: List.generate(5, (i) {
+          final selected = _tabController.index == i;
+          final count = filtered[i].length;
+          return Padding(
+            padding: EdgeInsetsDirectional.only(end: i == 4 ? 0 : 8),
+            child: GestureDetector(
+              onTap: () => _tabController.animateTo(i),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 18, vertical: 10),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? _navy
+                      : (isDark ? AppColors.darkCard : Colors.white),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: selected
+                        ? _navy
+                        : const Color(0xFFE7E1D2),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _navy.withValues(alpha: 0.05),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _tabConfigs[i].label,
+                      style: GoogleFonts.cairo(
+                        fontSize: 14,
+                        fontWeight:
+                            selected ? FontWeight.w800 : FontWeight.w600,
+                        color: selected
+                            ? Colors.white
+                            : (isDark ? Colors.white : _navy),
+                      ),
+                    ),
+                    if (count > 0) ...[
+                      const SizedBox(width: 7),
+                      Container(
+                        constraints:
+                            const BoxConstraints(minWidth: 22),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: i == 0
+                              ? const Color(0xFFD93A2B)
+                              : (selected
+                                  ? Colors.white.withValues(alpha: 0.2)
+                                  : const Color(0xFFEDE4D3)),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '$count',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.cairo(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: i == 0 || selected
+                                ? Colors.white
+                                : const Color(0xFF8A6A3F),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
       ),
     );
   }
@@ -714,7 +748,29 @@ class _TasksScreenState extends State<TasksScreen>
 
     return Column(
       children: [
-        _buildSummaryCard(),
+        // كارت الملخص متداخل مع أسفل الهيدر الكحلي
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Container(
+              height: 54,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: AlignmentDirectional.topStart,
+                  end: AlignmentDirectional.bottomEnd,
+                  colors: [_navyMid, _navy],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                  AppSpacing.page, 0, AppSpacing.page, 0),
+              child: _buildSummaryCard(),
+            ),
+          ],
+        ),
+        if (_searchVisible || searchQuery.isNotEmpty) _buildSearchBar(),
+        _buildTabPills(),
         Expanded(child: _buildTabViews(filtered)),
       ],
     );
@@ -734,106 +790,200 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
-  // ─── كارت الملخص: نسبة الإنجاز وإحصائيات حقيقية ───
+  int get _doneTodayCount {
+    final now = DateTime.now();
+    return completedTasks.where((t) {
+      try {
+        final dt = DateTime.parse(t['DueDate'].toString());
+        return dt.year == now.year && dt.month == now.month && dt.day == now.day;
+      } catch (_) {
+        return false;
+      }
+    }).length;
+  }
+
+  String _remainingTodayText(int remaining) {
+    if (remaining == 0) return 'خلصت مهام النهارده';
+    if (remaining == 1) return 'باقي مهمة واحدة النهارده';
+    if (remaining == 2) return 'باقي مهمتين النهارده';
+    if (remaining <= 10) return 'باقي $remaining مهام النهارده';
+    return 'باقي $remaining مهمة النهارده';
+  }
+
+  dynamic get _nextTask {
+    if (overdueTasks.isNotEmpty) {
+      final sorted = [...overdueTasks]..sort((a, b) {
+          DateTime parse(dynamic t) {
+            try {
+              return DateTime.parse(t['DueDate'].toString());
+            } catch (_) {
+              return DateTime(2100);
+            }
+          }
+          return parse(a).compareTo(parse(b));
+        });
+      return sorted.first;
+    }
+    if (todayTasks.isNotEmpty) return todayTasks.first;
+    return null;
+  }
+
+  // ─── كارت الملخص ───
   Widget _buildSummaryCard() {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final total = overdueTasks.length +
-        todayTasks.length +
-        tomorrowTasks.length +
-        upcomingTasks.length +
-        completedTasks.length;
-    final done = completedTasks.length;
-    final percent = total == 0 ? 0.0 : done / total;
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-          AppSpacing.page, AppSpacing.md, AppSpacing.page, AppSpacing.xs),
-      child: Container(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.darkCard : Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF0E1A2E).withValues(alpha: 0.08),
-              blurRadius: 24,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 76,
-              height: 76,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  SizedBox.expand(
-                    child: CircularProgressIndicator(
-                      value: percent,
-                      strokeWidth: 8,
-                      backgroundColor:
-                          const Color(0xFFC9A227).withValues(alpha: 0.15),
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                          Color(0xFFC9A227)),
+    final remaining = todayTasks.length;
+    final doneToday = _doneTodayCount;
+    final totalToday = remaining + doneToday;
+    final percent = totalToday == 0 ? 1.0 : doneToday / totalToday;
+    final next = _nextTask;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkCard : Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: _navy.withValues(alpha: 0.10),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              // حلقة التقدم
+              SizedBox(
+                width: 92,
+                height: 92,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    SizedBox.expand(
+                      child: CircularProgressIndicator(
+                        value: percent,
+                        strokeWidth: 9,
+                        backgroundColor: _gold.withValues(alpha: 0.15),
+                        valueColor:
+                            const AlwaysStoppedAnimation<Color>(_gold),
+                      ),
                     ),
-                  ),
-                  Text(
-                    '${(percent * 100).round()}%',
-                    style: GoogleFonts.cairo(
-                      color: theme.colorScheme.onSurface,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${(percent * 100).round()}%',
+                          style: GoogleFonts.cairo(
+                            color: isDark ? Colors.white : _navy,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            height: 1.1,
+                          ),
+                        ),
+                        Text(
+                          '$doneToday من $totalToday',
+                          style: GoogleFonts.cairo(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _remainingTodayText(remaining),
+                      style: GoogleFonts.cairo(
+                        color: isDark ? Colors.white : _navy,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'أنجزت $doneToday مهام من إجمالي $totalToday اليوم • استمر',
+                      style: GoogleFonts.cairo(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: percent,
+                        minHeight: 8,
+                        backgroundColor: const Color(0xFFEDE4D3),
+                        valueColor:
+                            const AlwaysStoppedAnimation<Color>(_gold),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          // زرار المهمة الجاية
+          Material(
+            color: next == null
+                ? const Color(0xFFE7E1D2)
+                : _gold,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              onTap: next == null
+                  ? null
+                  : () => _openOpportunityDetails(next),
+              borderRadius: BorderRadius.circular(16),
+              child: SizedBox(
+                height: 54,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'ابدأ بالمهمة الجاية',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.cairo(
+                          color: next == null
+                              ? const Color(0xFF8B97A6)
+                              : Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      width: 54,
+                      height: 54,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        borderRadius: const BorderRadiusDirectional.only(
+                          topEnd: Radius.circular(16),
+                          bottomEnd: Radius.circular(16),
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.arrow_back_rounded,
+                        color: next == null
+                            ? const Color(0xFF8B97A6)
+                            : Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(width: AppSpacing.lg),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'نسبة الإنجاز',
-                    style: GoogleFonts.cairo(
-                      color: theme.colorScheme.onSurface,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  Text(
-                    'أنجزت $done من $total مهمة',
-                    style: GoogleFonts.cairo(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      fontSize: 12.5,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      StatusBadge(
-                          label: 'اليوم ${todayTasks.length}',
-                          color: AppColors.warning,
-                          small: true),
-                      StatusBadge(
-                          label: 'متأخرة ${overdueTasks.length}',
-                          color: AppColors.error,
-                          small: true),
-                      StatusBadge(
-                          label: 'مكتملة $done',
-                          color: AppColors.success,
-                          small: true),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -849,19 +999,90 @@ class _TasksScreenState extends State<TasksScreen>
   Widget _buildTaskList(List<dynamic> tasks, int tabIndex) {
     if (tasks.isEmpty) return _buildEmptyState(tabIndex);
 
+    var display = tasks;
+    if (tabIndex == 0) {
+      // الأقدم أولاً
+      display = [...tasks]..sort((a, b) {
+          DateTime parse(dynamic t) {
+            try {
+              return DateTime.parse(t['DueDate'].toString());
+            } catch (_) {
+              return DateTime(2100);
+            }
+          }
+          return parse(a).compareTo(parse(b));
+        });
+    }
+
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(
+      padding: const EdgeInsetsDirectional.fromSTEB(
           AppSpacing.page, AppSpacing.sm, AppSpacing.page, 80),
-      itemCount: tasks.length,
-      itemBuilder: (_, index) => _TaskCard(
-        task: tasks[index],
-        index: index,
-        onCall: () => _makePhoneCall(tasks[index]['Phone']),
-        onWhatsApp: () => _openWhatsApp(tasks[index]['Phone']),
-        onInteraction: () => _openAddInteraction(tasks[index]),
-        onDetails: () => _openOpportunityDetails(tasks[index]),
-        formatTime: _formatTime,
-        formatLastContact: _formatLastContact,
+      itemCount: display.length + 1,
+      itemBuilder: (_, index) {
+        if (index == 0) {
+          return _buildGroupHeader(tabIndex, display.length);
+        }
+        final task = display[index - 1];
+        return _TaskCard(
+          task: task,
+          index: index - 1,
+          onCall: () => _makePhoneCall(task['Phone']),
+          onWhatsApp: () => _openWhatsApp(task['Phone']),
+          onInteraction: () => _openAddInteraction(task),
+          onDetails: () => _openOpportunityDetails(task),
+          formatTime: _formatTime,
+        );
+      },
+    );
+  }
+
+  Widget _buildGroupHeader(int tabIndex, int count) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final now = DateTime.now();
+    final trailing = switch (tabIndex) {
+      0 => 'الأقدم أولاً',
+      1 => '${now.day}/${now.month}/${now.year}',
+      _ => '',
+    };
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(top: 10, bottom: 12),
+      child: Row(
+        children: [
+          Text(
+            _tabConfigs[tabIndex].label,
+            style: GoogleFonts.cairo(
+              color: isDark ? Colors.white : _navy,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEDE4D3),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              count == 1 ? 'مهمة واحدة' : '$count مهام',
+              style: GoogleFonts.cairo(
+                color: const Color(0xFF8A6A3F),
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const Spacer(),
+          if (trailing.isNotEmpty)
+            Text(
+              trailing,
+              style: GoogleFonts.cairo(
+                color: const Color(0xFF8B97A6),
+                fontSize: 12.5,
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -1082,7 +1303,6 @@ class _TaskCard extends StatelessWidget {
   final VoidCallback onInteraction;
   final VoidCallback onDetails;
   final String Function(dynamic) formatTime;
-  final String Function(dynamic) formatLastContact;
 
   const _TaskCard({
     required this.task,
@@ -1092,19 +1312,56 @@ class _TaskCard extends StatelessWidget {
     required this.onInteraction,
     required this.onDetails,
     required this.formatTime,
-    required this.formatLastContact,
   });
+
+  static const _navy = Color(0xFF0E1A2E);
+  static const _gold = Color(0xFFC9A227);
+  static const _red = Color(0xFFD93A2B);
+  static const _green = Color(0xFF2E9E5B);
+
+  bool get _isCompleted => task['Status'] == 'Completed';
+  bool get _isOverdue =>
+      !_isCompleted && task['TaskDueStatus'] == 'Overdue';
+  bool get _isToday => !_isCompleted && task['TaskDueStatus'] == 'Today';
+  bool get _isHigh => task['Priority'] == 'High';
+
+  Color get _stripColor {
+    if (_isCompleted) return _green;
+    if (_isOverdue) return _red;
+    if (_isToday) return _gold;
+    return AppColors.info;
+  }
+
+  int get _overdueDays {
+    try {
+      final due = DateTime.parse(task['DueDate'].toString());
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final dueDay = DateTime(due.year, due.month, due.day);
+      return today.difference(dueDay).inDays;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  String get _overdueLabel {
+    final d = _overdueDays;
+    if (d <= 1) return 'متأخرة من يوم';
+    if (d == 2) return 'متأخرة من يومين';
+    if (d <= 10) return 'متأخرة من $d أيام';
+    return 'متأخرة من $d يوم';
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bool isHigh = task['Priority'] == 'High';
-    final bool isCompleted = task['Status'] == 'Completed';
-    final Color priorityColor =
-        isHigh ? AppColors.error : AppColors.warning;
-    final Color accentColor = isCompleted
-        ? theme.colorScheme.onSurfaceVariant
-        : priorityColor;
+    final isDark = theme.brightness == Brightness.dark;
+    final clientName = (task['ClientName'] ?? 'بدون اسم').toString();
+    final description =
+        (task['TaskDescription'] ?? 'مهمة').toString();
+    final assignee =
+        task['AssignedToName']?.toString().split(' ').first ?? '';
+    final timeText = formatTime(task['DueTime']);
 
     return Dismissible(
       key: Key('task_${task['TaskID']}'),
@@ -1131,53 +1388,195 @@ class _TaskCard extends StatelessWidget {
       },
       child: GestureDetector(
         onTap: onDetails,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.md),
-          child: AppCard(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            radius: 24,
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // الشريط الجانبي
-                  Container(
-                    width: 4,
-                    decoration: BoxDecoration(
-                      color: accentColor,
-                      borderRadius: BorderRadius.circular(4),
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.darkCard : Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: _navy.withValues(alpha: 0.06),
+                blurRadius: 20,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // شريط الحالة
+                Container(
+                  width: 5,
+                  decoration: BoxDecoration(
+                    color: _stripColor,
+                    borderRadius: const BorderRadiusDirectional.only(
+                      topStart: Radius.circular(24),
+                      bottomStart: Radius.circular(24),
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.md),
-                  // المحتوى
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                        16, 14, 8, 14),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        _buildHeader(context, isCompleted, isHigh,
-                            priorityColor),
-                        const SizedBox(height: AppSpacing.md),
-                        _buildClientInfo(context),
-                        const SizedBox(height: AppSpacing.md),
-                        _buildMetaInfo(context),
-                        // ← أزرار الإجراءات بدون زر إنهاء
-                        if (!isCompleted) ...[
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                vertical: AppSpacing.md),
-                            child: Divider(
-                              color: theme.colorScheme.outlineVariant
-                                  .withValues(alpha: 0.5),
-                              height: 1,
+                        if (_isCompleted) ...[
+                          Container(
+                            width: 30,
+                            height: 30,
+                            decoration: const BoxDecoration(
+                              color: _green,
+                              shape: BoxShape.circle,
                             ),
+                            child: const Icon(Icons.check_rounded,
+                                color: Colors.white, size: 18),
                           ),
-                          _buildActions(),
+                          const SizedBox(width: 10),
                         ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment:
+                                CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // السطر الأول: العميل + شارة الحالة
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      clientName,
+                                      style: GoogleFonts.cairo(
+                                        color: _isCompleted
+                                            ? theme.colorScheme
+                                                .onSurfaceVariant
+                                            : (isDark
+                                                ? Colors.white
+                                                : _navy),
+                                        fontSize: 16.5,
+                                        fontWeight: FontWeight.w800,
+                                        decoration: _isCompleted
+                                            ? TextDecoration.lineThrough
+                                            : null,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _statusPill(timeText),
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              // السطر الثاني: الوصف
+                              Text(
+                                description,
+                                style: GoogleFonts.cairo(
+                                  color: theme
+                                      .colorScheme.onSurfaceVariant,
+                                  fontSize: 13,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 6),
+                              // السطر الثالث: الوقت والمسؤول والإجراء
+                              Row(
+                                children: [
+                                  if (timeText.isNotEmpty) ...[
+                                    Icon(Icons.schedule_rounded,
+                                        size: 15,
+                                        color: theme.colorScheme
+                                            .onSurfaceVariant),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      timeText,
+                                      style: GoogleFonts.cairo(
+                                        color: theme.colorScheme
+                                            .onSurfaceVariant,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ],
+                                  if (assignee.isNotEmpty) ...[
+                                    const SizedBox(width: 10),
+                                    Icon(Icons.person_outline_rounded,
+                                        size: 15,
+                                        color: theme.colorScheme
+                                            .onSurfaceVariant),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        assignee,
+                                        style: GoogleFonts.cairo(
+                                          color: theme.colorScheme
+                                              .onSurfaceVariant,
+                                          fontSize: 12.5,
+                                        ),
+                                        maxLines: 1,
+                                        overflow:
+                                            TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                  const Spacer(),
+                                  if (_isCompleted)
+                                    Text(
+                                      'تم الإنجاز',
+                                      style: GoogleFonts.cairo(
+                                        color: _green,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    )
+                                  else
+                                    GestureDetector(
+                                      onTap: onInteraction,
+                                      child: Padding(
+                                        padding:
+                                            const EdgeInsets.symmetric(
+                                                horizontal: 4,
+                                                vertical: 2),
+                                        child: Text(
+                                          'تسجيل تواصل',
+                                          style: GoogleFonts.cairo(
+                                            color: _gold,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        // أيقونات التواصل الكبيرة
+                        _circleAction(
+                          color: _navy,
+                          child: const Icon(Icons.call_rounded,
+                              color: Colors.white, size: 21),
+                          onTap: onCall,
+                        ),
+                        const SizedBox(width: 8),
+                        _circleAction(
+                          color: AppColors.whatsapp,
+                          child: const FaIcon(
+                              FontAwesomeIcons.whatsapp,
+                              color: Colors.white,
+                              size: 23),
+                          onTap: onWhatsApp,
+                        ),
+                        const SizedBox(width: 6),
                       ],
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -1191,236 +1590,79 @@ class _TaskCard extends StatelessWidget {
         .slideX(begin: 0.06);
   }
 
-  Widget _buildHeader(BuildContext context, bool isCompleted, bool isHigh,
-      Color priorityColor) {
-    final theme = Theme.of(context);
-    final Color headerColor = isCompleted
-        ? theme.colorScheme.onSurfaceVariant
-        : priorityColor;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: isCompleted
-                ? AppColors.success
-                : headerColor.withValues(alpha: 0.10),
-            border: Border.all(
-              color: isCompleted ? AppColors.success : headerColor,
-              width: 2,
-            ),
-          ),
-          child: isCompleted
-              ? const Icon(Icons.check_rounded,
-                  color: Colors.white, size: 18)
-              : FaIcon(
-                  isHigh
-                      ? FontAwesomeIcons.fire
-                      : FontAwesomeIcons.clipboard,
-                  color: headerColor,
-                  size: 13,
-                ),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                task['TaskDescription'] ?? 'مهمة',
-                style: GoogleFonts.cairo(
-                  color: isCompleted
-                      ? theme.colorScheme.onSurfaceVariant
-                      : theme.colorScheme.onSurface,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  decoration: isCompleted
-                      ? TextDecoration.lineThrough
-                      : null,
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  StatusBadge(
-                    label: task['TaskTypeNameAr'] ?? 'متابعة',
-                    color: priorityColor,
-                    small: true,
-                  ),
-                  if (isHigh)
-                    StatusBadge(
-                      label: 'عاجل',
-                      color: AppColors.error,
-                      icon: Icons.arrow_upward_rounded,
-                      small: true,
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        _buildDateBadge(context),
-      ],
-    );
-  }
-
-  Widget _buildDateBadge(BuildContext context) {
-    final theme = Theme.of(context);
-    String dateText = '';
-    String timeText = '';
-
-    try {
-      final dt = DateTime.parse(task['DueDate']);
-      dateText = intl.DateFormat('dd/MM').format(dt);
-    } catch (_) {
-      dateText = '--/--';
-    }
-
-    timeText = formatTime(task['DueTime']);
-
+  Widget _statusPill(String timeText) {
+    final (label, bg, fg) = _isCompleted
+        ? ('مكتملة', _green.withValues(alpha: 0.12), _green)
+        : _isOverdue
+            ? (_overdueLabel, _red.withValues(alpha: 0.10), _red)
+            : _isToday
+                ? (
+                    timeText.isEmpty ? 'اليوم' : 'اليوم $timeText',
+                    const Color(0xFFF3E5C3),
+                    const Color(0xFF8A6A3F)
+                  )
+                : _isHigh
+                    ? ('عاجل', _red.withValues(alpha: 0.10), _red)
+                    : ('', Colors.transparent, Colors.transparent);
+    if (label.isEmpty) return const SizedBox.shrink();
     return Container(
-      padding: const EdgeInsets.symmetric(
-          horizontal: 10, vertical: AppSpacing.sm),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHigh,
-        borderRadius: AppRadius.all(AppRadius.sm),
-        border: Border.all(
-            color:
-                theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
       ),
-      child: Column(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            dateText,
-            style: GoogleFonts.cairo(
-                color: theme.colorScheme.onSurface,
-                fontSize: 13,
-                fontWeight: FontWeight.bold),
-          ),
-          if (timeText.isNotEmpty)
-            Text(
-              timeText,
-              style: GoogleFonts.cairo(
-                  color: theme.colorScheme.onSurfaceVariant, fontSize: 10),
+          if (_isOverdue || _isHigh && !_isCompleted) ...[
+            Container(
+              width: 6,
+              height: 6,
+              decoration:
+                  BoxDecoration(color: fg, shape: BoxShape.circle),
             ),
+            const SizedBox(width: 5),
+          ],
+          if (_isCompleted) ...[
+            Icon(Icons.check_rounded, size: 13, color: fg),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            label,
+            style: GoogleFonts.cairo(
+              color: fg,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildClientInfo(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        FaIcon(FontAwesomeIcons.userLarge,
-            color: theme.colorScheme.onSurfaceVariant, size: 12),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Text(
-            task['ClientName'] ?? 'بدون اسم',
-            style: GoogleFonts.cairo(
-                color: theme.colorScheme.onSurface,
-                fontSize: 13,
-                fontWeight: FontWeight.w600),
-            overflow: TextOverflow.ellipsis,
-          ),
+  Widget _circleAction({
+    required Color color,
+    required Widget child,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          color: color,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: color.withValues(alpha: 0.35),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
-        if (task['Phone'] != null) ...[
-          const SizedBox(width: AppSpacing.sm),
-          Text(
-            task['Phone'],
-            style: GoogleFonts.cairo(
-                color: theme.colorScheme.onSurfaceVariant, fontSize: 11),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildMetaInfo(BuildContext context) {
-    final theme = Theme.of(context);
-    final oppOwner = task['OpportunityOwnerName'] ?? 'غير محدد';
-    final assignedTo =
-        task['AssignedToName']?.toString().split(' ').first ?? 'مجهول';
-    final lastContact = formatLastContact(task['LastContactDate']);
-
-    return Wrap(
-      spacing: AppSpacing.sm,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        CircleAvatar(
-          radius: 13,
-          backgroundColor: AppColors.info.withValues(alpha: 0.15),
-          child: Text(
-            assignedTo.isNotEmpty ? assignedTo[0] : '؟',
-            style: GoogleFonts.cairo(
-                color: AppColors.info,
-                fontSize: 12,
-                fontWeight: FontWeight.bold),
-          ),
-        ),
-        StatusBadge(
-          label: oppOwner,
-          color: AppColors.gold,
-          icon: Icons.workspace_premium_rounded,
-          small: true,
-        ),
-        StatusBadge(
-          label: assignedTo,
-          color: AppColors.info,
-          icon: Icons.how_to_reg_rounded,
-          small: true,
-        ),
-        StatusBadge(
-          label: lastContact,
-          color: theme.colorScheme.onSurfaceVariant,
-          icon: Icons.history_rounded,
-          small: true,
-        ),
-      ],
-    );
-  }
-
-  // ✅ 3 أزرار فقط بدون زر إنهاء
-  Widget _buildActions() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: AppButton(
-            label: 'اتصال',
-            icon: Icons.call_rounded,
-            color: AppColors.success,
-            onTap: onCall,
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: _FaAppButton(
-            label: 'واتساب',
-            icon: FontAwesomeIcons.whatsapp,
-            color: AppColors.whatsapp,
-            onTap: onWhatsApp,
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: AppButton(
-            label: 'تسجيل تواصل',
-            icon: Icons.forum_rounded,
-            color: AppColors.gold,
-            onTap: onInteraction,
-          ),
-        ),
-      ],
+        child: Center(child: child),
+      ),
     );
   }
 }
@@ -1492,58 +1734,4 @@ class _TabConfig {
   final Color color;
 
   const _TabConfig(this.label, this.icon, this.color);
-}
-
-/// زر إجراء بأيقونة FontAwesome — مرآة AppButton شكليًا لأن أيقونات
-/// FontAwesome (FaIconData) لا تدخل في خانة IconData الخاصة بالكيت.
-class _FaAppButton extends StatelessWidget {
-  final String label;
-  final FaIconData icon;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _FaAppButton({
-    required this.label,
-    required this.icon,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: color.withValues(alpha: 0.09),
-      borderRadius: AppRadius.all(AppRadius.lg),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppRadius.all(AppRadius.lg),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            borderRadius: AppRadius.all(AppRadius.lg),
-            border: Border.all(color: color.withValues(alpha: 0.28)),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              FaIcon(icon, size: 18, color: color),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Text(
-                  label,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
