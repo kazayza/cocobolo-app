@@ -6,7 +6,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:google_fonts/google_fonts.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -265,14 +264,14 @@ class _TasksScreenState extends State<TasksScreen>
                   ),
                   const SizedBox(width: AppSpacing.md),
                   Text(title,
-                      style: GoogleFonts.cairo(
+                      style: TextStyle(
                           color: dialogTheme.colorScheme.onSurface,
                           fontSize: 16)),
                 ],
               ),
               content: Text(
                 message,
-                style: GoogleFonts.cairo(
+                style: TextStyle(
                     color: dialogTheme.colorScheme.onSurfaceVariant,
                     fontSize: 14),
               ),
@@ -280,7 +279,7 @@ class _TasksScreenState extends State<TasksScreen>
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
                   child: Text('إلغاء',
-                      style: GoogleFonts.cairo(
+                      style: TextStyle(
                           color: dialogTheme.colorScheme.onSurfaceVariant)),
                 ),
               ElevatedButton(
@@ -292,7 +291,7 @@ class _TasksScreenState extends State<TasksScreen>
                   ),
                 ),
                 child: Text('تأكيد',
-                    style: GoogleFonts.cairo(color: Colors.white)),
+                    style: TextStyle(color: Colors.white)),
               ),
               ],
             );
@@ -392,7 +391,7 @@ class _TasksScreenState extends State<TasksScreen>
             const SizedBox(width: 10),
             Expanded(
               child: Text(message,
-                  style: GoogleFonts.cairo(color: Colors.white)),
+                  style: TextStyle(color: Colors.white)),
             ),
           ],
         ),
@@ -469,13 +468,6 @@ class _TasksScreenState extends State<TasksScreen>
           isDark ? AppColors.background(true) : const Color(0xFFF7F3EA),
       appBar: _buildAppBar(),
       body: _buildBody(),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _loadData,
-        backgroundColor: const Color(0xFFC9A227),
-        foregroundColor: Colors.white,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.refresh_rounded),
-      ).animate().scale(delay: 500.ms),
     );
   }
 
@@ -506,7 +498,9 @@ class _TasksScreenState extends State<TasksScreen>
         children: [
           Text(
             'إدارة المهام',
-            style: GoogleFonts.cairo(
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.w800,
               fontSize: 24,
@@ -514,8 +508,8 @@ class _TasksScreenState extends State<TasksScreen>
             ),
           ),
           Text(
-            'متابعة مهام العملاء والفرص • لديك ${todayTasks.length} مهام اليوم',
-            style: GoogleFonts.cairo(
+            'تابع مهامك وتابع عملاءك بسهولة',
+            style: TextStyle(
               color: Colors.white.withValues(alpha: 0.75),
               fontSize: 12,
             ),
@@ -627,10 +621,10 @@ class _TasksScreenState extends State<TasksScreen>
         child: TextField(
           controller: _searchController,
           autofocus: true,
-          style: GoogleFonts.cairo(fontSize: 14),
+          style: TextStyle(fontSize: 14),
           decoration: InputDecoration(
             hintText: 'بحث بالاسم، الهاتف، الوصف...',
-            hintStyle: GoogleFonts.cairo(fontSize: 13),
+            hintStyle: TextStyle(fontSize: 13),
             prefixIcon: const Icon(Icons.search_rounded, size: 20),
             suffixIcon: searchQuery.isNotEmpty
                 ? IconButton(
@@ -692,7 +686,7 @@ class _TasksScreenState extends State<TasksScreen>
                   children: [
                     Text(
                       _tabConfigs[i].label,
-                      style: GoogleFonts.cairo(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight:
                             selected ? FontWeight.w800 : FontWeight.w600,
@@ -719,7 +713,7 @@ class _TasksScreenState extends State<TasksScreen>
                         child: Text(
                           '$count',
                           textAlign: TextAlign.center,
-                          style: GoogleFonts.cairo(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
                             color: i == 0 || selected
@@ -875,7 +869,7 @@ class _TasksScreenState extends State<TasksScreen>
                       children: [
                         Text(
                           '${(percent * 100).round()}%',
-                          style: GoogleFonts.cairo(
+                          style: TextStyle(
                             color: isDark ? Colors.white : _navy,
                             fontSize: 20,
                             fontWeight: FontWeight.w800,
@@ -884,7 +878,7 @@ class _TasksScreenState extends State<TasksScreen>
                         ),
                         Text(
                           '$doneToday من $totalToday',
-                          style: GoogleFonts.cairo(
+                          style: TextStyle(
                             color: theme.colorScheme.onSurfaceVariant,
                             fontSize: 11,
                           ),
@@ -901,7 +895,7 @@ class _TasksScreenState extends State<TasksScreen>
                   children: [
                     Text(
                       _remainingTodayText(remaining),
-                      style: GoogleFonts.cairo(
+                      style: TextStyle(
                         color: isDark ? Colors.white : _navy,
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
@@ -910,7 +904,7 @@ class _TasksScreenState extends State<TasksScreen>
                     const SizedBox(height: 4),
                     Text(
                       'أنجزت $doneToday مهام من إجمالي $totalToday اليوم • استمر',
-                      style: GoogleFonts.cairo(
+                      style: TextStyle(
                         color: theme.colorScheme.onSurfaceVariant,
                         fontSize: 12.5,
                       ),
@@ -951,7 +945,7 @@ class _TasksScreenState extends State<TasksScreen>
                       child: Text(
                         'ابدأ بالمهمة الجاية',
                         textAlign: TextAlign.center,
-                        style: GoogleFonts.cairo(
+                        style: TextStyle(
                           color: next == null
                               ? const Color(0xFF8B97A6)
                               : Colors.white,
@@ -1016,7 +1010,7 @@ class _TasksScreenState extends State<TasksScreen>
 
     return ListView.builder(
       padding: const EdgeInsetsDirectional.fromSTEB(
-          AppSpacing.page, AppSpacing.sm, AppSpacing.page, 80),
+          AppSpacing.page, AppSpacing.sm, AppSpacing.page, 24),
       itemCount: display.length + 1,
       itemBuilder: (_, index) {
         if (index == 0) {
@@ -1036,12 +1030,39 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
+  String _arabicDate(DateTime d) {
+    const weekdays = [
+      'الاثنين',
+      'الثلاثاء',
+      'الأربعاء',
+      'الخميس',
+      'الجمعة',
+      'السبت',
+      'الأحد',
+    ];
+    const months = [
+      'يناير',
+      'فبراير',
+      'مارس',
+      'أبريل',
+      'مايو',
+      'يونيو',
+      'يوليو',
+      'أغسطس',
+      'سبتمبر',
+      'أكتوبر',
+      'نوفمبر',
+      'ديسمبر',
+    ];
+    return '${weekdays[d.weekday - 1]} ${d.day} ${months[d.month - 1]}';
+  }
+
   Widget _buildGroupHeader(int tabIndex, int count) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final now = DateTime.now();
     final trailing = switch (tabIndex) {
       0 => 'الأقدم أولاً',
-      1 => '${now.day}/${now.month}/${now.year}',
+      1 => _arabicDate(now),
       _ => '',
     };
     return Padding(
@@ -1050,7 +1071,7 @@ class _TasksScreenState extends State<TasksScreen>
         children: [
           Text(
             _tabConfigs[tabIndex].label,
-            style: GoogleFonts.cairo(
+            style: TextStyle(
               color: isDark ? Colors.white : _navy,
               fontSize: 18,
               fontWeight: FontWeight.w800,
@@ -1065,21 +1086,26 @@ class _TasksScreenState extends State<TasksScreen>
               borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
-              count == 1 ? 'مهمة واحدة' : '$count مهام',
-              style: GoogleFonts.cairo(
+              count == 1 ? 'مهمة واحدة' : count == 2 ? 'مهمتين' : '$count مهام',
+              style: TextStyle(
                 color: const Color(0xFF8A6A3F),
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          const Spacer(),
+          const SizedBox(width: 10),
           if (trailing.isNotEmpty)
-            Text(
-              trailing,
-              style: GoogleFonts.cairo(
-                color: const Color(0xFF8B97A6),
-                fontSize: 12.5,
+            Expanded(
+              child: Text(
+                trailing,
+                textAlign: TextAlign.end,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: const Color(0xFF8B97A6),
+                  fontSize: 12.5,
+                ),
               ),
             ),
         ],
@@ -1159,7 +1185,7 @@ class _TasksScreenState extends State<TasksScreen>
                     const SizedBox(width: AppSpacing.md),
                     Text(
                       'فلتر حسب صاحب الفرصة',
-                      style: GoogleFonts.cairo(
+                      style: TextStyle(
                         color: sheetTheme.colorScheme.onSurface,
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -1177,7 +1203,7 @@ class _TasksScreenState extends State<TasksScreen>
                         _fetchTasks();
                       },
                       child: Text('مسح',
-                          style: GoogleFonts.cairo(
+                          style: TextStyle(
                               color: AppColors.error, fontSize: 13)),
                     ),
                 ],
@@ -1262,7 +1288,7 @@ class _TasksScreenState extends State<TasksScreen>
                         size: 20)
                     : Text(
                         name.isNotEmpty ? name[0].toUpperCase() : '?',
-                        style: GoogleFonts.cairo(
+                        style: TextStyle(
                           color: isSelected ? AppColors.gold : onSurface,
                           fontWeight: FontWeight.bold,
                           fontSize: 16,
@@ -1274,7 +1300,7 @@ class _TasksScreenState extends State<TasksScreen>
             Expanded(
               child: Text(
                 name,
-                style: GoogleFonts.cairo(
+                style: TextStyle(
                   color: isSelected ? AppColors.gold : onSurface,
                   fontWeight:
                       isSelected ? FontWeight.bold : FontWeight.normal,
@@ -1360,7 +1386,7 @@ class _TaskCard extends StatelessWidget {
     final description =
         (task['TaskDescription'] ?? 'مهمة').toString();
     final assignee =
-        task['AssignedToName']?.toString().split(' ').first ?? '';
+        task['AssignedToName']?.toString() ?? '';
     final timeText = formatTime(task['DueTime']);
 
     return Dismissible(
@@ -1448,7 +1474,7 @@ class _TaskCard extends StatelessWidget {
                                   Flexible(
                                     child: Text(
                                       clientName,
-                                      style: GoogleFonts.cairo(
+                                      style: TextStyle(
                                         color: _isCompleted
                                             ? theme.colorScheme
                                                 .onSurfaceVariant
@@ -1466,14 +1492,14 @@ class _TaskCard extends StatelessWidget {
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  _statusPill(timeText),
+                                  Flexible(child: _statusPill(timeText)),
                                 ],
                               ),
                               const SizedBox(height: 3),
                               // السطر الثاني: الوصف
                               Text(
                                 description,
-                                style: GoogleFonts.cairo(
+                                style: TextStyle(
                                   color: theme
                                       .colorScheme.onSurfaceVariant,
                                   fontSize: 13,
@@ -1485,47 +1511,59 @@ class _TaskCard extends StatelessWidget {
                               // السطر الثالث: الوقت والمسؤول والإجراء
                               Row(
                                 children: [
-                                  if (timeText.isNotEmpty) ...[
-                                    Icon(Icons.schedule_rounded,
-                                        size: 15,
-                                        color: theme.colorScheme
-                                            .onSurfaceVariant),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      timeText,
-                                      style: GoogleFonts.cairo(
-                                        color: theme.colorScheme
-                                            .onSurfaceVariant,
-                                        fontSize: 12.5,
-                                      ),
+                                  Expanded(
+                                    child: Row(
+                                      children: [
+                                        if (timeText.isNotEmpty) ...[
+                                          Icon(Icons.schedule_rounded,
+                                              size: 15,
+                                              color: theme.colorScheme
+                                                  .onSurfaceVariant),
+                                          const SizedBox(width: 4),
+                                          Flexible(
+                                            child: Text(
+                                              timeText,
+                                              maxLines: 1,
+                                              overflow:
+                                                  TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: theme.colorScheme
+                                                    .onSurfaceVariant,
+                                                fontSize: 12.5,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                        if (assignee.isNotEmpty) ...[
+                                          const SizedBox(width: 10),
+                                          Icon(Icons.person_outline_rounded,
+                                              size: 15,
+                                              color: theme.colorScheme
+                                                  .onSurfaceVariant),
+                                          const SizedBox(width: 4),
+                                          Flexible(
+                                            child: Text(
+                                              assignee,
+                                              style: TextStyle(
+                                                color: theme.colorScheme
+                                                    .onSurfaceVariant,
+                                                fontSize: 12.5,
+                                              ),
+                                              maxLines: 1,
+                                              overflow:
+                                                  TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
-                                  ],
-                                  if (assignee.isNotEmpty) ...[
-                                    const SizedBox(width: 10),
-                                    Icon(Icons.person_outline_rounded,
-                                        size: 15,
-                                        color: theme.colorScheme
-                                            .onSurfaceVariant),
-                                    const SizedBox(width: 4),
-                                    Flexible(
-                                      child: Text(
-                                        assignee,
-                                        style: GoogleFonts.cairo(
-                                          color: theme.colorScheme
-                                              .onSurfaceVariant,
-                                          fontSize: 12.5,
-                                        ),
-                                        maxLines: 1,
-                                        overflow:
-                                            TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
-                                  const Spacer(),
+                                  ),
+                                  const SizedBox(width: 8),
                                   if (_isCompleted)
                                     Text(
                                       'تم الإنجاز',
-                                      style: GoogleFonts.cairo(
+                                      maxLines: 1,
+                                      style: TextStyle(
                                         color: _green,
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w700,
@@ -1541,7 +1579,8 @@ class _TaskCard extends StatelessWidget {
                                                 vertical: 2),
                                         child: Text(
                                           'تسجيل تواصل',
-                                          style: GoogleFonts.cairo(
+                                          maxLines: 1,
+                                          style: TextStyle(
                                             color: _gold,
                                             fontSize: 12.5,
                                             fontWeight: FontWeight.w800,
@@ -1627,12 +1666,16 @@ class _TaskCard extends StatelessWidget {
             Icon(Icons.check_rounded, size: 13, color: fg),
             const SizedBox(width: 4),
           ],
-          Text(
-            label,
-            style: GoogleFonts.cairo(
-              color: fg,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: fg,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -1700,7 +1743,7 @@ class _SwipeBackground extends StatelessWidget {
         children: [
           if (alignment == Alignment.centerLeft) ...[
             Text(label,
-                style: GoogleFonts.cairo(
+                style: TextStyle(
                     color: color,
                     fontWeight: FontWeight.bold,
                     fontSize: 14)),
@@ -1717,7 +1760,7 @@ class _SwipeBackground extends StatelessWidget {
           if (alignment == Alignment.centerRight) ...[
             const SizedBox(width: 10),
             Text(label,
-                style: GoogleFonts.cairo(
+                style: TextStyle(
                     color: color,
                     fontWeight: FontWeight.bold,
                     fontSize: 14)),
