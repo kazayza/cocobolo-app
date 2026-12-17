@@ -489,13 +489,15 @@ class _TasksScreenState extends State<TasksScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       drawer: buildAppDrawer(currentRoute: 'frmCrmTasksLegacy'),
-      backgroundColor: AppColors.background(isDark),
+      backgroundColor:
+          isDark ? AppColors.background(true) : const Color(0xFFF7F3EA),
       appBar: _buildAppBar(),
       body: _buildBody(),
       floatingActionButton: FloatingActionButton(
         onPressed: _loadData,
-        backgroundColor: AppColors.gold,
-        foregroundColor: AppColors.navy,
+        backgroundColor: const Color(0xFFC9A227),
+        foregroundColor: Colors.white,
+        shape: const CircleBorder(),
         child: const Icon(Icons.refresh_rounded),
       ).animate().scale(delay: 500.ms),
     );
@@ -503,9 +505,18 @@ class _TasksScreenState extends State<TasksScreen>
 
   PreferredSizeWidget _buildAppBar() {
     return AppBar(
-      backgroundColor: AppColors.navy,
+      backgroundColor: Colors.transparent,
       foregroundColor: Colors.white,
       elevation: 0,
+      flexibleSpace: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: AlignmentDirectional.topStart,
+            end: AlignmentDirectional.bottomEnd,
+            colors: [Color(0xFF22406E), Color(0xFF0E1A2E)],
+          ),
+        ),
+      ),
       leading: const AppDrawerMenuButton(),
       title: Row(
         mainAxisSize: MainAxisSize.min,
@@ -533,7 +544,7 @@ class _TasksScreenState extends State<TasksScreen>
                 ),
               ),
               Text(
-                'متابعة مهام العملاء والفرص',
+                'متابعة مهام العملاء والفرص • لديك ${todayTasks.length} مهام اليوم',
                 style: GoogleFonts.cairo(
                   color: Colors.white70,
                   fontSize: 10,
@@ -656,10 +667,12 @@ class _TasksScreenState extends State<TasksScreen>
     return TabBar(
       controller: _tabController,
       isScrollable: true,
-      indicatorColor: AppColors.gold,
-      indicatorWeight: 3,
-      indicatorSize: TabBarIndicatorSize.label,
-      labelColor: Colors.white,
+      indicator: BoxDecoration(
+        color: const Color(0xFFC9A227),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      indicatorSize: TabBarIndicatorSize.tab,
+      labelColor: const Color(0xFF0E1A2E),
       unselectedLabelColor: Colors.white70,
       labelPadding:
           const EdgeInsets.symmetric(horizontal: AppSpacing.md),
@@ -699,6 +712,15 @@ class _TasksScreenState extends State<TasksScreen>
 
     final filtered = _allFilteredLists;
 
+    return Column(
+      children: [
+        _buildSummaryCard(),
+        Expanded(child: _buildTabViews(filtered)),
+      ],
+    );
+  }
+
+  Widget _buildTabViews(List<List<dynamic>> filtered) {
     return TabBarView(
       controller: _tabController,
       children: List.generate(5, (i) {
@@ -709,6 +731,110 @@ class _TasksScreenState extends State<TasksScreen>
           child: _buildTaskList(filtered[i], i),
         );
       }),
+    );
+  }
+
+  // ─── كارت الملخص: نسبة الإنجاز وإحصائيات حقيقية ───
+  Widget _buildSummaryCard() {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final total = overdueTasks.length +
+        todayTasks.length +
+        tomorrowTasks.length +
+        upcomingTasks.length +
+        completedTasks.length;
+    final done = completedTasks.length;
+    final percent = total == 0 ? 0.0 : done / total;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          AppSpacing.page, AppSpacing.md, AppSpacing.page, AppSpacing.xs),
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.darkCard : Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0E1A2E).withValues(alpha: 0.08),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 76,
+              height: 76,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  SizedBox.expand(
+                    child: CircularProgressIndicator(
+                      value: percent,
+                      strokeWidth: 8,
+                      backgroundColor:
+                          const Color(0xFFC9A227).withValues(alpha: 0.15),
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                          Color(0xFFC9A227)),
+                    ),
+                  ),
+                  Text(
+                    '${(percent * 100).round()}%',
+                    style: GoogleFonts.cairo(
+                      color: theme.colorScheme.onSurface,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.lg),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'نسبة الإنجاز',
+                    style: GoogleFonts.cairo(
+                      color: theme.colorScheme.onSurface,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    'أنجزت $done من $total مهمة',
+                    style: GoogleFonts.cairo(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      StatusBadge(
+                          label: 'اليوم ${todayTasks.length}',
+                          color: AppColors.warning,
+                          small: true),
+                      StatusBadge(
+                          label: 'متأخرة ${overdueTasks.length}',
+                          color: AppColors.error,
+                          small: true),
+                      StatusBadge(
+                          label: 'مكتملة $done',
+                          color: AppColors.success,
+                          small: true),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1009,7 +1135,7 @@ class _TaskCard extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: AppSpacing.md),
           child: AppCard(
             padding: const EdgeInsets.all(AppSpacing.lg),
-            radius: AppRadius.xl,
+            radius: 24,
             child: IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1075,20 +1201,28 @@ class _TaskCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          padding: const EdgeInsets.all(10),
+          width: 34,
+          height: 34,
           decoration: BoxDecoration(
-            color: headerColor.withValues(alpha: 0.12),
-            borderRadius: AppRadius.all(AppRadius.sm),
+            shape: BoxShape.circle,
+            color: isCompleted
+                ? AppColors.success
+                : headerColor.withValues(alpha: 0.10),
+            border: Border.all(
+              color: isCompleted ? AppColors.success : headerColor,
+              width: 2,
+            ),
           ),
-          child: FaIcon(
-            isCompleted
-                ? FontAwesomeIcons.circleCheck
-                : (isHigh
-                    ? FontAwesomeIcons.fire
-                    : FontAwesomeIcons.clipboard),
-            color: headerColor,
-            size: 16,
-          ),
+          child: isCompleted
+              ? const Icon(Icons.check_rounded,
+                  color: Colors.white, size: 18)
+              : FaIcon(
+                  isHigh
+                      ? FontAwesomeIcons.fire
+                      : FontAwesomeIcons.clipboard,
+                  color: headerColor,
+                  size: 13,
+                ),
         ),
         const SizedBox(width: AppSpacing.md),
         Expanded(
@@ -1220,7 +1354,19 @@ class _TaskCard extends StatelessWidget {
     return Wrap(
       spacing: AppSpacing.sm,
       runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        CircleAvatar(
+          radius: 13,
+          backgroundColor: AppColors.info.withValues(alpha: 0.15),
+          child: Text(
+            assignedTo.isNotEmpty ? assignedTo[0] : '؟',
+            style: GoogleFonts.cairo(
+                color: AppColors.info,
+                fontSize: 12,
+                fontWeight: FontWeight.bold),
+          ),
+        ),
         StatusBadge(
           label: oppOwner,
           color: AppColors.gold,
