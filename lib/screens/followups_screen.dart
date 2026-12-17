@@ -925,7 +925,13 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
 }
 
 // ═══════════════════════════════════════════════════════════
-// Light two-line card — mockup layout, real data, no clutter
+// Organized data-rich card — approved mockup, real fields only.
+// Zones separated by hairlines: identity / description / meta
+// grid (2 columns, empty fields hidden) / action row.
+// Meta fields verified against the original card (cced3fa):
+// phone, statusLabel, city, bestTimeToReach, campaignName,
+// platform, employeeName. No font family is set anywhere: family and
+// scale come from the settings theme.
 // ═══════════════════════════════════════════════════════════
 class _FollowUpCardPro extends StatelessWidget {
   final Map<String, dynamic> item;
@@ -980,32 +986,59 @@ class _FollowUpCardPro extends StatelessWidget {
     return 'متأخرة من $days يوماً';
   }
 
+  String _field(Object? v) {
+    final s = '${v ?? ''}'.trim();
+    return (s.isEmpty || s == 'null') ? '' : s;
+  }
+
+  Color get _ink => isDark ? Colors.white : const Color(0xFF0E1A2E);
+  Color get _hairline =>
+      isDark ? AppColors.darkDivider : const Color(0xFFEDEAE2);
+
   @override
   Widget build(BuildContext context) {
-    final phone = '${item['phone'] ?? item['Phone'] ?? ''}';
-    final client = '${item['clientName'] ?? item['ClientName'] ?? '—'}';
-    final title = '${item['title'] ?? ''}';
-    final subType = '${item['subType'] ?? item['TaskDescription'] ?? ''}';
+    final phone = _field(item['phone'] ?? item['Phone']);
+    final client = _field(item['clientName'] ?? item['ClientName']);
+    final name = client.isEmpty ? '—' : client;
+    final title = _field(item['title']);
+    final subType = _field(item['subType'] ?? item['TaskDescription']);
     final desc = subType.isNotEmpty
         ? subType
         : (title.isNotEmpty && title != client ? title : 'متابعة');
     final overdue = '${item['bucket']}' == 'overdue' && !_completed;
-    final initials =
-        client.trim().isEmpty ? '?' : client.trim().substring(0, 1);
+    final initials = name.trim().isEmpty ? '?' : name.trim().substring(0, 1);
     final followUpDate = item['followUpDate'] ?? item['FollowUpDate'];
     String timeText = '';
     try {
-      final dt =
-          followUpDate != null ? DateTime.tryParse(followUpDate.toString()) : null;
+      final dt = followUpDate != null
+          ? DateTime.tryParse(followUpDate.toString())
+          : null;
       if (dt != null) {
         timeText = DateFormat('h:mm a', 'ar').format(dt.toLocal());
       }
     } catch (_) {}
 
     final typeColor = _isLead ? AppPalette.pinkV : AppColors.info;
-    final avatarBg = _isLead
-        ? AppPalette.pinkV.withValues(alpha: isDark ? 0.25 : 0.12)
-        : AppColors.info.withValues(alpha: isDark ? 0.25 : 0.14);
+
+    // Meta grid — only real fields from the original card face,
+    // in mockup order; empty values are hidden, never invented.
+    final meta = <(String, String, IconData)>[
+      ('الهاتف', phone, Icons.smartphone_rounded),
+      ('الحالة', _field(item['statusLabel']), Icons.flag_rounded),
+      ('المدينة', _field(item['city']), Icons.location_on_rounded),
+      (
+        'أفضل وقت للاتصال',
+        _field(item['bestTimeToReach']),
+        Icons.schedule_rounded
+      ),
+      ('الحملة', _field(item['campaignName']), Icons.campaign_rounded),
+      ('المنصة', _field(item['platform']), Icons.share_rounded),
+      (
+        'المسؤول',
+        _field(item['employeeName'] ?? item['AssignedToName']),
+        Icons.person_rounded
+      ),
+    ].where((m) => m.$2.isNotEmpty).toList();
 
     return Container(
       decoration: BoxDecoration(
@@ -1013,8 +1046,8 @@ class _FollowUpCardPro extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0E1A2E)
-                .withValues(alpha: isDark ? 0.35 : 0.07),
+            color:
+                const Color(0xFF0E1A2E).withValues(alpha: isDark ? 0.35 : 0.07),
             blurRadius: 20,
             offset: const Offset(0, 6),
           ),
@@ -1024,6 +1057,7 @@ class _FollowUpCardPro extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         child: IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            // Status strip on the start edge (right in RTL).
             Container(width: 5, color: _stripColor),
             Expanded(
               child: Material(
@@ -1031,96 +1065,178 @@ class _FollowUpCardPro extends StatelessWidget {
                 child: InkWell(
                   onTap: onOpen,
                   child: Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(14, 14, 14, 14),
+                    padding:
+                        const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Line 1: avatar + name + type chip + overdue pill
+                        // ── Zone 1: identity ──────────────────────
                         Row(children: [
                           Container(
-                            width: 46,
-                            height: 46,
+                            width: 52,
+                            height: 52,
                             decoration: BoxDecoration(
-                                color: avatarBg, shape: BoxShape.circle),
+                              color: _isLead
+                                  ? const Color(0xFF0E1A2E)
+                                  : const Color(0xFFC9A227),
+                              shape: BoxShape.circle,
+                            ),
                             child: Center(
                               child: Text(
                                 initials,
-                                style: TextStyle(
-                                  fontSize: 18,
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontSize: 20,
                                   fontWeight: FontWeight.w900,
-                                  color: typeColor,
+                                  color: Colors.white,
                                 ),
                               ),
                             ),
                           ),
-                          const SizedBox(width: 10),
-                          Flexible(
-                            child: Text(
-                              client,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
-                                height: 1.2,
-                                color: _completed
-                                    ? AppColors.textSecondary(isDark)
-                                    : (isDark
-                                        ? Colors.white
-                                        : const Color(0xFF0E1A2E)),
-                                decoration: _completed
-                                    ? TextDecoration.lineThrough
-                                    : null,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          _typeChip(typeColor),
-                          if (overdue) ...[
-                            const SizedBox(width: 6),
-                            Flexible(child: _overduePill()),
-                          ] else if (_completed) ...[
-                            const SizedBox(width: 6),
-                            const Icon(Icons.check_circle_rounded,
-                                color: AppColors.success, size: 22),
-                          ],
-                        ]),
-                        const SizedBox(height: 10),
-                        // Line 2: description • time  +  action circles
-                        Row(children: [
+                          const SizedBox(width: 12),
                           Expanded(
-                            child: Row(children: [
-                              Icon(Icons.schedule_rounded,
-                                  size: 15,
-                                  color: AppColors.textSecondary(isDark)),
-                              const SizedBox(width: 5),
-                              Flexible(
-                                child: Text(
-                                  timeText.isEmpty ? desc : '$desc • $timeText',
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textSecondary(isDark),
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w900,
+                                    height: 1.2,
+                                    color: _completed
+                                        ? AppColors.textSecondary(isDark)
+                                        : _ink,
+                                    decoration: _completed
+                                        ? TextDecoration.lineThrough
+                                        : null,
                                   ),
                                 ),
-                              ),
-                            ]),
+                                if (timeText.isNotEmpty) ...[
+                                  const SizedBox(height: 3),
+                                  Row(children: [
+                                    Icon(Icons.schedule_rounded,
+                                        size: 14,
+                                        color:
+                                            AppColors.textSecondary(isDark)),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        timeText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color:
+                                              AppColors.textSecondary(isDark),
+                                        ),
+                                      ),
+                                    ),
+                                  ]),
+                                ],
+                              ],
+                            ),
+                          ),
+                          if (_completed) ...[
+                            const SizedBox(width: 8),
+                            const Icon(Icons.check_circle_rounded,
+                                color: AppColors.success, size: 24),
+                          ],
+                        ]),
+                        const SizedBox(height: 10),
+                        Wrap(spacing: 6, runSpacing: 6, children: [
+                          _typeChip(typeColor),
+                          if (overdue) _overduePill(),
+                        ]),
+
+                        // ── Zone 2: description ───────────────────
+                        const SizedBox(height: 12),
+                        Divider(height: 1, thickness: 1, color: _hairline),
+                        const SizedBox(height: 12),
+                        Text(
+                          desc,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            height: 1.45,
+                            color: isDark
+                                ? Colors.white70
+                                : const Color(0xFF24344D),
+                          ),
+                        ),
+
+                        // ── Zone 3: meta grid ─────────────────────
+                        if (meta.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Divider(height: 1, thickness: 1, color: _hairline),
+                          const SizedBox(height: 12),
+                          _metaGrid(meta),
+                        ],
+
+                        // ── Zone 4: actions ───────────────────────
+                        const SizedBox(height: 14),
+                        Divider(height: 1, thickness: 1, color: _hairline),
+                        const SizedBox(height: 14),
+                        Row(children: [
+                          Expanded(
+                            child: _actionBtn(
+                              label: 'اتصال',
+                              icon: Icons.call_rounded,
+                              bg: const Color(0xFF0E1A2E),
+                              fg: Colors.white,
+                              onTap: phone.isEmpty ? null : onCall,
+                            ),
                           ),
                           const SizedBox(width: 8),
-                          if (onCompleteLead != null && !_completed) ...[
-                            _circleBtn(Icons.done_all_rounded,
-                                AppColors.success, onCompleteLead!),
-                            const SizedBox(width: 8),
-                          ],
-                          if (phone.isNotEmpty) ...[
-                            _circleBtn(Icons.call_rounded,
-                                const Color(0xFF0E1A2E), onCall),
-                            const SizedBox(width: 8),
-                            _circleBtn(FontAwesomeIcons.whatsapp,
-                                AppColors.whatsapp, onWa),
-                          ],
+                          Expanded(
+                            child: _actionBtn(
+                              label: 'واتساب',
+                              icon: FontAwesomeIcons.whatsapp,
+                              bg: const Color(0xFF1DA851),
+                              fg: Colors.white,
+                              onTap: phone.isEmpty ? null : onWa,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            // Third action is always a real one: leads
+                            // get the existing lead-complete action,
+                            // clients get «فتح» (the original card's
+                            // open button). No log-contact action
+                            // exists on this screen.
+                            child: (_isLead &&
+                                    onCompleteLead != null &&
+                                    !_completed)
+                                ? _actionBtn(
+                                    label: 'إنهاء المتابعة',
+                                    icon: Icons.done_all_rounded,
+                                    bg: isDark
+                                        ? AppColors.darkCard
+                                        : Colors.white,
+                                    fg: isDark
+                                        ? AppColors.gold
+                                        : AppColors.goldDark,
+                                    border: const Color(0xFFC9A227),
+                                    onTap: onCompleteLead,
+                                  )
+                                : _actionBtn(
+                                    label: 'فتح',
+                                    icon: Icons.open_in_new_rounded,
+                                    bg: isDark
+                                        ? AppColors.darkCard
+                                        : Colors.white,
+                                    fg: isDark
+                                        ? AppColors.gold
+                                        : AppColors.goldDark,
+                                    border: const Color(0xFFC9A227),
+                                    onTap: onOpen,
+                                  ),
+                          ),
                         ]),
                       ],
                     ),
@@ -1134,15 +1250,134 @@ class _FollowUpCardPro extends StatelessWidget {
     );
   }
 
+  Widget _metaGrid(List<(String, String, IconData)> meta) {
+    final rows = <Widget>[];
+    for (var i = 0; i < meta.length; i += 2) {
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: 8));
+      rows.add(Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: _metaCell(meta[i])),
+          const SizedBox(width: 8),
+          Expanded(
+            child: i + 1 < meta.length
+                ? _metaCell(meta[i + 1])
+                : const SizedBox.shrink(),
+          ),
+        ],
+      ));
+    }
+    return Column(children: rows);
+  }
+
+  Widget _metaCell((String, String, IconData) m) {
+    return Container(
+      padding: const EdgeInsetsDirectional.fromSTEB(10, 9, 10, 9),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkCard : const Color(0xFFF4F6F9),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(m.$3, size: 16, color: AppColors.textSecondary(isDark)),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                m.$1,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  height: 1.25,
+                  color: AppColors.textSecondary(isDark),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                m.$2,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  height: 1.3,
+                  color: _ink,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _actionBtn({
+    required String label,
+    required dynamic icon,
+    required Color bg,
+    required Color fg,
+    Color? border,
+    VoidCallback? onTap,
+  }) {
+    final enabled = onTap != null;
+    final effBg = enabled ? bg : bg.withValues(alpha: 0.35);
+    final effFg = enabled ? fg : fg.withValues(alpha: 0.6);
+    return Material(
+      color: effBg,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: border == null
+                ? null
+                : Border.all(
+                    color: enabled
+                        ? border
+                        : border.withValues(alpha: 0.4),
+                    width: 1.4,
+                  ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              compatIcon(icon, size: 17, color: effFg),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w900,
+                    color: effFg,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _typeChip(Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: isDark ? 0.22 : 0.12),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(_isLead ? Icons.campaign_rounded : Icons.people_rounded,
+        Icon(_isLead ? Icons.person_rounded : Icons.people_rounded,
             size: 13, color: color),
         const SizedBox(width: 4),
         Text(
@@ -1157,7 +1392,7 @@ class _FollowUpCardPro extends StatelessWidget {
 
   Widget _overduePill() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: AppColors.error.withValues(alpha: isDark ? 0.22 : 0.10),
         borderRadius: BorderRadius.circular(999),
@@ -1165,35 +1400,17 @@ class _FollowUpCardPro extends StatelessWidget {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         const Icon(Icons.schedule_rounded, size: 12, color: AppColors.error),
         const SizedBox(width: 4),
-        Flexible(
-          child: Text(
-            _overdueLabel,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-              color: AppColors.error,
-            ),
+        Text(
+          _overdueLabel,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+            color: AppColors.error,
           ),
         ),
       ]),
-    );
-  }
-
-  Widget _circleBtn(dynamic icon, Color c, VoidCallback onTap) {
-    return Material(
-      color: c,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Center(child: compatIcon(icon, size: 19, color: Colors.white)),
-        ),
-      ),
     );
   }
 }
