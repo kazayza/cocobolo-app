@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
@@ -1320,12 +1321,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
   }
 
   void _showErrorSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: AppColors.error,
-      ),
-    );
+    AppSnackbar.show(context, message, type: AppSnackType.error);
   }
 }
 /// دخول متدرج خفيف (تلاشٍ + انزلاق لأعلى ~260ms) بتأخير متدرج محدود

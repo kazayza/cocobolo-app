@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import '../constants.dart';
@@ -86,9 +87,7 @@ class _ShiftsManagementScreenState extends State<ShiftsManagementScreen> {
 
     // التحقق من صلاحية التعديل — نفس فحص _openAddShiftScreen حرفيًا
     if (!PermissionService().canEdit(FormNames.employeeShifts)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ليس لديك صلاحية التعديل')),
-      );
+      AppSnackbar.show(context, 'ليس لديك صلاحية التعديل');
       return;
     }
 

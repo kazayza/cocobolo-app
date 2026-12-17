@@ -1,4 +1,5 @@
 import 'dart:ffi';
+import '../widgets/app_snackbar.dart';
 import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -425,13 +426,7 @@ class UpdateService {
                                   setDialogState(() {
                                     isDownloading = false;
                                   });
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(error, 
-                                          style: GoogleFonts.cairo()),
-                                      backgroundColor: Colors.red,
-                                    ),
-                                  );
+                                  AppSnackbar.show(context, error, type: AppSnackType.error);
                                 },
                               );
                             },

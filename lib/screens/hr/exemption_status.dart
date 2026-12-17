@@ -121,13 +121,13 @@ bool exemptionDefaultIsDeducted(String? reason) {
 /// برتقالي، إذن بنفسجي، غيره محايد) — تُستخدم لونًا للشارة لا نصًا عاريًا.
 Color exemptionReasonColor(String? reason, bool isDark) {
   if (exemptionIsErrand(reason)) {
-    return isDark ? const Color(0xFF4DD0E1) : const Color(0xFF00ACC1);
+    return isDark ? AppPalette.cyan300 : AppPalette.cyan600;
   }
   if (exemptionIsEarlyLeave(reason)) {
     return isDark ? AppColors.warningLight : AppColors.warning;
   }
   if (exemptionIsPermission(reason)) {
-    return isDark ? const Color(0xFFCE93D8) : const Color(0xFF8E24AA);
+    return isDark ? AppPalette.purple200 : AppPalette.purple600;
   }
   return AppColors.neutral;
 }

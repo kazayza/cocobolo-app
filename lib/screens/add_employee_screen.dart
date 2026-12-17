@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
 import '../services/theme_service.dart';
@@ -457,13 +458,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen> {
         }
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('تم استخراج البيانات تلقائياً ✅'),
-          backgroundColor: AppColors.success,
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      AppSnackbar.show(context, 'تم استخراج البيانات تلقائياً ✅', type: AppSnackType.success, duration: const Duration(seconds: 2));
     } catch (e) {
       print('خطأ في تحليل الرقم القومي');
     }
@@ -608,9 +603,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen> {
   }
 
   void _showErrorSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.error),
-    );
+    AppSnackbar.show(context, message, type: AppSnackType.error);
   }
 
   Future<void> _selectDate(BuildContext context, int type) async {

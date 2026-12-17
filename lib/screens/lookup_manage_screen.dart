@@ -61,14 +61,14 @@ class _LookupManageScreenState extends State<LookupManageScreen> {
   final _permissions = PermissionService();
 
   final List<Color> _predefinedColors = [
-    const Color(0xFF3498DB), // أزرق
-    const Color(0xFF2ECC71), // أخضر
-    const Color(0xFFF1C40F), // أصفر
-    const Color(0xFFE67E22), // برتقالي
-    const Color(0xFFE74C3C), // أحمر
-    const Color(0xFF9B59B6), // بنفسجي
-    const Color(0xFF1ABC9C), // تركواز
-    const Color(0xFF34495E), // كحلي
+    AppPalette.flatBlue, // أزرق
+    AppPalette.flatGreen, // أخضر
+    AppPalette.flatYellow, // أصفر
+    AppPalette.flatOrange, // برتقالي
+    AppPalette.flatRed, // أحمر
+    AppPalette.flatPurple, // بنفسجي
+    AppPalette.flatTurquoise, // تركواز
+    AppPalette.flatNavy, // كحلي
   ];
 
   @override

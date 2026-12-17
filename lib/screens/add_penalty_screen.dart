@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../widgets/app_snackbar.dart';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' as intl;
@@ -242,9 +243,7 @@ class _AddPenaltyScreenState extends State<AddPenaltyScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.error),
-    );
+    AppSnackbar.show(context, message, type: AppSnackType.error);
   }
 
   Future<void> _submit() async {

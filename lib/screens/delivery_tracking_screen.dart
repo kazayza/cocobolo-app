@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../widgets/app_snackbar.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -359,11 +360,7 @@ class _DeliveryTrackingScreenState extends State<DeliveryTrackingScreen> {
   }
 
   void _message(String text, {bool error = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(text, style: GoogleFonts.cairo()),
-      backgroundColor: error ? AppColors.error : AppColors.success,
-      behavior: SnackBarBehavior.floating,
-    ));
+    AppSnackbar.show(context, text, type: AppSnackbar.typeFor(error ? AppColors.error : AppColors.success), backgroundColor: error ? AppColors.error : AppColors.success);
   }
 
   @override

@@ -186,7 +186,7 @@ class HomeHeroHeader extends StatelessWidget {
                               Text(
                                 _dateText(now),
                                 style: const TextStyle(
-                                  color: Color(0xB3FFFFFF),
+                                  color: AppPalette.white70,
                                   fontSize: 12.5,
                                 ),
                               ),

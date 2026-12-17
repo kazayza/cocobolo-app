@@ -33,7 +33,7 @@ class CrmTasksSummary extends StatelessWidget {
             CrmSectionHeader(
               title: 'ملخص المهام',
               icon: Icons.task_alt_rounded,
-              iconColor: const Color(0xFF66BB6A),
+              iconColor: AppColors.success,
               subtitle: '${summary.totalTasks} مهمة',
               isDark: isDark,
             ),
@@ -79,7 +79,7 @@ class CrmTasksSummary extends StatelessWidget {
                               '📋',
                               'معلقة',
                               summary.pending,
-                              const Color(0xFFFFCA28),
+                              AppColors.warning,
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -238,7 +238,7 @@ class CrmTasksSummary extends StatelessWidget {
                   if (summary.normalPriority > 0)
                     Expanded(
                       flex: summary.normalPriority,
-                      child: Container(color: const Color(0xFFFFCA28)),
+                      child: Container(color: AppColors.warning),
                     ),
                   if (summary.lowPriority > 0)
                     Expanded(
@@ -268,7 +268,7 @@ class CrmTasksSummary extends StatelessWidget {
                 'عادية',
                 summary.normalPriority,
                 total,
-                const Color(0xFFFFCA28),
+                AppColors.warning,
               ),
               _buildPriorityItem(
                 '🟢',
@@ -419,21 +419,12 @@ class CrmTasksSummary extends StatelessWidget {
 
   // === Helpers ===
   Color _getCompletionColor(double rate) {
-    if (rate >= 70) return const Color(0xFF66BB6A);
-    if (rate >= 40) return const Color(0xFFFFCA28);
-    return const Color(0xFFEF5350);
+    if (rate >= 70) return AppColors.success;
+    if (rate >= 40) return AppColors.warning;
+    return AppColors.error;
   }
 
   Color _getTypeColor(int index) {
-    const colors = [
-      Color(0xFF42A5F5),
-      Color(0xFF66BB6A),
-      Color(0xFFFF7043),
-      Color(0xFFAB47BC),
-      Color(0xFFFFCA28),
-      Color(0xFF26A69A),
-      Color(0xFFEC407A),
-    ];
-    return colors[index % colors.length];
+    return AppCharts.series(index);
   }
 }

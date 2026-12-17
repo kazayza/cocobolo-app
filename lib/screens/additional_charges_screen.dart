@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../widgets/app_snackbar.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -397,11 +398,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                       if ((!editing && selectedParty == null) ||
                           description.text.trim().isEmpty ||
                           _num(amount.text) <= 0) {
-                        ScaffoldMessenger.of(sheetContext)
-                            .showSnackBar(SnackBar(
-                          content: Text('أكمل العميل والوصف والمبلغ الصحيح',
-                              style: GoogleFonts.cairo()),
-                        ));
+                        AppSnackbar.show(sheetContext, 'أكمل العميل والوصف والمبلغ الصحيح');
                         return;
                       }
                       Navigator.pop(sheetContext, true);
@@ -471,9 +468,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
     final amount = _num(amountCtrl.text);
     if (amount <= 0) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('لا يمكن الاعتماد بلا مبلغ نهائي',
-              style: GoogleFonts.cairo())));
+      AppSnackbar.show(context, 'لا يمكن الاعتماد بلا مبلغ نهائي');
       return;
     }
     await _run(() => _service.approveModification(
@@ -511,8 +506,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
     if (confirmed != true) return;
     if (reasonCtrl.text.trim().isEmpty) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('سبب الرفض إلزامي', style: GoogleFonts.cairo())));
+      AppSnackbar.show(context, 'سبب الرفض إلزامي');
       return;
     }
     await _run(() => _service.rejectModification(
@@ -964,11 +958,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
   }
 
   void _message(String text, {bool error = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(text, style: GoogleFonts.cairo()),
-      backgroundColor: error ? AppColors.error : AppColors.success,
-      behavior: SnackBarBehavior.floating,
-    ));
+    AppSnackbar.show(context, text, type: AppSnackbar.typeFor(error ? AppColors.error : AppColors.success), backgroundColor: error ? AppColors.error : AppColors.success);
   }
 
   @override

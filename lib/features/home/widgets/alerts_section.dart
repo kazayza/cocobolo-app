@@ -62,7 +62,7 @@ class AlertsSection extends StatelessWidget {
             icon: Icons.event_busy_rounded,
             title: 'متابعات متأخرة',
             value: overdue,
-            color: const Color(0xFFFFA000),
+            color: AppPalette.amber700,
             onTap: userId == null
                 ? null
                 : () => _open(
@@ -83,7 +83,7 @@ class AlertsSection extends StatelessWidget {
             icon: Icons.inventory_rounded,
             title: 'أصناف منخفضة المخزون',
             value: lowStock,
-            color: const Color(0xFFF4511E),
+            color: AppPalette.deepOrange700,
             onTap: userId == null
                 ? null
                 : () => _open(

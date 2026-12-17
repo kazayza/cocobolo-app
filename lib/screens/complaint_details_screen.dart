@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../widgets/app_snackbar.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -1225,13 +1226,7 @@ if (_complaint!.status == 4 && _complaint!.solution != null) ...[
   // SnackBar سريع
   void _showSnack(String msg, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg, style: GoogleFonts.cairo()),
-        backgroundColor: isError ? AppColors.error : AppColors.success,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    AppSnackbar.show(context, msg, type: AppSnackbar.typeFor(isError ? AppColors.error : AppColors.success), backgroundColor: isError ? AppColors.error : AppColors.success);
   }
 
   Widget _buildFollowUpsSection(bool isDark) {
@@ -1749,15 +1744,7 @@ Widget _buildActionButtons(bool isDark) {
                   child: ElevatedButton(
                     onPressed: () async {
                       if (notesController.text.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'يرجى إدخال ملاحظات المتابعة',
-                              style: GoogleFonts.cairo(),
-                            ),
-                            backgroundColor: AppColors.error,
-                          ),
-                        );
+                        AppSnackbar.show(context, 'يرجى إدخال ملاحظات المتابعة', type: AppSnackType.error);
                         return;
                       }
 
@@ -1775,25 +1762,9 @@ Widget _buildActionButtons(bool isDark) {
                         Navigator.pop(context);
                         _loadData();
 
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'تم إضافة المتابعة بنجاح',
-                              style: GoogleFonts.cairo(),
-                            ),
-                            backgroundColor: AppColors.success,
-                          ),
-                        );
+                        AppSnackbar.show(context, 'تم إضافة المتابعة بنجاح', type: AppSnackType.success);
                       } catch (e) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'فشل في إضافة المتابعة',
-                              style: GoogleFonts.cairo(),
-                            ),
-                            backgroundColor: AppColors.error,
-                          ),
-                        );
+                        AppSnackbar.show(context, 'فشل في إضافة المتابعة', type: AppSnackType.error);
                       }
                     },
                     style: ElevatedButton.styleFrom(
@@ -1914,25 +1885,9 @@ Widget _buildActionButtons(bool isDark) {
                         Navigator.pop(context);
                         _loadData();
 
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              ok ? 'تم تغيير الحالة بنجاح' : 'فشل تغيير الحالة',
-                              style: GoogleFonts.cairo(),
-                            ),
-                            backgroundColor: AppColors.success,
-                          ),
-                        );
+                        AppSnackbar.show(context, ok ? 'تم تغيير الحالة بنجاح' : 'فشل تغيير الحالة', type: AppSnackType.success);
                       } catch (e) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'فشل في تغيير الحالة',
-                              style: GoogleFonts.cairo(),
-                            ),
-                            backgroundColor: AppColors.error,
-                          ),
-                        );
+                        AppSnackbar.show(context, 'فشل في تغيير الحالة', type: AppSnackType.error);
                       }
                     },
                     style: ElevatedButton.styleFrom(
@@ -2062,15 +2017,7 @@ Widget _buildActionButtons(bool isDark) {
                   child: ElevatedButton.icon(
                     onPressed: () async {
                       if (reasonController.text.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'يرجى إدخال سبب التصعيد',
-                              style: GoogleFonts.cairo(),
-                            ),
-                            backgroundColor: AppColors.error,
-                          ),
-                        );
+                        AppSnackbar.show(context, 'يرجى إدخال سبب التصعيد', type: AppSnackType.error);
                         return;
                       }
 
@@ -2219,15 +2166,7 @@ void _showAssignSheet() {
                           );
                           if (!context.mounted) return;
                           Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                ok ? 'تم إسناد الشكوى بنجاح' : 'فشل الإسناد',
-                                style: GoogleFonts.cairo(),
-                              ),
-                              backgroundColor: ok ? AppColors.success : AppColors.error,
-                            ),
-                          );
+                          AppSnackbar.show(context, ok ? 'تم إسناد الشكوى بنجاح' : 'فشل الإسناد', type: AppSnackbar.typeFor(ok ? AppColors.success : AppColors.error), backgroundColor: ok ? AppColors.success : AppColors.error);
                           if (ok) _loadData();
                         },
                   icon: const Icon(Icons.check),
@@ -2341,15 +2280,7 @@ void _showRateSheet() {
                     );
                     if (!context.mounted) return;
                     Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          ok ? 'تم تسجيل التقييم بنجاح' : 'فشل تسجيل التقييم',
-                          style: GoogleFonts.cairo(),
-                        ),
-                        backgroundColor: ok ? AppColors.success : AppColors.error,
-                      ),
-                    );
+                    AppSnackbar.show(context, ok ? 'تم تسجيل التقييم بنجاح' : 'فشل تسجيل التقييم', type: AppSnackbar.typeFor(ok ? AppColors.success : AppColors.error), backgroundColor: ok ? AppColors.success : AppColors.error);
                     if (ok) _loadData();
                   },
                   icon: const Icon(Icons.star_rounded),
@@ -2535,15 +2466,7 @@ void _showSolveSheet() {
                 child: ElevatedButton.icon(
                   onPressed: () async {
                     if (solutionController.text.trim().isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'يرجى كتابة الحل',
-                            style: GoogleFonts.cairo(),
-                          ),
-                          backgroundColor: AppColors.error,
-                        ),
-                      );
+                      AppSnackbar.show(context, 'يرجى كتابة الحل', type: AppSnackType.error);
                       return;
                     }
 
@@ -2567,25 +2490,9 @@ void _showSolveSheet() {
                       Navigator.pop(context);
                       _loadData();
 
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            ok ? 'تم حل الشكوى بنجاح' : 'فشل في حفظ الحل',
-                            style: GoogleFonts.cairo(),
-                          ),
-                          backgroundColor: ok ? AppColors.success : AppColors.error,
-                        ),
-                      );
+                      AppSnackbar.show(context, ok ? 'تم حل الشكوى بنجاح' : 'فشل في حفظ الحل', type: AppSnackbar.typeFor(ok ? AppColors.success : AppColors.error), backgroundColor: ok ? AppColors.success : AppColors.error);
                     } catch (e) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'فشل في حفظ الحل',
-                            style: GoogleFonts.cairo(),
-                          ),
-                          backgroundColor: AppColors.error,
-                        ),
-                      );
+                      AppSnackbar.show(context, 'فشل في حفظ الحل', type: AppSnackType.error);
                     }
                   },
                   icon: const Icon(Icons.check),
@@ -2676,26 +2583,10 @@ void _showSolveSheet() {
                 Navigator.pop(context); // Close dialog
                 Navigator.pop(context, true); // Return to list
 
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'تم حذف الشكوى بنجاح',
-                      style: GoogleFonts.cairo(),
-                    ),
-                    backgroundColor: AppColors.success,
-                  ),
-                );
+                AppSnackbar.show(context, 'تم حذف الشكوى بنجاح', type: AppSnackType.success);
               } catch (e) {
                 Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'فشل في حذف الشكوى',
-                      style: GoogleFonts.cairo(),
-                    ),
-                    backgroundColor: AppColors.error,
-                  ),
-                );
+                AppSnackbar.show(context, 'فشل في حذف الشكوى', type: AppSnackType.error);
               }
             },
             style: ElevatedButton.styleFrom(

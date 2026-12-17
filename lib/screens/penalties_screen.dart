@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import 'package:intl/intl.dart' as intl;
 
 import '../core/network/api_client.dart';
@@ -98,15 +99,11 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.error),
-    );
+    AppSnackbar.show(context, message, type: AppSnackType.error);
   }
 
   void _showSuccess(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.success),
-    );
+    AppSnackbar.show(context, message, type: AppSnackType.success);
   }
 
   Future<void> _runAction(

@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../../widgets/app_snackbar.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
@@ -198,13 +199,7 @@ class _ExpenseReportsScreenState extends State<ExpenseReportsScreen> {
 
   void _showSnackbar(String message, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? AppColors.error : AppColors.success,
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    AppSnackbar.show(context, message, type: AppSnackbar.typeFor(isError ? AppColors.error : AppColors.success), backgroundColor: isError ? AppColors.error : AppColors.success, duration: const Duration(seconds: 2));
   }
 
   @override

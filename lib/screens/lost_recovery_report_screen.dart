@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import 'dart:ui' as ui;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
@@ -206,7 +207,7 @@ class _LostRecoveryReportScreenState extends State<LostRecoveryReportScreen> {
                 IconButton(
                   icon: const Icon(Icons.file_download_rounded),
                   onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تصدير Excel - قريباً', style: GoogleFonts.cairo())));
+                    AppSnackbar.show(context, 'تصدير Excel - قريباً');
                   },
                 ),
               ],

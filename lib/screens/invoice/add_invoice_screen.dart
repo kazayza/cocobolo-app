@@ -1,5 +1,6 @@
 ﻿import 'package:flutter/material.dart';
 import 'dart:ui' as ui;
+import '../../widgets/app_snackbar.dart';
 import 'dart:async';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
@@ -12,9 +13,8 @@ import '../../services/permission_service.dart';
 import '../../services/inventory_service.dart';
 import '../../services/invoice_service.dart';
 import '../../core/network/api_client.dart';
-import '../../widgets/crm_design_system.dart';
-import '../../services/design_tokens.dart';
 import '../../widgets/design_kit.dart';
+import '../../services/design_tokens.dart';
 import 'invoice_details_screen.dart';
 import '../../core/auth/session_service.dart';
 
@@ -310,22 +310,11 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
       if ((_invoiceStatus == 'Cancelled' || _invoiceStatus == 'Paid') &&
           mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'لا يمكن تعديل فاتورة ملغية أو مسددة بالكامل',
-              style: GoogleFonts.cairo(),
-            ),
-            backgroundColor: Colors.orange.shade800,
-          ),
-        );
+        AppSnackbar.show(context, 'لا يمكن تعديل فاتورة ملغية أو مسددة بالكامل', type: AppSnackType.warning);
       }
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(e.message), backgroundColor: Colors.red.shade700),
-        );
+        AppSnackbar.show(context, e.message, type: AppSnackType.error);
       }
     }
   }
@@ -498,13 +487,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
   Future<void> _openProductSearchSheet() async {
     if (_selectedWarehouseId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('يرجى اختيار المخزن أولاً قبل إضافة الأصناف',
-              style: GoogleFonts.cairo()),
-          backgroundColor: Colors.orange.shade800,
-        ),
-      );
+      AppSnackbar.show(context, 'يرجى اختيار المخزن أولاً قبل إضافة الأصناف', type: AppSnackType.warning);
       return;
     }
 
@@ -651,84 +634,41 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
   Future<void> _save() async {
     if (isEdit && (_invoiceStatus == 'Cancelled' || _invoiceStatus == 'Paid')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('لا يمكن تعديل فاتورة ملغية أو مسددة بالكامل')),
-      );
+      AppSnackbar.show(context, 'لا يمكن تعديل فاتورة ملغية أو مسددة بالكامل');
       return;
     }
     if (isEdit && !_canLimitedEdit) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ليس لديك صلاحية تعديل هذه الفاتورة')),
-      );
+      AppSnackbar.show(context, 'ليس لديك صلاحية تعديل هذه الفاتورة');
       return;
     }
     if (_selectedParty == null && !isPurchase) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('اختر العميل أولاً', style: GoogleFonts.cairo()),
-          backgroundColor: Colors.orange.shade700,
-        ),
-      );
+      AppSnackbar.show(context, 'اختر العميل أولاً', type: AppSnackType.warning);
       return;
     }
     if (_selectedWarehouseId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('اختر المخزن', style: GoogleFonts.cairo()),
-          backgroundColor: Colors.orange.shade700,
-        ),
-      );
+      AppSnackbar.show(context, 'اختر المخزن', type: AppSnackType.warning);
       return;
     }
     if (_items.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content:
-              Text('يجب وجود صنف واحد على الأقل', style: GoogleFonts.cairo()),
-          backgroundColor: Colors.orange.shade700,
-        ),
-      );
+      AppSnackbar.show(context, 'يجب وجود صنف واحد على الأقل', type: AppSnackType.warning);
       return;
     }
     if (_items.any((e) => e.quantity <= 0 || e.unitPrice < 0)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('راجع الكميات والأسعار قبل الحفظ')),
-      );
+      AppSnackbar.show(context, 'راجع الكميات والأسعار قبل الحفظ');
       return;
     }
     if (isEdit && _grandTotal < _originalPaid) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'الإجمالي الجديد لا يمكن أن يقل عن المدفوع (${NumberFormat('#,##0.00').format(_originalPaid)} ج)',
-            style: GoogleFonts.cairo(),
-          ),
-          backgroundColor: Colors.red.shade700,
-        ),
-      );
+      AppSnackbar.show(context, 'الإجمالي الجديد لا يمكن أن يقل عن المدفوع (${NumberFormat('#,##0.00').format(_originalPaid)} ج)', type: AppSnackType.error);
       return;
     }
 
     final advanceTotal = _advanceTotal;
     if (!isEdit && _paidAmount + advanceTotal > _grandTotal) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content:
-              Text('إجمالي المدفوع أكبر من الإجمالي', style: GoogleFonts.cairo()),
-          backgroundColor: Colors.red.shade700,
-        ),
-      );
+      AppSnackbar.show(context, 'إجمالي المدفوع أكبر من الإجمالي', type: AppSnackType.error);
       return;
     }
     if (!isEdit && _paidAmount > 0 && _selectedCashBoxId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('يرجى اختيار الخزينة عند تسجيل دفعة.',
-              style: GoogleFonts.cairo()),
-          backgroundColor: Colors.red.shade700,
-        ),
-      );
+      AppSnackbar.show(context, 'يرجى اختيار الخزينة عند تسجيل دفعة.', type: AppSnackType.error);
       return;
     }
 
@@ -846,16 +786,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       }
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result['message']?.toString() ?? 'تم الحفظ بنجاح',
-            style: GoogleFonts.cairo(),
-          ),
-          backgroundColor: Colors.green.shade700,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      AppSnackbar.show(context, result['message']?.toString() ?? 'تم الحفظ بنجاح', type: AppSnackType.success);
 
       if (mirrorSync != null) {
         final sync = await _askMirrorSync(mirrorSync);
@@ -866,19 +797,11 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                   mirrorSync['TransactionID'] ?? mirrorSync['TransactionId']),
             );
             if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('تمت مزامنة فاتورة الشراء المرآة بنجاح'),
-                  backgroundColor: Colors.green,
-                ),
-              );
+              AppSnackbar.show(context, 'تمت مزامنة فاتورة الشراء المرآة بنجاح', type: AppSnackType.success);
             }
           } on ApiException catch (e) {
             if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                    content: Text(e.message), backgroundColor: Colors.red),
-              );
+              AppSnackbar.show(context, e.message, type: AppSnackType.error);
             }
           }
         }
@@ -906,21 +829,11 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       }
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.message, style: GoogleFonts.cairo()),
-            backgroundColor: Colors.red.shade700,
-          ),
-        );
+        AppSnackbar.show(context, e.message, type: AppSnackType.error);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('خطأ: $e', style: GoogleFonts.cairo()),
-            backgroundColor: Colors.red.shade700,
-          ),
-        );
+        AppSnackbar.show(context, 'خطأ: $e', type: AppSnackType.error);
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -934,7 +847,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   @override
   Widget build(BuildContext context) {
     final bgColor =
-        _isDark ? const Color(0xFF0B1120) : const Color(0xFFF1F5F9);
+        _isDark ? AppColors.darkBackground : AppColors.lightBackground;
 
     return Directionality(
       textDirection: ui.TextDirection.rtl,
@@ -1029,7 +942,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                     ],
                   ),
             if (_saving)
-              CrmDesignSystem.busyOverlay(text: 'جاري حفظ واعتماد الفاتورة...'),
+              AppBusyOverlay(text: 'جاري حفظ واعتماد الفاتورة...'),
           ],
         ),
       ),
@@ -1044,7 +957,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         gradient: LinearGradient(
           colors: [
             AppColors.navy,
-            const Color(0xFF1E293B),
+            AppColors.navyLight,
           ],
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
@@ -1257,7 +1170,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
   // 2️⃣ كارت العميل الذكي (VIP Client Ticket)
   Widget _buildPartyModernCard() {
-    final surface = _isDark ? const Color(0xFF1E293B) : Colors.white;
+    final surface = _isDark ? AppColors.darkCard : Colors.white;
 
     if (isPurchase) {
       return Container(
@@ -1551,7 +1464,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
   // 3️⃣ شريط المخزن ورقم الفاتورة (Warehouse & Reference Compact Bar)
   Widget _buildWarehouseAndRefBar() {
-    final surface = _isDark ? const Color(0xFF1E293B) : Colors.white;
+    final surface = _isDark ? AppColors.darkCard : Colors.white;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -1581,7 +1494,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                 filled: true,
                 fillColor: _isDark
                     ? Colors.white.withOpacity(0.03)
-                    : const Color(0xFFF8FAFC),
+                    : AppColors.lightInputFill,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(AppRadius.md),
                   borderSide: BorderSide.none,
@@ -1625,7 +1538,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                 filled: true,
                 fillColor: _isDark
                     ? Colors.white.withOpacity(0.03)
-                    : const Color(0xFFF8FAFC),
+                    : AppColors.lightInputFill,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(AppRadius.md),
                   borderSide: BorderSide.none,
@@ -1642,7 +1555,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
   // 4️⃣ قسم الأصناف الحديث (Bento Line-Item Cards)
   Widget _buildItemsModernSection() {
-    final surface = _isDark ? const Color(0xFF1E293B) : Colors.white;
+    final surface = _isDark ? AppColors.darkCard : Colors.white;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -1725,7 +1638,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                 decoration: BoxDecoration(
                   color: _isDark
                       ? Colors.white.withOpacity(0.02)
-                      : const Color(0xFFF8FAFC),
+                      : AppColors.lightInputFill,
                   borderRadius: BorderRadius.circular(AppRadius.lg),
                   border: Border.all(
                     color: AppColors.gold.withOpacity(0.35),
@@ -1772,7 +1685,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       decoration: BoxDecoration(
         color: _isDark
             ? Colors.white.withOpacity(0.03)
-            : const Color(0xFFF8FAFC),
+            : AppColors.lightInputFill,
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: Colors.grey.withOpacity(0.2)),
       ),
@@ -1886,7 +1799,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 decoration: BoxDecoration(
-                  color: _isDark ? const Color(0xFF0F172A) : Colors.white,
+                  color: _isDark ? AppColors.darkBackground : Colors.white,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                   border: Border.all(color: Colors.grey.withOpacity(0.25)),
                 ),
@@ -1940,7 +1853,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: _isDark ? const Color(0xFF0F172A) : Colors.white,
+                    color: _isDark ? AppColors.darkBackground : Colors.white,
                     borderRadius: BorderRadius.circular(AppRadius.sm),
                     border: Border.all(color: Colors.grey.withOpacity(0.25)),
                   ),
@@ -2116,7 +2029,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
   // 5️⃣ قسم الرسوم الإضافية والملاحظات
   Widget _buildChargesModernSection() {
-    final surface = _isDark ? const Color(0xFF1E293B) : Colors.white;
+    final surface = _isDark ? AppColors.darkCard : Colors.white;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -2167,7 +2080,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                 decoration: BoxDecoration(
                   color: _isDark
                       ? Colors.white.withOpacity(0.03)
-                      : const Color(0xFFF8FAFC),
+                      : AppColors.lightInputFill,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
                 child: Row(
@@ -2231,7 +2144,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
               filled: true,
               fillColor: _isDark
                   ? Colors.white.withOpacity(0.03)
-                  : const Color(0xFFF8FAFC),
+                  : AppColors.lightInputFill,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 borderSide: BorderSide.none,
@@ -2245,7 +2158,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
   // 6️⃣ كارت ملخص الفاتورة والدفع (Modern Financial Receipt)
   Widget _buildReceiptSummaryCard() {
-    final surface = _isDark ? const Color(0xFF1E293B) : Colors.white;
+    final surface = _isDark ? AppColors.darkCard : Colors.white;
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -2305,7 +2218,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                     filled: true,
                     fillColor: _isDark
                         ? Colors.white.withOpacity(0.05)
-                        : const Color(0xFFF1F5F9),
+                        : AppColors.lightInputFill,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
                       borderSide: BorderSide.none,
@@ -2430,7 +2343,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                   filled: true,
                   fillColor: _isDark
                       ? Colors.white.withOpacity(0.03)
-                      : const Color(0xFFF8FAFC),
+                      : AppColors.lightInputFill,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(AppRadius.md),
                     borderSide: BorderSide.none,
@@ -2536,7 +2449,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                 ? AppColors.navy
                 : (_isDark
                     ? Colors.white.withOpacity(0.04)
-                    : const Color(0xFFF8FAFC)),
+                    : AppColors.lightInputFill),
             borderRadius: BorderRadius.circular(AppRadius.sm),
             border: Border.all(
               color: selected ? AppColors.gold : Colors.grey.withOpacity(0.25),
@@ -2589,7 +2502,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
       decoration: BoxDecoration(
-        color: _isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: _isDark ? AppColors.darkCard : Colors.white,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.08),
@@ -2713,7 +2626,7 @@ class _PartySearchSheetWidgetState extends State<_PartySearchSheetWidget> {
       child: Container(
         height: MediaQuery.of(context).size.height * 0.82,
         decoration: BoxDecoration(
-          color: widget.isDark ? const Color(0xFF1E293B) : Colors.white,
+          color: widget.isDark ? AppColors.darkCard : Colors.white,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xxxl)),
         ),
         child: Column(
@@ -2763,7 +2676,7 @@ class _PartySearchSheetWidgetState extends State<_PartySearchSheetWidget> {
                   filled: true,
                   fillColor: widget.isDark
                       ? Colors.white.withOpacity(0.05)
-                      : const Color(0xFFF1F5F9),
+                      : AppColors.lightInputFill,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(AppRadius.md),
                     borderSide: BorderSide.none,
@@ -2935,7 +2848,7 @@ class _ProductSearchSheetWidgetState extends State<_ProductSearchSheetWidget> {
       child: Container(
         height: MediaQuery.of(context).size.height * 0.86,
         decoration: BoxDecoration(
-          color: widget.isDark ? const Color(0xFF1E293B) : Colors.white,
+          color: widget.isDark ? AppColors.darkCard : Colors.white,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xxxl)),
         ),
         child: Column(
@@ -2992,7 +2905,7 @@ class _ProductSearchSheetWidgetState extends State<_ProductSearchSheetWidget> {
                   filled: true,
                   fillColor: widget.isDark
                       ? Colors.white.withOpacity(0.05)
-                      : const Color(0xFFF1F5F9),
+                      : AppColors.lightInputFill,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(AppRadius.md),
                     borderSide: BorderSide.none,
@@ -3043,7 +2956,7 @@ class _ProductSearchSheetWidgetState extends State<_ProductSearchSheetWidget> {
                                     ? Colors.green.withOpacity(0.07)
                                     : (widget.isDark
                                         ? Colors.white.withOpacity(0.03)
-                                        : const Color(0xFFF8FAFC)),
+                                        : AppColors.lightInputFill),
                                 borderRadius: BorderRadius.circular(AppRadius.md),
                                 border: Border.all(
                                   color: added

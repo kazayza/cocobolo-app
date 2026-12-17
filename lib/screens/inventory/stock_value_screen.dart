@@ -7,7 +7,7 @@ import '../../services/design_tokens.dart';
 import '../../widgets/design_kit.dart';
 import '../../services/theme_service.dart';
 import '../../services/inventory_service.dart';
-import '../../widgets/crm_design_system.dart';
+
 
 import '../../widgets/app_drawer.dart';
 /// قيمة المخزون - مطابق بلازور Inventory/StockValue.razor
@@ -222,13 +222,13 @@ class _StockValueScreenState extends State<StockValueScreen> {
       color: AppColors.background(_isDark),
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       child: Row(children: [
-        _kpi('إجمالي قيمة التكلفة', _fmt(_summary['TotalCostValue']), const Color(0xFFB45309)),
+        _kpi('إجمالي قيمة التكلفة', _fmt(_summary['TotalCostValue']), AppPalette.amber700Tw),
         const SizedBox(width: 8),
-        _kpi('إجمالي قيمة البيع', _fmt(_summary['TotalSaleValue']), const Color(0xFF16A34A)),
+        _kpi('إجمالي قيمة البيع', _fmt(_summary['TotalSaleValue']), AppPalette.green600Tw),
         const SizedBox(width: 8),
-        _kpi('الربح المتوقع', _fmt(_summary['TotalExpectedProfit']), const Color(0xFF2563EB)),
+        _kpi('الربح المتوقع', _fmt(_summary['TotalExpectedProfit']), AppPalette.blue600Tw),
         const SizedBox(width: 8),
-        _kpi('${_summary['TotalProducts']} صنف • ${_summary['TotalQuantity']} وحدة • ${_summary['WarehousesCount']} مخزن', '${_rows.length} سجل', const Color(0xFF475569)),
+        _kpi('${_summary['TotalProducts']} صنف • ${_summary['TotalQuantity']} وحدة • ${_summary['WarehousesCount']} مخزن', '${_rows.length} سجل', AppPalette.slate600),
       ]),
     );
   }
@@ -248,7 +248,7 @@ class _ValueRowCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final profit = (row['ExpectedProfit'] ?? 0).toDouble();
-    final profitColor = profit >= 0 ? const Color(0xFF16A34A) : const Color(0xFFDC2626);
+    final profitColor = profit >= 0 ? AppPalette.green600Tw : AppPalette.red600Tw;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: AppCard(
@@ -265,11 +265,11 @@ class _ValueRowCard extends StatelessWidget {
         Row(children: [
           _valBox('تكلفة الوحدة', fmt(row['UnitCost']), Colors.orange),
           const SizedBox(width: 6),
-          _valBox('قيمة التكلفة', fmt(row['CostValue']), const Color(0xFFB45309)),
+          _valBox('قيمة التكلفة', fmt(row['CostValue']), AppPalette.amber700Tw),
           const SizedBox(width: 6),
           _valBox('سعر البيع', fmt(row['UnitSalePrice']), Colors.green),
           const SizedBox(width: 6),
-          _valBox('قيمة البيع', fmt(row['SaleValue']), const Color(0xFF16A34A)),
+          _valBox('قيمة البيع', fmt(row['SaleValue']), AppPalette.green600Tw),
         ]),
         const SizedBox(height: 8),
         Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: profitColor.withOpacity(0.10), borderRadius: BorderRadius.circular(8)), child: Row(children: [Icon(profit >=0 ? Icons.trending_up_rounded : Icons.trending_down_rounded, size: 14, color: profitColor), const SizedBox(width: 6), Text('الربح المتوقع ${fmt(profit)} ج', style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: profitColor))])),

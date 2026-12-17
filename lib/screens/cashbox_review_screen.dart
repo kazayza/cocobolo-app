@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import 'package:intl/intl.dart';
 
 import '../services/app_colors.dart';
@@ -192,12 +193,7 @@ class _CashboxReviewScreenState extends State<CashboxReviewScreen> {
   Future<void> _stampReview() async {
     final stamp = _stamp;
     if (_review?['RequiresSql'] == true) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'جدول أختام مراجعة الخزينة غير مهيأ بعد — برجاء تشغيل سكربت cashbox-review.sql أولًا.'),
-        ),
-      );
+      AppSnackbar.show(context, 'جدول أختام مراجعة الخزينة غير مهيأ بعد — برجاء تشغيل سكربت cashbox-review.sql أولًا.');
       return;
     }
     final noteCtrl = TextEditingController(text: '${stamp['Note'] ?? ''}');
@@ -239,22 +235,12 @@ class _CashboxReviewScreenState extends State<CashboxReviewScreen> {
       );
       if (!mounted) return;
       setState(() => _stamping = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${result['message'] ?? 'تم حفظ ختم المراجعة.'}'),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      AppSnackbar.show(context, '${result['message'] ?? 'تم حفظ ختم المراجعة.'}', type: AppSnackType.success);
       _load();
     } catch (e) {
       if (!mounted) return;
       setState(() => _stamping = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString()),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      AppSnackbar.show(context, e.toString(), type: AppSnackType.error);
     }
     noteCtrl.dispose();
   }

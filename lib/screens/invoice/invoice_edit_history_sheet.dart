@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../widgets/app_snackbar.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/network/api_client.dart';
@@ -116,18 +117,11 @@ class _InvoiceEditHistorySheetState extends State<InvoiceEditHistorySheet> {
       await widget.onRestored?.call();
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تم استرجاع النسخة وتحديث المخزون بنجاح'),
-            backgroundColor: AppColors.success,
-          ),
-        );
+        AppSnackbar.show(context, 'تم استرجاع النسخة وتحديث المخزون بنجاح', type: AppSnackType.success);
       }
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), backgroundColor: AppColors.error),
-        );
+        AppSnackbar.show(context, e.message, type: AppSnackType.error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);

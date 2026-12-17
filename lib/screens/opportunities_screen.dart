@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import '../services/app_colors.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
@@ -723,7 +724,7 @@ Future<void> _loadMoreOpportunities() async {
     } else if (name.contains('facebook') || name.contains('فيسبوك')) {
       return FaFaIcon(FontAwesomeIcons.facebook, size: size, color: AppColors.info);
     } else if (name.contains('instagram') || name.contains('انستجرام')) {
-      return FaFaIcon(FontAwesomeIcons.instagram, size: size, color: const Color(0xFFE4405F));
+      return FaFaIcon(FontAwesomeIcons.instagram, size: size, color: AppBrand.instagramAlt);
     } else if (name.contains('tiktok') || name.contains('تيك توك')) {
       return Container(
         padding: const EdgeInsets.all(3),
@@ -818,14 +819,7 @@ Future<void> _loadMoreOpportunities() async {
   }
 
   void _showSnackBar(String message, Color color) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.cairo()),
-        backgroundColor: color,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.all(AppRadius.sm)),
-      ),
-    );
+    AppSnackbar.show(context, message, type: AppSnackbar.typeFor(color), backgroundColor: color);
   }
   
   // حساب عدد الأيام من تاريخ معين

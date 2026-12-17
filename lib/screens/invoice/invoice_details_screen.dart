@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../../widgets/app_snackbar.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -1393,15 +1394,11 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
 
   void _showMsg(String message, bool isSuccess) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isSuccess
+    AppSnackbar.show(context, message, type: AppSnackbar.typeFor(isSuccess
             ? AppColors.success
-            : AppColors.error,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+            : AppColors.error), backgroundColor: isSuccess
+            ? AppColors.success
+            : AppColors.error);
   }
 
   // ═════════════════ UI - تصميم احترافي جديد ═════════════════
@@ -1725,7 +1722,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                             label: 'المدفوع',
                             value: _fmt(paid),
                             icon: Icons.check_circle_outline_rounded,
-                            color: const Color(0xFF81C784))),
+                            color: AppPalette.green300)),
                     const SizedBox(width: 8),
                     Expanded(
                         child: _StatTile(
@@ -1733,8 +1730,8 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                             value: _fmt(remaining),
                             icon: Icons.pending_rounded,
                             color: remaining > 0
-                                ? const Color(0xFFFFAB91)
-                                : const Color(0xFFA5D6A7))),
+                                ? AppPalette.deepOrange200
+                                : AppPalette.green200)),
                   ],
                 ),
 
@@ -1786,7 +1783,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                           color:
-                              const Color(0xFFCE93D8).withValues(alpha: 0.4)),
+                              AppPalette.purple200.withValues(alpha: 0.4)),
                     ),
                     child: const Row(
                       children: [
@@ -2277,9 +2274,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     notesCtrl.dispose();
     if (confirmed != true || !mounted) return;
     if (amount <= 0 || selectedBoxId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('أدخل مبلغًا صحيحًا واختر الخزينة')),
-      );
+      AppSnackbar.show(context, 'أدخل مبلغًا صحيحًا واختر الخزينة');
       return;
     }
     try {
@@ -2291,15 +2286,11 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         notes: notesText.isEmpty ? null : notesText,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم إضافة الدفعة بنجاح')),
-      );
+      AppSnackbar.show(context, 'تم إضافة الدفعة بنجاح');
       await _load();
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      AppSnackbar.show(context, e.message);
     }
   }
 
@@ -2313,8 +2304,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
           .toList();
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+        AppSnackbar.show(context, e.message);
       }
       return;
     }
@@ -2410,9 +2400,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     notesCtrl.dispose();
     if (confirmed != true || !mounted) return;
     if (amount <= 0 || boxId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('أدخل مبلغًا صحيحًا واختر الخزينة')),
-      );
+      AppSnackbar.show(context, 'أدخل مبلغًا صحيحًا واختر الخزينة');
       return;
     }
     try {
@@ -2424,14 +2412,11 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         notes: notesText.isEmpty ? null : notesText,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم تعديل الدفعة بنجاح')),
-      );
+      AppSnackbar.show(context, 'تم تعديل الدفعة بنجاح');
       await _load();
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
+      AppSnackbar.show(context, e.message);
     }
   }
 
@@ -2490,14 +2475,11 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         reason: reason,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم إلغاء الدفعة ورد قيمتها للخزينة')),
-      );
+      AppSnackbar.show(context, 'تم إلغاء الدفعة ورد قيمتها للخزينة');
       await _load();
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
+      AppSnackbar.show(context, e.message);
     }
   }
 
@@ -2509,8 +2491,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
           .getReceipt((payment['PaymentID'] as num).toInt());
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+        AppSnackbar.show(context, e.message);
       }
       return;
     }
@@ -2609,9 +2590,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       ));
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تعذر إنشاء السند: $e')),
-        );
+        AppSnackbar.show(context, 'تعذر إنشاء السند: $e');
       }
     }
   }
@@ -2642,15 +2621,11 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     try {
       await InvoiceService.instance.cancelInvoice(widget.transactionId);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم إلغاء الفاتورة')),
-      );
+      AppSnackbar.show(context, 'تم إلغاء الفاتورة');
       await _load();
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      AppSnackbar.show(context, e.message);
     }
   }
 

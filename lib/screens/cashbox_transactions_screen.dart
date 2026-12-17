@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../widgets/app_snackbar.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -404,9 +405,7 @@ class _CashboxTransactionsScreenState extends State<CashboxTransactionsScreen>
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('خطأ في التصدير: $e')),
-      );
+      AppSnackbar.show(context, 'خطأ في التصدير: $e');
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -552,7 +551,7 @@ class _CashboxTransactionsScreenState extends State<CashboxTransactionsScreen>
               child: _QuickActionBtn(
                 icon: _exporting ? Icons.hourglass_top_rounded : Icons.file_download_rounded,
                 label: _exporting ? 'جاري التصدير...' : 'تصدير Excel',
-                color: const Color(0xFF10B981),
+                color: AppPalette.emerald500,
                 onTap: _exporting ? null : _exportExcel,
               ),
             ),
@@ -1085,9 +1084,7 @@ class _CashboxTransactionsScreenState extends State<CashboxTransactionsScreen>
         );
         break;
       default:
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('المصدر: ${_refLabel(refType)}')),
-        );
+        AppSnackbar.show(context, 'المصدر: ${_refLabel(refType)}');
     }
   }
 
@@ -1364,10 +1361,10 @@ class _StatsGrid extends StatelessWidget {
                 value: _fmt(actualBalance),
                 color: actualBalance < 0
                     ? AppColors.error
-                    : const Color(0xFF7C5CFC),
+                    : AppPalette.violetV,
                 bg: (actualBalance < 0
                         ? AppColors.error
-                        : const Color(0xFF7C5CFC))
+                        : AppPalette.violetV)
                     .withValues(alpha: 0.10),
                 labelSmall: true,
               ),
@@ -1805,11 +1802,11 @@ class _TxCard extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.all(5),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF3B82F6).withValues(alpha: 0.10),
+                          color: AppPalette.blue500Tw.withValues(alpha: 0.10),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: const Icon(Icons.open_in_new_rounded,
-                            size: 14, color: Color(0xFF3B82F6)),
+                            size: 14, color: AppPalette.blue500Tw),
                       ),
                     ),
                 ],

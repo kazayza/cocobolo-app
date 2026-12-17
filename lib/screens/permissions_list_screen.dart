@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
 import '../widgets/design_kit.dart';
@@ -211,9 +212,7 @@ class _PermissionsListScreenState extends State<PermissionsListScreen> with Sing
         fetchPermissions();
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('حدث خطأ')),
-      );
+      AppSnackbar.show(context, 'حدث خطأ');
     }
   }
 

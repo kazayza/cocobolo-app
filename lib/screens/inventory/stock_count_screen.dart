@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_snackbar.dart';
 import 'dart:ui' as ui;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
@@ -6,7 +7,6 @@ import '../../services/app_colors.dart';
 import '../../widgets/design_kit.dart';
 import '../../services/theme_service.dart';
 import '../../services/inventory_service.dart';
-import '../../widgets/crm_design_system.dart';
 import '../../widgets/inventory_design.dart';
 
 import '../../widgets/app_drawer.dart';
@@ -97,7 +97,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
 
   Future<void> _loadWorkspace() async {
     if (_selectedWarehouseId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('اختيار المخزن مطلوب', style: GoogleFonts.cairo()), backgroundColor: Colors.orange.shade700));
+      AppSnackbar.show(context, 'اختيار المخزن مطلوب', type: AppSnackType.warning);
       return;
     }
 
@@ -127,7 +127,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _loading = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('فشل تحميل أصناف المخزن: $e', style: GoogleFonts.cairo()), backgroundColor: Colors.red.shade700));
+        AppSnackbar.show(context, 'فشل تحميل أصناف المخزن: $e', type: AppSnackType.error);
       }
     }
   }
@@ -159,7 +159,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
 
   Future<void> _saveDraft() async {
     if (_selectedWarehouseId == null || _selectedBranchId == null || _lines.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('حمّل أصناف المخزن أولاً', style: GoogleFonts.cairo()), backgroundColor: Colors.orange.shade700));
+      AppSnackbar.show(context, 'حمّل أصناف المخزن أولاً', type: AppSnackType.warning);
       return;
     }
     setState(() => _savingDraft = true);
@@ -167,14 +167,14 @@ class _StockCountScreenState extends State<StockCountScreen> {
       // حفظ حقيقي في مستند جرد خادمي (مسودة) — لا نجاح إلا بعد رد الخادم
       final id = await _persistDraft();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم حفظ مسودة الجرد رقم $id (${_lines.length} صنف)', style: GoogleFonts.cairo()), backgroundColor: Colors.blue.shade700));
+      AppSnackbar.show(context, 'تم حفظ مسودة الجرد رقم $id (${_lines.length} صنف)', type: AppSnackType.info, backgroundColor: Colors.blue.shade700);
       try {
         final recent = await InventoryService.getStockCounts();
         if (mounted) setState(() => _recentCounts = recent);
       } catch (_) {}
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('فشل حفظ مسودة الجرد: $e', style: GoogleFonts.cairo()), backgroundColor: Colors.red.shade700));
+        AppSnackbar.show(context, 'فشل حفظ مسودة الجرد: $e', type: AppSnackType.error);
       }
     } finally {
       if (mounted) setState(() => _savingDraft = false);
@@ -184,7 +184,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
   Future<void> _finalize() async {
     if (_lines.isEmpty) return;
     if (_selectedWarehouseId == null || _selectedBranchId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('حمّل أصناف المخزن أولاً', style: GoogleFonts.cairo()), backgroundColor: Colors.orange.shade700));
+      AppSnackbar.show(context, 'حمّل أصناف المخزن أولاً', type: AppSnackType.warning);
       return;
     }
 
@@ -196,7 +196,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
       if (id == null) throw const InventoryApiException('تعذر حفظ مستند الجرد');
       await InventoryService.finalizeStockCount(id);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم اعتماد الجرد رقم $id وتنفيذ تسوياته', style: GoogleFonts.cairo()), backgroundColor: Colors.green.shade700));
+      AppSnackbar.show(context, 'تم اعتماد الجرد رقم $id وتنفيذ تسوياته', type: AppSnackType.success);
       setState(() {
         _lines = [];
         _stockCountId = null;
@@ -207,7 +207,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
       } catch (_) {}
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('فشل اعتماد الجرد: $e', style: GoogleFonts.cairo()), backgroundColor: Colors.red.shade700));
+        AppSnackbar.show(context, 'فشل اعتماد الجرد: $e', type: AppSnackType.error);
       }
     } finally {
       if (mounted) setState(() => _finalizing = false);
@@ -265,7 +265,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
               },
             ),
           ])),
-          if (_savingDraft || _finalizing) CrmDesignSystem.busyOverlay(text: _finalizing ? 'جاري اعتماد الجرد...' : 'جاري حفظ المسودة...'),
+          if (_savingDraft || _finalizing) AppBusyOverlay(text: _finalizing ? 'جاري اعتماد الجرد...' : 'جاري حفظ المسودة...'),
         ]),
       ),
     );
@@ -294,14 +294,14 @@ class _StockCountScreenState extends State<StockCountScreen> {
           icon: Icons.history_rounded,
           label: 'جردات حديثة',
           value: '${_recentCounts.length}',
-          color: const Color(0xFF93C5FD),
+          color: AppPalette.blue300,
         ),
       ],
     );
   }
 
   Widget _buildSetupCard() {
-    return CrmDesignSystem.sectionCard(
+    return AppSectionCard(
       title: 'إعداد الجرد',
       icon: Icons.fact_check_rounded,
       color: AppColors.navy,
@@ -317,7 +317,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
         TextField(controller: _notesCtrl, maxLines: 2, style: GoogleFonts.cairo(fontSize: 12), decoration: InputDecoration(labelText: 'ملاحظات الجرد', labelStyle: GoogleFonts.cairo(fontSize: 11), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)))),
         const SizedBox(height: 12),
         Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-          ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0EA5E9), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))), onPressed: _selectedWarehouseId == null ? null : _loadWorkspace, icon: const Icon(Icons.download_rounded, size: 16, color: Colors.white), label: Text('تحميل أصناف المخزن', style: GoogleFonts.cairo(fontSize: 12, color: Colors.white))),
+          ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: AppPalette.sky500, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))), onPressed: _selectedWarehouseId == null ? null : _loadWorkspace, icon: const Icon(Icons.download_rounded, size: 16, color: Colors.white), label: Text('تحميل أصناف المخزن', style: GoogleFonts.cairo(fontSize: 12, color: Colors.white))),
         ]),
       ]),
     );
@@ -326,10 +326,10 @@ class _StockCountScreenState extends State<StockCountScreen> {
   Widget _buildLinesCard() {
     final wh = _allWarehouses.firstWhere((w) => (w['WarehouseID'] ?? w['WarehouseId']) == _selectedWarehouseId, orElse: () => {'WarehouseName': '—'});
     final branchName = _branches.firstWhere((b) => (b['BranchId'] ?? b['BranchID']) == _selectedBranchId, orElse: () => null)?['BranchNameAr'] ?? '';
-    return CrmDesignSystem.sectionCard(
+    return AppSectionCard(
       title: 'أصناف الجرد',
       icon: Icons.inventory_2_rounded,
-      color: const Color(0xFF3B82F6),
+      color: AppPalette.blue500Tw,
       trailing: Text('${wh['WarehouseName']} • $branchName', style: GoogleFonts.cairo(fontSize: 11, color: Colors.grey.shade600)),
       child: Column(children: [
         ..._lines.map((line) => _CountLineCard(line: line, onQtyChanged: (v) => _onActualQtyChanged(line, v))),
@@ -339,7 +339,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
         Row(mainAxisAlignment: MainAxisAlignment.end, children: [
           OutlinedButton(onPressed: () => setState(() { _lines = []; _stockCountId = null; }), style: OutlinedButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))), child: Text('إلغاء / مسح', style: GoogleFonts.cairo(fontSize: 12))),
           const SizedBox(width: 8),
-          ElevatedButton(onPressed: _savingDraft ? null : _saveDraft, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0EA5E9), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))), child: Text(_savingDraft ? 'جاري الحفظ...' : 'حفظ مسودة', style: GoogleFonts.cairo(fontSize: 12, color: Colors.white))),
+          ElevatedButton(onPressed: _savingDraft ? null : _saveDraft, style: ElevatedButton.styleFrom(backgroundColor: AppPalette.sky500, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))), child: Text(_savingDraft ? 'جاري الحفظ...' : 'حفظ مسودة', style: GoogleFonts.cairo(fontSize: 12, color: Colors.white))),
           const SizedBox(width: 8),
           ElevatedButton(onPressed: _finalizing ? null : _finalize, style: ElevatedButton.styleFrom(backgroundColor: Colors.green.shade700, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))), child: Text(_finalizing ? 'جاري الاعتماد...' : 'اعتماد الجرد', style: GoogleFonts.cairo(fontSize: 12, color: Colors.white, fontWeight: FontWeight.bold))),
         ]),
@@ -348,10 +348,10 @@ class _StockCountScreenState extends State<StockCountScreen> {
   }
 
   Widget _buildSummaryCard() {
-    return CrmDesignSystem.sectionCard(
+    return AppSectionCard(
       title: 'ملخص سريع',
       icon: Icons.analytics_rounded,
-      color: const Color(0xFF8B5CF6),
+      color: AppPalette.violet500,
       child: Row(children: [
         Expanded(child: Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: Colors.blue.withOpacity(0.08), borderRadius: BorderRadius.circular(12)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('عدد الأصناف', style: GoogleFonts.cairo(fontSize: 11, color: Colors.grey.shade600)), Text('${_lines.length}', style: GoogleFonts.cairo(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.blue.shade700))]))),
         const SizedBox(width: 8),
@@ -361,10 +361,10 @@ class _StockCountScreenState extends State<StockCountScreen> {
   }
 
   Widget _buildRecentCard() {
-    return CrmDesignSystem.sectionCard(
+    return AppSectionCard(
       title: 'آخر الجردات',
       icon: Icons.history_rounded,
-      color: const Color(0xFF64748B),
+      color: AppPalette.slate500,
       child: _recentCounts.isEmpty ? Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: Colors.blue.withOpacity(0.06), borderRadius: BorderRadius.circular(10)), child: Text('لا توجد مستندات جرد حتى الآن', style: GoogleFonts.cairo(fontSize: 11, color: Colors.blue.shade700))) : Column(children: _recentCounts.take(5).map((c) => ListTile(dense: true, title: Text(c['WarehouseName'] ?? '', style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold)), subtitle: Text('${c['BranchNameAr'] ?? ''} • ${c['CountDate'] != null ? DateFormat('yyyy/MM/dd HH:mm').format(DateTime.tryParse(c['CountDate'].toString()) ?? DateTime.now()) : ''}', style: GoogleFonts.cairo(fontSize: 10)), trailing: StatusBadge(label: (c['Status'] ?? 'Draft').toString(), color: AppColors.warning, small: true))).toList()),
     );
   }

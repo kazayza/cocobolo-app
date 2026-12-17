@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../core/network/api_client.dart';
@@ -115,13 +116,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       fetchNotifications();
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تم تحديد الكل كمقروء'),
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      AppSnackbar.show(context, 'تم تحديد الكل كمقروء', type: AppSnackType.success);
     } catch (e) {
       print('Error marking all as read: $e');
     }

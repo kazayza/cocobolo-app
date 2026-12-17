@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import 'dart:ui' as ui;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
@@ -71,12 +72,7 @@ class _ClosureApprovalRequestsScreenState extends State<ClosureApprovalRequestsS
     setState(() => _busy = false);
     if (!mounted) return;
     final ok = res['success'] == true;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(res['message'] ?? (ok ? 'تم الاعتماد وإرسال إشعار للمندوب' : 'فشل'), style: GoogleFonts.cairo()),
-      backgroundColor: ok ? AppColors.success : AppColors.error,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    ));
+    AppSnackbar.show(context, res['message'] ?? (ok ? 'تم الاعتماد وإرسال إشعار للمندوب' : 'فشل'), type: AppSnackbar.typeFor(ok ? AppColors.success : AppColors.error), backgroundColor: ok ? AppColors.success : AppColors.error);
     if (ok) _load();
   }
 
@@ -104,7 +100,7 @@ class _ClosureApprovalRequestsScreenState extends State<ClosureApprovalRequestsS
     setState(() => _busy = false);
     if (!mounted) return;
     final ok = res['success'] == true;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res['message'] ?? (ok ? 'تم الرفض' : 'فشل'), style: GoogleFonts.cairo()), backgroundColor: ok ? AppColors.warning : AppColors.error, behavior: SnackBarBehavior.floating));
+    AppSnackbar.show(context, res['message'] ?? (ok ? 'تم الرفض' : 'فشل'), type: AppSnackbar.typeFor(ok ? AppColors.warning : AppColors.error), backgroundColor: ok ? AppColors.warning : AppColors.error);
     if (ok) _load();
   }
 

@@ -82,7 +82,7 @@ class _TaskTile extends StatelessWidget {
       return AppColors.error;
     }
     if (p.contains('متوسط') || p.contains('medium') || p.contains('normal')) {
-      return const Color(0xFFFFA000);
+      return AppPalette.amber700;
     }
     if (p.contains('منخف') || p.contains('low')) {
       return AppColors.success;

@@ -20,16 +20,16 @@ class HomeAccent {
   static const Color navyDark = AppColors.navyDark;
 
   // ── ألوان التمييز حسب الوحدة ──────────────────────────
-  static const Color indigo = Color(0xFF5C6BC0);
-  static const Color amber = Color(0xFFFFA726);
-  static const Color purple = Color(0xFFAB47BC);
-  static const Color teal = Color(0xFF26A69A);
-  static const Color orange = Color(0xFFFF9800);
-  static const Color pink = Color(0xFFEC407A);
-  static const Color red = Color(0xFFEF5350);
-  static const Color cyan = Color(0xFF26C6DA);
-  static const Color blueGrey = Color(0xFF78909C);
-  static const Color green = Color(0xFF43A047);
+  static const Color indigo = AppPalette.indigo400;
+  static const Color amber = AppPalette.orange400;
+  static const Color purple = AppPalette.purple400;
+  static const Color teal = AppPalette.teal400;
+  static const Color orange = AppPalette.orange500;
+  static const Color pink = AppPalette.pink400;
+  static const Color red = AppPalette.red400;
+  static const Color cyan = AppPalette.cyan400;
+  static const Color blueGrey = AppPalette.blueGrey400;
+  static const Color green = AppPalette.green600;
 
   /// اللون المميز لنوع البطاقة
   static Color of(HomeDashboardCardType type) {

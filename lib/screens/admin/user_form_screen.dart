@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../services/app_colors.dart';
 import '../../services/design_tokens.dart';
 import '../../widgets/design_kit.dart';
@@ -134,13 +135,7 @@ String _role = 'User';
 
     final success = result['success'] == true;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(result['message'] ?? 'تمت العملية'),
-        backgroundColor: success ? AppColors.success : AppColors.error,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    AppSnackbar.show(context, result['message'] ?? 'تمت العملية', type: AppSnackbar.typeFor(success ? AppColors.success : AppColors.error), backgroundColor: success ? AppColors.success : AppColors.error);
 
     if (success) {
       if (!_isEdit) {

@@ -1718,7 +1718,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
 
     if (name.contains('facebook') || name.contains('فيسبوك')) {
       icon = FontAwesomeIcons.facebook;
-      color = const Color(0xFF1877F2);
+      color = AppBrand.facebook;
     } else if (name.contains('whatsapp') ||
         name.contains('واتساب')) {
       icon = FontAwesomeIcons.whatsapp;
@@ -1726,7 +1726,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
     } else if (name.contains('instagram') ||
         name.contains('انستجرام')) {
       icon = FontAwesomeIcons.instagram;
-      color = const Color(0xFFE4405F);
+      color = AppBrand.instagramAlt;
     } else if (name.contains('tiktok') ||
         name.contains('تيك توك')) {
       icon = FontAwesomeIcons.tiktok;
@@ -1734,7 +1734,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
     } else if (name.contains('google') ||
         name.contains('جوجل')) {
       icon = FontAwesomeIcons.google;
-      color = const Color(0xFFDB4437);
+      color = AppBrand.google;
     } else if (name.contains('phone') ||
         name.contains('هاتف') ||
         name.contains('مكالمة')) {

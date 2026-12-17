@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
 import '../widgets/design_kit.dart';
@@ -81,16 +82,12 @@ class _RequestPermissionScreenState extends State<RequestPermissionScreen> with 
   Future<void> submitRequest() async {
     if (!_formKey.currentState!.validate()) return;
     if (!isValidDuration) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('وقت النهاية يجب أن يكون بعد وقت البداية')),
-      );
+      AppSnackbar.show(context, 'وقت النهاية يجب أن يكون بعد وقت البداية');
       return;
     }
 
     if (selectedType == 'Errands' && _destinationController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('يرجى كتابة وجهة المأمورية')),
-      );
+      AppSnackbar.show(context, 'يرجى كتابة وجهة المأمورية');
       return;
     }
 

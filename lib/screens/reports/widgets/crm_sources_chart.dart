@@ -47,7 +47,7 @@ class _CrmSourcesChartState extends State<CrmSourcesChart> {
             CrmSectionHeader(
               title: 'تحليل المصادر',
               icon: Icons.source_rounded,
-              iconColor: const Color(0xFF26A69A),
+              iconColor: AppCharts.series(6),
               subtitle:
                   '$totalOpportunities فرصة من ${widget.sources.length} مصادر',
               isDark: widget.isDark,
@@ -148,14 +148,14 @@ class _CrmSourcesChartState extends State<CrmSourcesChart> {
                       Row(
                         children: [
                           _buildMiniStat(
-                              '✅', '${source.won}', const Color(0xFF66BB6A)),
+                              '✅', '${source.won}', AppColors.success),
                           const SizedBox(width: 8),
                           _buildMiniStat(
-                              '❌', '${source.lost}', const Color(0xFFEF5350)),
+                              '❌', '${source.lost}', AppColors.error),
                           if (source.avgCloseTime > 0) ...[
                             const SizedBox(width: 8),
                             _buildMiniStat('⏱️', '${source.avgCloseTime}د',
-                                const Color(0xFF42A5F5)),
+                                AppColors.info),
                           ],
                         ],
                       ),
@@ -310,7 +310,7 @@ class _CrmSourcesChartState extends State<CrmSourcesChart> {
             '⏱️',
             'وقت الإغلاق',
             '${source.avgCloseTime} يوم',
-            const Color(0xFFAB47BC),
+            AppCharts.series(4),
           ),
         ],
       ),
@@ -441,23 +441,13 @@ class _CrmSourcesChartState extends State<CrmSourcesChart> {
   }
 
   Color _getSourceColor(int index) {
-    const colors = [
-      Color(0xFF26A69A),
-      Color(0xFF42A5F5),
-      Color(0xFFAB47BC),
-      Color(0xFFFF7043),
-      Color(0xFF66BB6A),
-      Color(0xFFFFCA28),
-      Color(0xFFEC407A),
-      Color(0xFF5C6BC0),
-    ];
-    return colors[index % colors.length];
+    return AppCharts.series(index);
   }
 
   Color _getConversionColor(double rate) {
-    if (rate >= 50) return const Color(0xFF66BB6A);
-    if (rate >= 30) return const Color(0xFFFFCA28);
-    return const Color(0xFFEF5350);
+    if (rate >= 50) return AppColors.success;
+    if (rate >= 30) return AppColors.warning;
+    return AppColors.error;
   }
 
   // === دالة تحديد الأيقونة واللون ===
@@ -468,40 +458,40 @@ class _CrmSourcesChartState extends State<CrmSourcesChart> {
 
     if (lower.contains('فيس') || lower.contains('face')) {
       icon = FontAwesomeIcons.facebook;
-      color = const Color(0xFF1877F2); // Facebook Blue
+      color = AppBrand.facebook; // Facebook Blue
     } else if (lower.contains('واتس') || lower.contains('whats')) {
       icon = FontAwesomeIcons.whatsapp;
       color = AppColors.whatsapp; // WhatsApp Green
     } else if (lower.contains('انستا') || lower.contains('انستج')) {
       icon = FontAwesomeIcons.instagram;
-      color = const Color(0xFFE1306C); // Instagram Gradient (simplified)
+      color = AppBrand.instagram; // Instagram Gradient (simplified)
     } else if (lower.contains('تيك') || lower.contains('tik')) {
       icon = FontAwesomeIcons.tiktok;
       color = Colors.black; // TikTok Black
     } else if (lower.contains('جوجل') || lower.contains('google')) {
       icon = FontAwesomeIcons.google;
-      color = const Color(0xFFDB4437); // Google Red
+      color = AppBrand.google; // Google Red
     } else if (lower.contains('يوتيوب') || lower.contains('youtube')) {
       icon = FontAwesomeIcons.youtube;
-      color = const Color(0xFFFF0000); // YouTube Red
+      color = AppBrand.youtube; // YouTube Red
     } else if (lower.contains('تويتر') || lower.contains('twitter') || lower.contains('x')) {
       icon = FontAwesomeIcons.xTwitter;
       color = Colors.black; // X Black
     } else if (lower.contains('لينكد') || lower.contains('linked')) {
       icon = FontAwesomeIcons.linkedin;
-      color = const Color(0xFF0077B5); // LinkedIn Blue
+      color = AppBrand.linkedin; // LinkedIn Blue
     } else if (lower.contains('تليفون') || lower.contains('phone')) {
       icon = FontAwesomeIcons.phone;
-      color = const Color(0xFF4CAF50);
+      color = AppColors.success;
     } else if (lower.contains('موقع') || lower.contains('web')) {
       icon = FontAwesomeIcons.globe;
-      color = const Color(0xFF2196F3);
+      color = AppColors.info;
     } else if (lower.contains('زيارة') || lower.contains('visit')) {
       icon = FontAwesomeIcons.store;
-      color = const Color(0xFF9C27B0);
+      color = AppCharts.series(4);
     } else if (lower.contains('إحالة') || lower.contains('refer')) {
       icon = FontAwesomeIcons.handshake;
-      color = const Color(0xFFFF9800);
+      color = AppCharts.series(3);
     } else {
       icon = FontAwesomeIcons.bullhorn; // Default
       color = defaultColor;

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_snackbar.dart';
 import 'package:intl/intl.dart';
 
 import '../../services/app_colors.dart';
@@ -129,12 +130,7 @@ class _OffPayrollScreenState extends State<OffPayrollScreen> {
 
   void _snack(String message, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: error ? AppColors.error : AppColors.success,
-      ),
-    );
+    AppSnackbar.show(context, message, type: AppSnackbar.typeFor(error ? AppColors.error : AppColors.success), backgroundColor: error ? AppColors.error : AppColors.success);
   }
 
   // ── إجراءات الصفوف ──

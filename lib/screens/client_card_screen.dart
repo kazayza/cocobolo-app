@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import 'dart:ui' as ui;
 import 'dart:async';
 import 'dart:convert';
@@ -913,14 +914,7 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
                 label: 'عرض سعر',
                 color: AppColors.textHint(_isDark),
                 onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('قريباً!', style: GoogleFonts.cairo()),
-                      backgroundColor: AppColors.gold,
-                      behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                  );
+                  AppSnackbar.show(context, 'قريباً!', type: AppSnackType.info, backgroundColor: AppColors.gold);
                 },
               ),
             ),
@@ -1153,9 +1147,7 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('فشل فتح الواتساب، تأكد من تثبيت التطبيق')),
-        );
+        AppSnackbar.show(context, 'فشل فتح الواتساب، تأكد من تثبيت التطبيق');
       }
     }
   }

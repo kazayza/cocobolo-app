@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../services/app_colors.dart';
 import '../../services/design_tokens.dart';
 import '../../widgets/design_kit.dart';
@@ -154,15 +155,11 @@ class _UsersAdminScreenState extends State<UsersAdminScreen> {
     final result = await AdminService.deleteUser(user.userId);
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(result['message'] ?? 'تم الحذف'),
-        backgroundColor: result['success'] == true
+    AppSnackbar.show(context, result['message'] ?? 'تم الحذف', type: AppSnackbar.typeFor(result['success'] == true
             ? AppColors.success
-            : AppColors.error,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+            : AppColors.error), backgroundColor: result['success'] == true
+            ? AppColors.success
+            : AppColors.error);
     if (result['success'] == true) _loadUsers();
   }
 
@@ -335,36 +332,36 @@ class _UserCard extends StatelessWidget {
       case 'generalmanager':
         return HomeAccent.gold;
       case 'salesmanager':
-        return const Color(0xFF4CAF50);
+        return AppPalette.green500;
       case 'accountmanager':
-        return const Color(0xFF9C27B0);
+        return AppPalette.purple500;
       case 'hrmanager':
         return HomeAccent.teal;
       case 'socialmanager':
         return HomeAccent.pink;
       case 'customerservice':
-        return const Color(0xFF00BCD4);
+        return AppPalette.cyan500;
       case 'productionmanager':
       case 'factorymanager':
-        return const Color(0xFFFF9800);
+        return AppPalette.orange500;
       case 'factory':
         return AppColors.warning;
       case 'deliveryofficer':
       case 'delivery':
-        return const Color(0xFF26A69A); // لون مميز للتوصيل
+        return AppPalette.teal400; // لون مميز للتوصيل
       case 'sales':
         return AppColors.info;
       case 'account':
         return AppColors.errorLight;
       case 'social':
-        return const Color(0xFFE91E63);
+        return AppPalette.pink500;
       case 'viewer':
       case 'socialview':
         return HomeAccent.blueGrey;
       case 'b2b':
-        return const Color(0xFF00ACC1);
+        return AppPalette.cyan600;
       default:
-        return const Color(0xFF607D8B);
+        return AppPalette.blueGrey500;
     }
   }
 

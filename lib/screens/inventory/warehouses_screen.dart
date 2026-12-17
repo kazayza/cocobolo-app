@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../widgets/app_snackbar.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -360,25 +361,13 @@ class _WarehousesScreenState extends State<WarehousesScreen> {
         );
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            warehouse == null
+      AppSnackbar.show(context, warehouse == null
                 ? 'تمت إضافة المخزن بنجاح'
-                : 'تم حفظ تعديلات المخزن',
-          ),
-          backgroundColor: const Color(0xFF059669),
-        ),
-      );
+                : 'تم حفظ تعديلات المخزن', type: AppSnackType.success);
       await _loadData();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(error.toString()),
-            backgroundColor: Colors.red.shade700,
-          ),
-        );
+        AppSnackbar.show(context, error.toString(), type: AppSnackType.error);
       }
     } finally {
       nameController.dispose();
@@ -452,7 +441,7 @@ class _WarehousesScreenState extends State<WarehousesScreen> {
                     icon: Icons.check_circle_rounded,
                     label: 'نشط',
                     value: '$_activeCount',
-                    color: const Color(0xFF6EE7B7),
+                    color: AppPalette.emerald300,
                   ),
                   InventoryHeroStat(
                     icon: Icons.category_rounded,
@@ -464,7 +453,7 @@ class _WarehousesScreenState extends State<WarehousesScreen> {
                     icon: Icons.inventory_2_rounded,
                     label: 'إجمالي الوحدات',
                     value: '$_totalQuantity',
-                    color: const Color(0xFF93C5FD),
+                    color: AppPalette.blue300,
                   ),
                 ],
               ),
@@ -656,7 +645,7 @@ class _WarehouseCard extends StatelessWidget {
     final active =
         warehouse['IsActive'] == true || warehouse['IsActive'] == 1;
     final stateColor =
-        active ? const Color(0xFF059669) : const Color(0xFFDC2626);
+        active ? AppPalette.emerald600 : AppPalette.red600Tw;
     final location = '${warehouse['Location'] ?? ''}'.trim();
     final notes = '${warehouse['Notes'] ?? ''}'.trim();
 
@@ -721,12 +710,12 @@ class _WarehouseCard extends StatelessWidget {
                     _badge(
                       Icons.category_outlined,
                       '${_int(warehouse['ProductsCount'])} صنف',
-                      const Color(0xFF2563EB),
+                      AppPalette.blue600Tw,
                     ),
                     _badge(
                       Icons.inventory_2_outlined,
                       '${_int(warehouse['TotalQuantity'])} وحدة',
-                      const Color(0xFF7C3AED),
+                      AppPalette.violet600,
                     ),
                   ],
                 ),

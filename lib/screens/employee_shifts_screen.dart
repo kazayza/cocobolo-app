@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
 import '../services/theme_service.dart';
@@ -44,9 +45,7 @@ class _EmployeeShiftsScreenState extends State<EmployeeShiftsScreen> {
       _denied = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('ليس لديك صلاحية لعرض هذه الشاشة')),
-        );
+        AppSnackbar.show(context, 'ليس لديك صلاحية لعرض هذه الشاشة');
       });
     }
   }
@@ -905,9 +904,7 @@ class EmployeeShiftsContentState extends State<EmployeeShiftsContent> {
   /// حذف شيفت بضغطة مطوّلة — يُعرض رد الخادم كما هو (رسالة صادقة منه)
   Future<void> _confirmDeleteShift(Map<String, dynamic> emp) async {
     if (!PermissionService().canEdit(FormNames.employeeShifts)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ليس لديك صلاحية التعديل')),
-      );
+      AppSnackbar.show(context, 'ليس لديك صلاحية التعديل');
       return;
     }
     final shiftId = (emp['EmployeeShiftID'] as num?)?.toInt() ?? 0;
@@ -949,29 +946,17 @@ class EmployeeShiftsContentState extends State<EmployeeShiftsContent> {
       final data = jsonDecode(res.body);
       if (res.statusCode == 200 && data['success'] == true) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-                content: Text('${data['message'] ?? 'تم حذف الشيفت'}'),
-                backgroundColor: AppColors.success),
-          );
+          AppSnackbar.show(context, '${data['message'] ?? 'تم حذف الشيفت'}', type: AppSnackType.success);
           fetchData();
         }
       } else {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-                content: Text('${data['message'] ?? 'فشل حذف الشيفت'}'),
-                backgroundColor: AppColors.error),
-          );
+          AppSnackbar.show(context, '${data['message'] ?? 'فشل حذف الشيفت'}', type: AppSnackType.error);
         }
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text('فشل الاتصال بالخادم: $e'),
-              backgroundColor: AppColors.error),
-        );
+        AppSnackbar.show(context, 'فشل الاتصال بالخادم: $e', type: AppSnackType.error);
       }
     }
   }
@@ -979,9 +964,7 @@ class EmployeeShiftsContentState extends State<EmployeeShiftsContent> {
   void _openAddShiftScreen(Map<String, dynamic> emp) async {
     // التحقق من صلاحية التعديل
     if (!PermissionService().canEdit(FormNames.employeeShifts)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ليس لديك صلاحية التعديل')),
-      );
+      AppSnackbar.show(context, 'ليس لديك صلاحية التعديل');
       return;
     }
 

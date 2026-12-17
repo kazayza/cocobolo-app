@@ -107,6 +107,15 @@ class AppColors {
   static const Color whatsapp = Color(0xFF25D366);
 
   // ===================================
+  // 🏅 أوسمة الترتيب (Leaderboard Medals)
+  // ===================================
+  /// الميدالية الفضية — المركز الثاني (الذهبي = [gold] الهوية)
+  static const Color medalSilver = Color(0xFFC0C0C0);
+
+  /// الميدالية البرونزية — المركز الثالث
+  static const Color medalBronze = Color(0xFFCD7F32);
+
+  // ===================================
   // 🌟 Premium Dark/Light Layer
   // ===================================
   static const Color premiumBackgroundDark = Color(0xFF0A1B31);
@@ -236,4 +245,155 @@ class AppColors {
   static List<Color> classicGoldGradient(bool isDark) => isDark
       ? const [Color(0xFFF2DFA6), Color(0xFFC9A24D)]
       : const [Color(0xFFE8CF86), Color(0xFFB98F33)];
+}
+
+/// ═══════════════════════════════════════════════════════════
+///  لوحة الرسوم البيانية الموحدة — المصدر الوحيد لألوان البيانات.
+///  بديل عن الـ324 لونًا الصلبة المتناثرة في ملفات reports وattendance.
+///  المقترح: `AppCharts.series(i, isDark: isDark)` لكل مؤشر i.
+/// ═══════════════════════════════════════════════════════════
+class AppCharts {
+  AppCharts._();
+
+  /// ترتيب ثابت: أزرق ← ذهبي ← أخضر ← برتقالي ← بنفسجي ← أحمر ← فيروزي ← محايد
+  static const List<Color> palette = [
+    Color(0xFF3D6E9E), // بيانات أساسية — info
+    Color(0xFFC9A24D), // ذهبي الهوية
+    Color(0xFF2E7D5B), // نمو/إيجابي — success
+    Color(0xFFC77F1A), // تنبيه/سلبي جزئي — warning
+    Color(0xFF9C27B0), // ترتيب خامس
+    Color(0xFFB3402A), // بيانات سلبية — error
+    Color(0xFF3D8B8B), // فيروزي محايد
+    Color(0xFF71695A), // رمادي دافئ — neutral
+  ];
+
+  /// لون المؤشر i (يدور على اللوحة) — أفتح قليلًا في الوضع الليلي
+  /// ليُقرأ فوق الأسطح الكحلية الداكنة.
+  static Color series(int index, {bool isDark = false}) {
+    final base = palette[index % palette.length];
+    if (!isDark) return base;
+    return Color.lerp(base, Colors.white, 0.18) ?? base;
+  }
+}
+
+/// لوحة الألوان المساعدة (Palette) — المرجع الوحيد لكل الألوان التي كانت مكتوبة
+/// يدويًا في الشاشات. القيم كما هي تمامًا (بدون أي تغيير بصري) — أي توحيد أو
+/// إعادة تسمية لاحقة يتم من هنا فقط فتنعكس على كل الشاشات.
+class AppPalette {
+  AppPalette._();
+
+  // ===== أحمر / وردي / بنفسجي =====
+  static const Color red200 = Color(0xFFFF8A80);
+  static const Color red400 = Color(0xFFEF5350);
+  static const Color red500 = Color(0xFFF44336);
+  static const Color red600 = Color(0xFFE53935);
+  static const Color red600Tw = Color(0xFFDC2626); // Tailwind red-600
+  static const Color pink300 = Color(0xFFF472B6);
+  static const Color pink400 = Color(0xFFEC407A);
+  static const Color pink500 = Color(0xFFE91E63);
+  static const Color pinkV = Color(0xFFEC4899);
+  static const Color purple200 = Color(0xFFCE93D8);
+  static const Color purple400 = Color(0xFFAB47BC);
+  static const Color purple500 = Color(0xFF9C27B0); // هوية طلبات التعديل
+  static const Color purple600 = Color(0xFF8E24AA);
+  static const Color deepPurple400 = Color(0xFF7E57C2);
+  static const Color violet500 = Color(0xFF8B5CF6); // Tailwind violet-500
+  static const Color violet600 = Color(0xFF7C3AED); // Tailwind violet-600
+  static const Color violetA200 = Color(0xFF7C4DFF);
+  static const Color violetV = Color(0xFF7C5CFC);
+
+  // ===== برتقالي / أصفر =====
+  static const Color orange400 = Color(0xFFFFA726);
+  static const Color orange500 = Color(0xFFFF9800);
+  static const Color deepOrange200 = Color(0xFFFFAB91);
+  static const Color deepOrange400 = Color(0xFFFF7043);
+  static const Color deepOrange500 = Color(0xFFFF5722);
+  static const Color deepOrange700 = Color(0xFFF4511E);
+  static const Color amber400 = Color(0xFFFFCA28);
+  static const Color amber700 = Color(0xFFFFA000);
+  static const Color amber700Tw = Color(0xFFB45309); // Tailwind amber-700
+
+  // ===== أخضر / فيروزي =====
+  static const Color green200 = Color(0xFFA5D6A7);
+  static const Color green300 = Color(0xFF81C784);
+  static const Color green400 = Color(0xFF66BB6A);
+  static const Color green500 = Color(0xFF4CAF50);
+  static const Color green600 = Color(0xFF43A047);
+  static const Color green600Tw = Color(0xFF16A34A); // Tailwind green-600
+  static const Color lightGreen600 = Color(0xFF8BC34A);
+  static const Color emerald300 = Color(0xFF6EE7B7);
+  static const Color emerald500 = Color(0xFF10B981);
+  static const Color emerald600 = Color(0xFF059669);
+  static const Color teal400 = Color(0xFF26A69A);
+  static const Color cyan300 = Color(0xFF4DD0E1);
+  static const Color cyan400 = Color(0xFF26C6DA);
+  static const Color cyan500 = Color(0xFF00BCD4);
+  static const Color cyan600 = Color(0xFF00ACC1);
+
+  // ===== أزرق / نيلي / سليت =====
+  static const Color blue300 = Color(0xFF93C5FD);
+  static const Color blue400 = Color(0xFF42A5F5);
+  static const Color blue500 = Color(0xFF2196F3);
+  static const Color blue500Tw = Color(0xFF3B82F6); // Tailwind blue-500
+  static const Color blue600Tw = Color(0xFF2563EB); // Tailwind blue-600
+  static const Color sky500 = Color(0xFF0EA5E9);
+  static const Color indigo400 = Color(0xFF5C6BC0);
+  static const Color indigo500 = Color(0xFF3F51B5);
+  static const Color indigoDeep = Color(0xFF454E99);
+  static const Color blueGrey400 = Color(0xFF78909C);
+  static const Color blueGrey500 = Color(0xFF607D8B);
+  static const Color steel300 = Color(0xFFA9BAD2);
+  static const Color blue50b = Color(0xFFF0F7FF);
+  static const Color slate50 = Color(0xFFF8FAFC);
+  static const Color slate50b = Color(0xFFF6F8FA);
+  static const Color slate100 = Color(0xFFF1F5F9);
+  static const Color slate200 = Color(0xFFE2E8F0);
+  static const Color slate500 = Color(0xFF64748B);
+  static const Color slate600 = Color(0xFF475569);
+  static const Color slate800 = Color(0xFF1E293B);
+  static const Color slate900 = Color(0xFF0F172A);
+
+  // ===== بني / ذهبي =====
+  static const Color brown400 = Color(0xFF8D6E63);
+  static const Color brown500 = Color(0xFF795548);
+  static const Color goldMetal = Color(0xFFC9A24D);
+  static const Color goldSand = Color(0xFFDBBF74);
+
+  // ===== كحلي (تدرجات داكنة) =====
+  static const Color navyInk = Color(0xFF0B1120);
+  static const Color navyCard = Color(0xFF111C2D);
+  static const Color navyMid = Color(0xFF1E3A5F);
+  static const Color navyMid2 = Color(0xFF244E78);
+  static const Color navyDeep = Color(0xFF2C4E77);
+
+  // ===== محايدات وطبقات بيضاء =====
+  static const Color ink900 = Color(0xFF1A1A1A);
+  static const Color ink950 = Color(0xFF0F0F0F);
+  static const Color grey50 = Color(0xFFFAFAFA);
+  static const Color cream = Color(0xFFFAF6E8);
+  static const Color creamLight = Color(0xFFFBF8F1);
+  static const Color white40 = Color(0x66FFFFFF);
+  static const Color white70 = Color(0xB3FFFFFF);
+
+  // ===== ألوان مسطحة لمنتقي الألوان (lookup) =====
+  static const Color flatBlue = Color(0xFF3498DB);
+  static const Color flatGreen = Color(0xFF2ECC71);
+  static const Color flatYellow = Color(0xFFF1C40F);
+  static const Color flatOrange = Color(0xFFE67E22);
+  static const Color flatRed = Color(0xFFE74C3C);
+  static const Color flatPurple = Color(0xFF9B59B6);
+  static const Color flatTurquoise = Color(0xFF1ABC9C);
+  static const Color flatNavy = Color(0xFF34495E);
+}
+
+/// ألوان العلامات التجارية (سوشيال) — مخططات المصادر وأيقونات التواصل.
+class AppBrand {
+  AppBrand._();
+
+  static const Color facebook = Color(0xFF1877F2);
+  static const Color instagram = Color(0xFFE1306C);
+  static const Color instagramAlt = Color(0xFFE4405F); // بديل لأيقونات إنستجرام
+  static const Color google = Color(0xFFDB4437);
+  static const Color youtube = Color(0xFFFF0000);
+  static const Color linkedin = Color(0xFF0077B5);
 }

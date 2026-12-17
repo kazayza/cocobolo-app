@@ -17,7 +17,7 @@ import '../services/price_list_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/app_states.dart';
 import '../widgets/design_kit.dart';
-import '../widgets/premium_ui.dart';
+
 import 'product_details_screen.dart';
 
 import '../widgets/app_drawer.dart';

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
 import '../widgets/design_kit.dart';
@@ -329,20 +330,10 @@ class _AttendanceScreenState extends State<AttendanceScreen>
         final decoded = jsonDecode(res.body);
         final ok = res.statusCode >= 200 && res.statusCode < 300 && decoded['success'] == true;
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              ok ? 'تم حفظ حضور ${row['EmployeeName']}' : (decoded['message']?.toString() ?? 'فشل الحفظ'),
-              style: GoogleFonts.cairo(),
-            ),
-            backgroundColor: ok ? Colors.green : Colors.red,
-          ),
-        );
+        AppSnackbar.show(context, ok ? 'تم حفظ حضور ${row['EmployeeName']}' : (decoded['message']?.toString() ?? 'فشل الحفظ'), type: AppSnackbar.typeFor(ok ? Colors.green : Colors.red), backgroundColor: ok ? Colors.green : Colors.red);
       } catch (err) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('فشل الحفظ: $err', style: GoogleFonts.cairo()), backgroundColor: Colors.red),
-          );
+          AppSnackbar.show(context, 'فشل الحفظ: $err', type: AppSnackType.error);
         }
       }
     }
@@ -460,7 +451,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
     return Scaffold(
       key: _scaffoldKey,
       drawer: buildAppDrawer(currentRoute: 'frm_empAttendance'),
-      backgroundColor: const Color(0xFF0F0F0F),
+      backgroundColor: AppColors.darkBackground,
       floatingActionButton: _canWriteManualAttendance
           ? FloatingActionButton.extended(
               onPressed: _openManualAttendance,
@@ -535,7 +526,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: const Color(0xFF1A1A1A),
+        color: AppColors.darkCard,
         borderRadius: BorderRadius.circular(radius),
       ),
     )
@@ -718,11 +709,11 @@ class _AttendanceScreenState extends State<AttendanceScreen>
 
     if (status == 'checked_in' && checkInTime != null) {
       statusText = 'حاضر منذ ${DateFormat('hh:mm a').format(checkInTime!)}';
-      statusColor = const Color(0xFF4CAF50);
+      statusColor = AppColors.successLight;
       statusIcon = Icons.check_circle_rounded;
     } else if (status == 'checked_out') {
       statusText = 'تم تسجيل الانصراف';
-      statusColor = const Color(0xFF9E9E9E);
+      statusColor = AppColors.neutralLight;
       statusIcon = Icons.logout_rounded;
     } else {
       statusText = 'لم يتم تسجيل الحضور بعد';
@@ -741,7 +732,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF2D2006), Color(0xFF1A1A1A)],
+          colors: [AppColors.navyDark, AppColors.darkCard],
         ),
       ),
       child: Column(
@@ -970,7 +961,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A1A1A),
+        color: AppColors.darkCard,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.white.withOpacity(0.05)),
         boxShadow: [
@@ -1045,7 +1036,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
 
   Widget _buildFingerprintButton() {
     final isCheckIn = status == 'not_checked_in';
-    final color = isCheckIn ? const Color(0xFF4CAF50) : const Color(0xFFE91E63);
+    final color = isCheckIn ? AppColors.successLight : AppColors.errorLight;
     final text = isCheckIn ? 'تسجيل حضور' : 'تسجيل انصراف';
     final icon = isCheckIn ? Icons.login_rounded : Icons.logout_rounded;
 
@@ -1144,7 +1135,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
     return AppCard(
       padding: const EdgeInsets.all(18),
       radius: AppRadius.xxl,
-      color: const Color(0xFF1A1A1A),
+      color: AppColors.darkCard,
       child: Column(
         children: [
           Row(
@@ -1161,7 +1152,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
                 'ساعات اليوم',
                 totalHoursToday.toStringAsFixed(1),
                 Icons.timer_rounded,
-                const Color(0xFF4CAF50),
+                AppColors.successLight,
               ),
               _buildDivider(),
               _buildStatItem(
@@ -1248,7 +1239,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
     return AppCard(
       padding: const EdgeInsets.all(18),
       radius: AppRadius.xxl,
-      color: const Color(0xFF1A1A1A),
+      color: AppColors.darkCard,
       child: Column(
         children: [
           // العنوان
@@ -1267,7 +1258,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
                   'الحضور',
                   checkInTime,
                   Icons.login_rounded,
-                  const Color(0xFF4CAF50),
+                  AppColors.successLight,
                 ),
               ),
               const SizedBox(width: 12),
@@ -1276,7 +1267,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
                   'الانصراف',
                   checkOutTime,
                   Icons.logout_rounded,
-                  const Color(0xFFE91E63),
+                  AppColors.errorLight,
                 ),
               ),
             ],
@@ -1402,24 +1393,24 @@ class _AttendanceScreenState extends State<AttendanceScreen>
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            const Color(0xFF4CAF50).withOpacity(0.15),
-            const Color(0xFF4CAF50).withOpacity(0.05),
+            AppColors.successLight.withOpacity(0.15),
+            AppColors.successLight.withOpacity(0.05),
           ],
         ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF4CAF50).withOpacity(0.25)),
+        border: Border.all(color: AppColors.successLight.withOpacity(0.25)),
       ),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFF4CAF50).withOpacity(0.15),
+              color: AppColors.successLight.withOpacity(0.15),
               borderRadius: BorderRadius.circular(14),
             ),
             child: const Icon(
               Icons.task_alt_rounded,
-              color: Color(0xFF4CAF50),
+              color: AppColors.successLight,
               size: 28,
             ),
           ),
@@ -1473,17 +1464,17 @@ class _AttendanceScreenState extends State<AttendanceScreen>
         child: Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: const Color(0xFF1A1A1A),
+            color: AppColors.darkCard,
             borderRadius: BorderRadius.circular(28),
             border: Border.all(
               color: isCheckIn
-                  ? const Color(0xFF4CAF50).withOpacity(0.3)
-                  : const Color(0xFFE91E63).withOpacity(0.3),
+                  ? AppColors.successLight.withOpacity(0.3)
+                  : AppColors.errorLight.withOpacity(0.3),
               width: 2,
             ),
             boxShadow: [
               BoxShadow(
-                color: (isCheckIn ? const Color(0xFF4CAF50) : const Color(0xFFE91E63))
+                color: (isCheckIn ? AppColors.successLight : AppColors.errorLight)
                     .withOpacity(0.2),
                 blurRadius: 30,
               ),
@@ -1497,16 +1488,16 @@ class _AttendanceScreenState extends State<AttendanceScreen>
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: (isCheckIn
-                          ? const Color(0xFF4CAF50)
-                          : const Color(0xFFE91E63))
+                          ? AppColors.successLight
+                          : AppColors.errorLight)
                       .withOpacity(0.1),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   isCheckIn ? Icons.login_rounded : Icons.logout_rounded,
                   color: isCheckIn
-                      ? const Color(0xFF4CAF50)
-                      : const Color(0xFFE91E63),
+                      ? AppColors.successLight
+                      : AppColors.errorLight,
                   size: 40,
                 ),
               )
@@ -1622,7 +1613,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
         child: Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: const Color(0xFF1A1A1A),
+            color: AppColors.darkCard,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(color: Colors.red.withOpacity(0.3)),
           ),
@@ -1723,7 +1714,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
         child: Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: const Color(0xFF1A1A1A),
+            color: AppColors.darkCard,
             borderRadius: BorderRadius.circular(24),
           ),
           child: Column(

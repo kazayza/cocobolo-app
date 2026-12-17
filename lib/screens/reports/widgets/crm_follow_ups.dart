@@ -641,25 +641,25 @@ class CrmFollowUps extends StatelessWidget {
     switch (status) {
       case 'overdue':
         return _FollowUpStatusConfig(
-          color: const Color(0xFFEF5350),
+          color: AppPalette.red400,
           emoji: '🔴',
           label: 'متأخر',
         );
       case 'today':
         return _FollowUpStatusConfig(
-          color: const Color(0xFFFFCA28),
+          color: AppPalette.amber400,
           emoji: '🟡',
           label: 'اليوم',
         );
       case 'tomorrow':
         return _FollowUpStatusConfig(
-          color: const Color(0xFF42A5F5),
+          color: AppPalette.blue400,
           emoji: '🔵',
           label: 'غداً',
         );
       default:
         return _FollowUpStatusConfig(
-          color: const Color(0xFF66BB6A),
+          color: AppPalette.green400,
           emoji: '🟢',
           label: 'قادم',
         );
@@ -667,20 +667,20 @@ class CrmFollowUps extends StatelessWidget {
   }
 
   Color _getUrgencyColor(int days) {
-    if (days >= 30) return const Color(0xFFEF5350);
-    if (days >= 14) return const Color(0xFFFF7043);
-    if (days >= 7) return const Color(0xFFFF9800);
-    return const Color(0xFFFFCA28);
+    if (days >= 30) return AppPalette.red400;
+    if (days >= 14) return AppPalette.deepOrange400;
+    if (days >= 7) return AppPalette.orange500;
+    return AppPalette.amber400;
   }
 
   Color _parseStageColor(String? colorStr) {
-    if (colorStr == null || colorStr.isEmpty) return const Color(0xFF42A5F5);
+    if (colorStr == null || colorStr.isEmpty) return AppPalette.blue400;
     try {
       String hex = colorStr.replaceAll('#', '');
       if (hex.length == 6) hex = 'FF$hex';
       return Color(int.parse(hex, radix: 16));
     } catch (e) {
-      return const Color(0xFF42A5F5);
+      return AppPalette.blue400;
     }
   }
 }

@@ -95,7 +95,7 @@ class _PriceRequestsScreenState extends State<PriceRequestsScreen>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
+        backgroundColor: AppPalette.ink900,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
@@ -186,7 +186,7 @@ class _PriceRequestsScreenState extends State<PriceRequestsScreen>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
+        backgroundColor: AppPalette.ink900,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
@@ -283,7 +283,7 @@ class _PriceRequestsScreenState extends State<PriceRequestsScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       drawer: buildAppDrawer(currentRoute: 'frm_PriceRequests'),
-      backgroundColor: const Color(0xFF0F0F0F),
+      backgroundColor: AppPalette.ink950,
       appBar: AppBar( leading: const AppDrawerMenuButton(),
         title: Text(
           perm.canRequestPriceChange ? 'طلباتي' : 'طلبات تعديل الأسعار',

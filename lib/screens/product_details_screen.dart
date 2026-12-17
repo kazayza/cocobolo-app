@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
 import '../widgets/design_kit.dart';
@@ -139,12 +140,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: AppColors.error,
-      ),
-    );
+    AppSnackbar.show(context, message, type: AppSnackType.error);
   }
 
   @override
@@ -342,7 +338,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     Text(
                       '${product!['GroupName'] ?? ''} — رقم ${widget.productId}',
                       style: const TextStyle(
-                          color: Color(0xFFA9BAD2),
+                          color: AppPalette.steel300,
                           fontSize: 12,
                           fontWeight: FontWeight.w500),
                     ),
@@ -1007,12 +1003,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     if (!mounted) return;
     setState(() => _executingTransition = false);
     if (result.success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result.message),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      AppSnackbar.show(context, result.message, type: AppSnackType.success);
       // تحديث فوري لحالة المنتج والانتقالات المتاحة
       setState(() {
         _priceChangeLog = null;
@@ -1330,12 +1321,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         return;
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('تم حذف الصورة'),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      AppSnackbar.show(context, 'تم حذف الصورة', type: AppSnackType.success);
       setState(() {
         currentImageIndex = 0;
         loading = true;
@@ -2031,9 +2017,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('فشل فتح ملف الـ PDF')),
-        );
+        AppSnackbar.show(context, 'فشل فتح ملف الـ PDF');
       }
     }
   }

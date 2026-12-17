@@ -1,0 +1,518 @@
+diff --git a/lib/screens/general_tasks_screen.dart b/lib/screens/general_tasks_screen.dart
+index bfc0b92..868e677 100644
+--- a/lib/screens/general_tasks_screen.dart
++++ b/lib/screens/general_tasks_screen.dart
+@@ -1,4 +1,5 @@
+ import 'package:flutter/material.dart';
++import 'package:flutter/services.dart';
+ import '../widgets/app_snackbar.dart';
+ import 'package:google_fonts/google_fonts.dart';
+ import 'package:intl/intl.dart' hide TextDirection;
+@@ -7,6 +8,7 @@ import 'package:http/http.dart' as http;
+ import 'dart:convert';
+ import '../constants.dart';
+ import '../services/app_colors.dart';
++import '../services/design_tokens.dart';
+ import '../services/theme_service.dart';
+ import '../services/permission_service.dart';
+ import '../core/auth/session_service.dart';
+@@ -308,9 +310,9 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
+   Future<void> _startTask(int taskId) async {
+     final ctrl = TextEditingController();
+     final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
++      shape: RoundedRectangleBorder(borderRadius: AppRadius.all(AppRadius.lg)),
+       title: Text('بدء تنفيذ المهمة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+-      content: TextField(controller: ctrl, maxLines: 3, decoration: InputDecoration(labelText: 'ماذا ستبدأ؟ *', border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))), style: GoogleFonts.cairo()),
++      content: TextField(controller: ctrl, maxLines: 3, decoration: InputDecoration(labelText: 'ماذا ستبدأ؟ *', border: OutlineInputBorder(borderRadius: AppRadius.all(AppRadius.sm))), style: GoogleFonts.cairo()),
+       actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: Text('إلغاء', style: GoogleFonts.cairo())), FilledButton(onPressed: () => Navigator.pop(c, true), child: Text('بدء', style: GoogleFonts.cairo()))],
+     ));
+     if (ok != true || ctrl.text.trim().isEmpty) return;
+@@ -327,9 +329,9 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
+   Future<void> _completeTask(int taskId) async {
+     final ctrl = TextEditingController();
+     final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
++      shape: RoundedRectangleBorder(borderRadius: AppRadius.all(AppRadius.lg)),
+       title: Text('إتمام تنفيذ المهمة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+-      content: TextField(controller: ctrl, maxLines: 3, decoration: InputDecoration(labelText: 'ماذا تم تنفيذه؟ *', border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))), style: GoogleFonts.cairo()),
++      content: TextField(controller: ctrl, maxLines: 3, decoration: InputDecoration(labelText: 'ماذا تم تنفيذه؟ *', border: OutlineInputBorder(borderRadius: AppRadius.all(AppRadius.sm))), style: GoogleFonts.cairo()),
+       actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: Text('إلغاء', style: GoogleFonts.cairo())), FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.green.shade700), onPressed: () => Navigator.pop(c, true), child: Text('تم التنفيذ', style: GoogleFonts.cairo()))],
+     ));
+     if (ok != true || ctrl.text.trim().isEmpty) return;
+@@ -382,7 +384,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
+           decoration: _inputDeco('ربط بمستند (اختياري)', Icons.link_rounded),
+           items: [
+             const DropdownMenuItem<String>(value: null, child: Text('— بدون ربط —')),
+-            ..._linkTypes.map((t) => DropdownMenuItem<String>(value: t, child: Text(_linkTypeLabel(t), style: GoogleFonts.cairo(fontSize: 12)))),
++            ..._linkTypes.map((t) => DropdownMenuItem<String>(value: t, child: Text(_linkTypeLabel(t), style: GoogleFonts.cairo(fontSize: AppType.caption)))),
+           ],
+           onChanged: (v) => setState(() {
+             _linkType = v;
+@@ -397,16 +399,16 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
+         const SizedBox(height: 10),
+         TextField(
+           controller: _linkSearchCtrl,
+-          style: GoogleFonts.cairo(fontSize: 13),
++          style: GoogleFonts.cairo(fontSize: AppType.body),
+           decoration: _inputDeco('بحث العميل بالاسم أو الهاتف', Icons.search_rounded),
+           onChanged: _searchLinkCustomers,
+         ),
+         if (_linkId != null)
+-          Padding(padding: const EdgeInsets.only(top: 8), child: _chipPro(AppColors.gold, 'العميل المختار: ${_linkCustomerName ?? '#$_linkId'}', Icons.person_rounded)),
++          Padding(padding: const EdgeInsets.only(top: AppSpacing.sm), child: _chipPro(AppColors.gold, 'العميل المختار: ${_linkCustomerName ?? '#$_linkId'}', Icons.person_rounded)),
+         ..._linkSearchResults.take(5).map((c) => ListTile(
+               dense: true,
+-              title: Text(c['PartyName'] ?? '', style: GoogleFonts.cairo(fontSize: 12)),
+-              subtitle: Text('${c['Phone'] ?? ''}', style: GoogleFonts.cairo(fontSize: 11)),
++              title: Text(c['PartyName'] ?? '', style: GoogleFonts.cairo(fontSize: AppType.caption)),
++              subtitle: Text('${c['Phone'] ?? ''}', style: GoogleFonts.cairo(fontSize: AppType.caption)),
+               onTap: () => setState(() {
+                 _linkId = c['PartyID'];
+                 _linkCustomerName = c['PartyName'];
+@@ -418,11 +420,11 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
+         TextField(
+           controller: _linkIdCtrl,
+           keyboardType: TextInputType.number,
+-          style: GoogleFonts.cairo(fontSize: 13),
++          style: GoogleFonts.cairo(fontSize: AppType.body),
+           decoration: _inputDeco('رقم ${_linkTypeLabel(_linkType)}', Icons.numbers_rounded),
+           onChanged: (v) => _linkId = int.tryParse(v.trim()),
+         ),
+-        Padding(padding: const EdgeInsets.only(top: 6), child: Text('يتحقق الخادم من المستند ويحسم عنوانه عند الحفظ', style: GoogleFonts.cairo(fontSize: 10, color: AppColors.textSecondary(_isDark)))),
++        Padding(padding: const EdgeInsets.only(top: 6), child: Text('يتحقق الخادم من المستند ويحسم عنوانه عند الحفظ', style: GoogleFonts.cairo(fontSize: AppType.micro, color: AppColors.textSecondary(_isDark)))),
+       ],
+     ]);
+   }
+@@ -430,9 +432,9 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
+   Future<String?> _promptReason(String title) async {
+     final ctrl = TextEditingController();
+     final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
++      shape: RoundedRectangleBorder(borderRadius: AppRadius.all(AppRadius.lg)),
+       title: Text(title, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+-      content: TextField(controller: ctrl, maxLines: 3, decoration: InputDecoration(labelText: 'السبب *', border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))), style: GoogleFonts.cairo()),
++      content: TextField(controller: ctrl, maxLines: 3, decoration: InputDecoration(labelText: 'السبب *', border: OutlineInputBorder(borderRadius: AppRadius.all(AppRadius.sm))), style: GoogleFonts.cairo()),
+       actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: Text('إلغاء', style: GoogleFonts.cairo())), FilledButton(onPressed: () => Navigator.pop(c, true), child: Text('تأكيد', style: GoogleFonts.cairo()))],
+     ));
+     if (ok != true || ctrl.text.trim().isEmpty) return null;
+@@ -499,54 +501,54 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
+           if (ctx.mounted) setDlg(() {});
+         }
+         return AlertDialog(
+-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
++          shape: RoundedRectangleBorder(borderRadius: AppRadius.all(AppRadius.xl)),
+           titlePadding: EdgeInsets.zero,
+           title: Container(
+-            padding: const EdgeInsets.all(16),
++            padding: const EdgeInsets.all(AppSpacing.lg),
+             decoration: BoxDecoration(color: AppColors.navy, borderRadius: const BorderRadius.vertical(top: Radius.circular(18))),
+             child: Row(children: [
+               Icon(Icons.assignment_rounded, color: AppColors.gold, size: 20),
+               const SizedBox(width: 8),
+-              Expanded(child: Text('تفاصيل التكليف', style: GoogleFonts.cairo(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15))),
++              Expanded(child: Text('تفاصيل التكليف', style: GoogleFonts.cairo(color: Colors.white, fontWeight: FontWeight.bold, fontSize: AppType.title))),
+               StatusBadge(label: _statusText(status), color: _statusColor(current)),
+             ]),
+           ),
+           content: SizedBox(
+             width: double.maxFinite,
+             child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+-              Text('${current['TaskDescription'] ?? ''}', style: GoogleFonts.cairo(fontWeight: FontWeight.w800, fontSize: 14, height: 1.5)),
++              Text('${current['TaskDescription'] ?? ''}', style: GoogleFonts.cairo(fontWeight: FontWeight.w800, fontSize: AppType.body, height: 1.5)),
+               const SizedBox(height: 10),
+               _infoPro(Icons.badge_rounded, 'المكلف', '${current['AssignedToName'] ?? 'غير محدد'}'),
+               _infoPro(Icons.person_outline_rounded, 'أنشئت بواسطة', '${current['CreatedBy'] ?? '—'}'),
+               _infoPro(Icons.event_rounded, 'التنفيذ', '${_fmtDate(current['DueDate'])}'),
+               _infoPro(Icons.flag_rounded, 'الأولوية', _priorityText(current['Priority'])),
+               if (current['LinkedEntityTitle'] != null)
+-                Padding(padding: const EdgeInsets.only(top: 4, bottom: 6), child: InkWell(
++                Padding(padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: 6), child: InkWell(
+                   onTap: current['LinkedEntityType'] == 'Customer' ? () => _openLinkedCustomer(current) : null,
+                   child: _chipPro(AppColors.gold, '${current['LinkedEntityTitle']}', Icons.link_rounded),
+                 )),
+               if (current['AcknowledgedAt'] != null)
+-                Container(margin: const EdgeInsets.only(top: 6), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.teal.withOpacity(0.08), borderRadius: BorderRadius.circular(10)), child: Row(children: [Icon(Icons.visibility_rounded, size: 15, color: Colors.teal), const SizedBox(width: 6), Expanded(child: Text('استلمها ${current['AcknowledgedBy'] ?? ''} — ${_fmtDate(current['AcknowledgedAt'])}', style: GoogleFonts.cairo(fontSize: 11, color: Colors.teal.shade800)))])),
++                Container(margin: const EdgeInsets.only(top: 6), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.teal.withValues(alpha: 0.08), borderRadius: AppRadius.all(AppRadius.sm)), child: Row(children: [Icon(Icons.visibility_rounded, size: 15, color: Colors.teal), const SizedBox(width: 6), Expanded(child: Text('استلمها ${current['AcknowledgedBy'] ?? ''} — ${_fmtDate(current['AcknowledgedAt'])}', style: GoogleFonts.cairo(fontSize: AppType.caption, color: Colors.teal.shade800)))])),
+               if (current['ReturnReason'] != null)
+-                Container(margin: const EdgeInsets.only(top: 6), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.orange.withOpacity(0.08), borderRadius: BorderRadius.circular(10)), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.undo_rounded, size: 15, color: Colors.orange), const SizedBox(width: 6), Expanded(child: Text('سبب الإرجاع: ${current['ReturnReason']}', style: GoogleFonts.cairo(fontSize: 11, color: Colors.orange.shade900)))])),
++                Container(margin: const EdgeInsets.only(top: 6), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.orange.withValues(alpha: 0.08), borderRadius: AppRadius.all(AppRadius.sm)), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.undo_rounded, size: 15, color: AppPalette.orange500), const SizedBox(width: 6), Expanded(child: Text('سبب الإرجاع: ${current['ReturnReason']}', style: GoogleFonts.cairo(fontSize: AppType.caption, color: Colors.orange.shade900)))])),
+               if (current['CancellationReason'] != null)
+-                Container(margin: const EdgeInsets.only(top: 6), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.red.withOpacity(0.08), borderRadius: BorderRadius.circular(10)), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.block_rounded, size: 15, color: Colors.red), const SizedBox(width: 6), Expanded(child: Text('سبب الإلغاء: ${current['CancellationReason']}', style: GoogleFonts.cairo(fontSize: 11, color: Colors.red.shade900)))])),
++                Container(margin: const EdgeInsets.only(top: 6), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.red.withValues(alpha: 0.08), borderRadius: AppRadius.all(AppRadius.sm)), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.block_rounded, size: 15, color: AppPalette.red500), const SizedBox(width: 6), Expanded(child: Text('سبب الإلغاء: ${current['CancellationReason']}', style: GoogleFonts.cairo(fontSize: AppType.caption, color: Colors.red.shade900)))])),
+               if (current['CompletionNotes'] != null)
+-                Container(margin: const EdgeInsets.only(top: 6), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.green.withOpacity(0.08), borderRadius: BorderRadius.circular(10)), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.check_rounded, size: 15, color: Colors.green), const SizedBox(width: 6), Expanded(child: Text('تم التنفيذ: ${current['CompletionNotes']}', style: GoogleFonts.cairo(fontSize: 11, color: Colors.green.shade800)))])),
++                Container(margin: const EdgeInsets.only(top: 6), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.green.withValues(alpha: 0.08), borderRadius: AppRadius.all(AppRadius.sm)), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.check_rounded, size: 15, color: AppPalette.green500), const SizedBox(width: 6), Expanded(child: Text('تم التنفيذ: ${current['CompletionNotes']}', style: GoogleFonts.cairo(fontSize: AppType.caption, color: Colors.green.shade800)))])),
+               const SizedBox(height: 12),
+               Wrap(spacing: 8, runSpacing: 8, children: [
+                 if (isAssignee && isOpen && current['AcknowledgedAt'] == null)
+-                  OutlinedButton.icon(onPressed: () => act(() => _acknowledgeTask(current)), icon: const Icon(Icons.visibility_rounded, size: 16), label: Text('استلام', style: GoogleFonts.cairo(fontSize: 12))),
++                  OutlinedButton.icon(onPressed: () => act(() => _acknowledgeTask(current)), icon: const Icon(Icons.visibility_rounded, size: 16), label: Text('استلام', style: GoogleFonts.cairo(fontSize: AppType.caption))),
+                 if (isAssignee && isOpen && status == 'Pending')
+-                  OutlinedButton.icon(onPressed: () => act(() => _startTask(current['TaskID'])), icon: const Icon(Icons.play_arrow_rounded, size: 16), label: Text('بدء التنفيذ', style: GoogleFonts.cairo(fontSize: 12))),
++                  OutlinedButton.icon(onPressed: () => act(() => _startTask(current['TaskID'])), icon: const Icon(Icons.play_arrow_rounded, size: 16), label: Text('بدء التنفيذ', style: GoogleFonts.cairo(fontSize: AppType.caption))),
+                 if (isAssignee && isOpen)
+-                  ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: Colors.green.shade700, foregroundColor: Colors.white), onPressed: () => act(() => _completeTask(current['TaskID'])), icon: const Icon(Icons.check_rounded, size: 16), label: Text('تم التنفيذ', style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold))),
++                  ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: Colors.green.shade700, foregroundColor: Colors.white), onPressed: () => act(() => _completeTask(current['TaskID'])), icon: const Icon(Icons.check_rounded, size: 16), label: Text('تم التنفيذ', style: GoogleFonts.cairo(fontSize: AppType.caption, fontWeight: FontWeight.bold))),
+                 if (isAssignee && isOpen)
+-                  OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: Colors.orange.shade800, side: BorderSide(color: Colors.orange.withOpacity(0.5))), onPressed: () => act(() => _returnTask(current)), icon: const Icon(Icons.undo_rounded, size: 16), label: Text('إرجاع', style: GoogleFonts.cairo(fontSize: 12))),
++                  OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: Colors.orange.shade800, side: BorderSide(color: Colors.orange.withValues(alpha: 0.5))), onPressed: () => act(() => _returnTask(current)), icon: const Icon(Icons.undo_rounded, size: 16), label: Text('إرجاع', style: GoogleFonts.cairo(fontSize: AppType.caption))),
+                 if (canAdmin && isOpen)
+-                  OutlinedButton.icon(onPressed: () async { Navigator.pop(ctx); await _showEditTask(current); }, icon: const Icon(Icons.edit_rounded, size: 16), label: Text('تعديل', style: GoogleFonts.cairo(fontSize: 12))),
++                  OutlinedButton.icon(onPressed: () async { Navigator.pop(ctx); await _showEditTask(current); }, icon: const Icon(Icons.edit_rounded, size: 16), label: Text('تعديل', style: GoogleFonts.cairo(fontSize: AppType.caption))),
+                 if (canAdmin && isOpen)
+-                  OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: Colors.red, side: BorderSide(color: Colors.red.withOpacity(0.5))), onPressed: () => act(() => _cancelTask(current)), icon: const Icon(Icons.block_rounded, size: 16), label: Text('إلغاء', style: GoogleFonts.cairo(fontSize: 12))),
++                  OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: AppPalette.red500, side: BorderSide(color: Colors.red.withValues(alpha: 0.5))), onPressed: () => act(() => _cancelTask(current)), icon: const Icon(Icons.block_rounded, size: 16), label: Text('إلغاء', style: GoogleFonts.cairo(fontSize: AppType.caption))),
+               ]),
+               const Divider(height: 24),
+               _TaskThread(taskId: current['TaskID'] as int, employees: _employees, currentUsername: widget.username),
+@@ -571,26 +573,26 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
+     final saved = await showDialog<bool>(
+       context: context,
+       builder: (c) => StatefulBuilder(builder: (c, setDlg) => AlertDialog(
+-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
++        shape: RoundedRectangleBorder(borderRadius: AppRadius.all(AppRadius.lg)),
+         title: Text('تعديل التكليف', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+-          DropdownButtonFormField<int>(value: assignedTo, isExpanded: true, decoration: _inputDeco('الموظف المكلف *', Icons.person_rounded), items: _employees.map((e) => DropdownMenuItem<int>(value: e['EmployeeID'] ?? e['EmployeeId'], child: Text(e['FullName'] ?? '', style: GoogleFonts.cairo(fontSize: 13)))).toList(), onChanged: (v) => setDlg(() => assignedTo = v)),
++          DropdownButtonFormField<int>(value: assignedTo, isExpanded: true, decoration: _inputDeco('الموظف المكلف *', Icons.person_rounded), items: _employees.map((e) => DropdownMenuItem<int>(value: e['EmployeeID'] ?? e['EmployeeId'], child: Text(e['FullName'] ?? '', style: GoogleFonts.cairo(fontSize: AppType.body)))).toList(), onChanged: (v) => setDlg(() => assignedTo = v)),
+           const SizedBox(height: 10),
+-          DropdownButtonFormField<int>(value: typeId, isExpanded: true, decoration: _inputDeco('نوع المهمة', Icons.category_rounded), items: [const DropdownMenuItem<int>(value: null, child: Text('—')), ..._taskTypes.map((tt) => DropdownMenuItem<int>(value: tt['TaskTypeID'] ?? tt['TaskTypeId'], child: Text(tt['TaskTypeNameAr'] ?? tt['TaskTypeName'] ?? '', style: GoogleFonts.cairo(fontSize: 12))))], onChanged: (v) => setDlg(() => typeId = v)),
++          DropdownButtonFormField<int>(value: typeId, isExpanded: true, decoration: _inputDeco('نوع المهمة', Icons.category_rounded), items: [const DropdownMenuItem<int>(value: null, child: Text('—')), ..._taskTypes.map((tt) => DropdownMenuItem<int>(value: tt['TaskTypeID'] ?? tt['TaskTypeId'], child: Text(tt['TaskTypeNameAr'] ?? tt['TaskTypeName'] ?? '', style: GoogleFonts.cairo(fontSize: AppType.caption))))], onChanged: (v) => setDlg(() => typeId = v)),
+           const SizedBox(height: 10),
+-          TextField(controller: descCtrl, maxLines: 3, style: GoogleFonts.cairo(fontSize: 13), decoration: _inputDeco('وصف المهمة *', Icons.description_rounded)),
++          TextField(controller: descCtrl, maxLines: 3, style: GoogleFonts.cairo(fontSize: AppType.body), decoration: _inputDeco('وصف المهمة *', Icons.description_rounded)),
+           const SizedBox(height: 10),
+           DropdownButtonFormField<String>(value: priority, isExpanded: true, decoration: _inputDeco('الأولوية', Icons.flag_rounded), items: [DropdownMenuItem(value: 'High', child: Text('عاجلة', style: GoogleFonts.cairo())), DropdownMenuItem(value: 'Medium', child: Text('متوسطة', style: GoogleFonts.cairo())), DropdownMenuItem(value: 'Low', child: Text('منخفضة', style: GoogleFonts.cairo()))], onChanged: (v) => setDlg(() => priority = v ?? 'Medium')),
+           const SizedBox(height: 10),
+           InkWell(onTap: () async {
+             final d = await showDatePicker(context: context, initialDate: dueDate, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 365)));
+             if (d != null) setDlg(() => dueDate = d);
+-          }, child: Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: AppColors.inputFill(_isDark), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.black.withOpacity(0.08))), child: Row(children: [Icon(Icons.calendar_today_rounded, size: 16, color: AppColors.gold), const SizedBox(width: 8), Text(DateFormat('yyyy/MM/dd').format(dueDate), style: GoogleFonts.cairo(fontSize: 12))]))),
++          }, child: Container(padding: const EdgeInsets.all(AppSpacing.md), decoration: BoxDecoration(color: AppColors.inputFill(_isDark), borderRadius: AppRadius.all(AppRadius.sm), border: Border.all(color: Colors.black.withValues(alpha: 0.08))), child: Row(children: [Icon(Icons.calendar_today_rounded, size: 16, color: AppColors.gold), const SizedBox(width: 8), Text(DateFormat('yyyy/MM/dd').format(dueDate), style: GoogleFonts.cairo(fontSize: AppType.caption))]))),
+           const SizedBox(height: 10),
+-          DropdownButtonFormField<String>(value: linkType, isExpanded: true, decoration: _inputDeco('ربط بمستند', Icons.link_rounded), items: [const DropdownMenuItem<String>(value: null, child: Text('— بدون ربط —')), ..._linkTypes.map((t) => DropdownMenuItem<String>(value: t, child: Text(_linkTypeLabel(t), style: GoogleFonts.cairo(fontSize: 12))))], onChanged: (v) => setDlg(() => linkType = v)),
++          DropdownButtonFormField<String>(value: linkType, isExpanded: true, decoration: _inputDeco('ربط بمستند', Icons.link_rounded), items: [const DropdownMenuItem<String>(value: null, child: Text('— بدون ربط —')), ..._linkTypes.map((t) => DropdownMenuItem<String>(value: t, child: Text(_linkTypeLabel(t), style: GoogleFonts.cairo(fontSize: AppType.caption))))], onChanged: (v) => setDlg(() => linkType = v)),
+           if (linkType != null) ...[
+             const SizedBox(height: 10),
+-            TextField(controller: linkIdCtrl, keyboardType: TextInputType.number, style: GoogleFonts.cairo(fontSize: 13), decoration: _inputDeco('رقم ${_linkTypeLabel(linkType)}', Icons.numbers_rounded)),
++            TextField(controller: linkIdCtrl, keyboardType: TextInputType.number, style: GoogleFonts.cairo(fontSize: AppType.body), decoration: _inputDeco('رقم ${_linkTypeLabel(linkType)}', Icons.numbers_rounded)),
+           ],
+         ])),
+         actions: [
+@@ -627,7 +629,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
+   }
+ 
+   void _toast(String msg, {bool ok = true}) {
+-    AppSnackbar.show(context, msg, type: AppSnackbar.typeFor(ok ? Colors.green.shade700 : Colors.red.shade700), backgroundColor: ok ? Colors.green.shade700 : Colors.red.shade700);
++    AppSnackbar.show(context, msg, type: ok ? AppSnackType.success : AppSnackType.error);
+   }
+ 
+   String _fmtDate(dynamic v) {
+@@ -694,9 +696,9 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
+             SliverToBoxAdapter(child: _buildFilterPro()),
+             SliverToBoxAdapter(child: _filteredTasks.isEmpty ? _emptyPro() : Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 100), child: Column(children: _filteredTasks.map((t) => _buildTaskCardPro(t)).toList()))),
+           ]),
+-          if (_busy) Container(color: Colors.black26, child: const Center(child: CircularProgressIndicator())),
++          if (_busy) const AppBusyOverlay(),
+         ]),
+-        floatingActionButton: _canCreateGeneralTasks ? FloatingActionButton.extended(onPressed: () => setState(() => _showCreatePanel = !_showCreatePanel), backgroundColor: AppColors.gold, foregroundColor: AppColors.navy, icon: Icon(_showCreatePanel ? Icons.close_rounded : Icons.add_task_rounded), label: Text(_showCreatePanel ? 'إخفاء' : 'تكليف جديد', style: GoogleFonts.cairo(fontWeight: FontWeight.bold))) : null,
++        floatingActionButton: _canCreateGeneralTasks ? FloatingActionButton.extended(onPressed: () { HapticFeedback.lightImpact(); setState(() => _showCreatePanel = !_showCreatePanel); }, backgroundColor: AppColors.gold, foregroundColor: AppColors.navy, icon: Icon(_showCreatePanel ? Icons.close_rounded : Icons.add_task_rounded), label: Text(_showCreatePanel ? 'إخفاء' : 'تكليف جديد', style: GoogleFonts.cairo(fontWeight: FontWeight.bold))) : null,
+       ),
+     );
+   }
+@@ -707,46 +709,46 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
+       decoration: BoxDecoration(gradient: LinearGradient(colors: [AppColors.navy, AppColors.navyLight]), borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20))),
+       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+         Row(children: [
+-          Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.white.withOpacity(0.12), borderRadius: BorderRadius.circular(12)), child: Icon(Icons.assignment_rounded, color: AppColors.gold, size: 22)),
++          Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: AppRadius.all(AppRadius.sm)), child: Icon(Icons.assignment_rounded, color: AppColors.gold, size: 22)),
+           const SizedBox(width: 12),
+           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+-            Text('التكليفات العامة', style: GoogleFonts.cairo(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
+-            Text('مهام إدارية للموظفين بعيدا عن الفرص البيعية مع نظام إشعارات ومتابعة', style: GoogleFonts.cairo(color: Colors.white70, fontSize: 11)),
++            Text('التكليفات العامة', style: GoogleFonts.cairo(color: Colors.white, fontWeight: FontWeight.w900, fontSize: AppType.title)),
++            Text('مهام إدارية للموظفين بعيدا عن الفرص البيعية مع نظام إشعارات ومتابعة', style: GoogleFonts.cairo(color: Colors.white70, fontSize: AppType.caption)),
+           ])),
+         ]),
+         const SizedBox(height: 16),
+         Row(children: [
+           _headerChip('الإجمالي', '${_allTasks.length}', Colors.white),
+           const SizedBox(width: 8),
+-          _headerChip('المطلوبة مني', '${_assignedToMe.length}', Colors.orange),
++          _headerChip('المطلوبة مني', '${_assignedToMe.length}', AppPalette.orange500),
+           const SizedBox(width: 8),
+-          _headerChip('المرسلة مني', '${_createdByMe.length}', Colors.blue),
++          _headerChip('المرسلة مني', '${_createdByMe.length}', AppPalette.blue500),
+           const SizedBox(width: 8),
+-          if (_canCreateGeneralTasks) _headerChip('متأخرة', '${_allTasks.where((t) => t['Status'] != 'Completed' && DateTime.tryParse(t['DueDate']?.toString() ?? '') != null && DateTime.tryParse(t['DueDate'].toString())!.isBefore(DateTime.now())).length}', Colors.red),
++          if (_canCreateGeneralTasks) _headerChip('متأخرة', '${_allTasks.where((t) => t['Status'] != 'Completed' && DateTime.tryParse(t['DueDate']?.toString() ?? '') != null && DateTime.tryParse(t['DueDate'].toString())!.isBefore(DateTime.now())).length}', AppPalette.red500),
+         ]),
+       ]),
+     );
+   }
+ 
+-  Widget _headerChip(String label, String value, Color c) => Expanded(child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), decoration: BoxDecoration(color: Colors.white.withOpacity(0.10), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white.withOpacity(0.15))), child: Column(children: [Text(value, style: GoogleFonts.cairo(color: c, fontWeight: FontWeight.w900, fontSize: 16)), Text(label, style: GoogleFonts.cairo(color: Colors.white70, fontSize: 9))])));
++  Widget _headerChip(String label, String value, Color c) => Expanded(child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: AppSpacing.sm), decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.10), borderRadius: AppRadius.all(AppRadius.sm), border: Border.all(color: Colors.white.withValues(alpha: 0.15))), child: Column(children: [Text(value, style: GoogleFonts.cairo(color: c, fontWeight: FontWeight.w900, fontSize: AppType.title)), Text(label, style: GoogleFonts.cairo(color: Colors.white70, fontSize: AppType.micro))])));
+ 
+   Widget _buildCreatePanelPro() {
+     return Container(
+-      margin: const EdgeInsets.all(12),
+-      padding: const EdgeInsets.all(16),
+-      decoration: BoxDecoration(color: _isDark ? AppPalette.slate800 : AppPalette.blue50b, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.blue.withOpacity(0.20))),
++      margin: const EdgeInsets.all(AppSpacing.md),
++      padding: const EdgeInsets.all(AppSpacing.lg),
++      decoration: BoxDecoration(color: _isDark ? AppPalette.slate800 : AppPalette.blue50b, borderRadius: AppRadius.all(AppRadius.xl), border: Border.all(color: Colors.blue.withValues(alpha: 0.20))),
+       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+-        Row(children: [Icon(Icons.send_rounded, color: Colors.blue, size: 18), const SizedBox(width: 8), Text('إرسال تكليف عام جديد', style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 14))]),
++        Row(children: [Icon(Icons.send_rounded, color: AppPalette.blue500, size: 18), const SizedBox(width: 8), Text('إرسال تكليف عام جديد', style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: AppType.body))]),
+         const SizedBox(height: 14),
+-        DropdownButtonFormField<int>(value: _selectedAssignedTo, isExpanded: true, decoration: _inputDeco('الموظف المكلف *', Icons.person_rounded), items: _employees.map((e) => DropdownMenuItem<int>(value: e['EmployeeID'] ?? e['EmployeeId'], child: Text(e['FullName'] ?? '', style: GoogleFonts.cairo(fontSize: 13)))).toList(), onChanged: (v) => setState(() => _selectedAssignedTo = v)),
++        DropdownButtonFormField<int>(value: _selectedAssignedTo, isExpanded: true, decoration: _inputDeco('الموظف المكلف *', Icons.person_rounded), items: _employees.map((e) => DropdownMenuItem<int>(value: e['EmployeeID'] ?? e['EmployeeId'], child: Text(e['FullName'] ?? '', style: GoogleFonts.cairo(fontSize: AppType.body)))).toList(), onChanged: (v) => setState(() => _selectedAssignedTo = v)),
+         const SizedBox(height: 10),
+         Row(children: [
+-          Expanded(child: DropdownButtonFormField<int>(value: _newTaskTypeId, isExpanded: true, decoration: _inputDeco('نوع المهمة', Icons.category_rounded), items: [const DropdownMenuItem<int>(value: null, child: Text('—')), ..._taskTypes.map((tt) => DropdownMenuItem<int>(value: tt['TaskTypeID'] ?? tt['TaskTypeId'], child: Text(tt['TaskTypeNameAr'] ?? tt['TaskTypeName'] ?? '', style: GoogleFonts.cairo(fontSize: 12))))], onChanged: (v) => setState(() => _newTaskTypeId = v))),
++          Expanded(child: DropdownButtonFormField<int>(value: _newTaskTypeId, isExpanded: true, decoration: _inputDeco('نوع المهمة', Icons.category_rounded), items: [const DropdownMenuItem<int>(value: null, child: Text('—')), ..._taskTypes.map((tt) => DropdownMenuItem<int>(value: tt['TaskTypeID'] ?? tt['TaskTypeId'], child: Text(tt['TaskTypeNameAr'] ?? tt['TaskTypeName'] ?? '', style: GoogleFonts.cairo(fontSize: AppType.caption))))], onChanged: (v) => setState(() => _newTaskTypeId = v))),
+           const SizedBox(width: 10),
+-          Expanded(child: DropdownButtonFormField<String>(value: _newPriority, decoration: _inputDeco('الأولوية', Icons.flag_rounded), items: [DropdownMenuItem(value: 'High', child: Text('عاجلة', style: GoogleFonts.cairo(color: Colors.red))), DropdownMenuItem(value: 'Medium', child: Text('متوسطة', style: GoogleFonts.cairo(color: Colors.orange))), DropdownMenuItem(value: 'Low', child: Text('منخفضة', style: GoogleFonts.cairo(color: Colors.blue)))], onChanged: (v) => setState(() => _newPriority = v ?? 'Medium'))),
++          Expanded(child: DropdownButtonFormField<String>(value: _newPriority, decoration: _inputDeco('الأولوية', Icons.flag_rounded), items: [DropdownMenuItem(value: 'High', child: Text('عاجلة', style: GoogleFonts.cairo(color: AppPalette.red500))), DropdownMenuItem(value: 'Medium', child: Text('متوسطة', style: GoogleFonts.cairo(color: AppPalette.orange500))), DropdownMenuItem(value: 'Low', child: Text('منخفضة', style: GoogleFonts.cairo(color: AppPalette.blue500)))], onChanged: (v) => setState(() => _newPriority = v ?? 'Medium'))),
+         ]),
+         const SizedBox(height: 10),
+-        TextField(controller: _descCtrl, maxLines: 3, style: GoogleFonts.cairo(fontSize: 13), decoration: _inputDeco('وصف المهمة *', Icons.description_rounded)),
++        TextField(controller: _descCtrl, maxLines: 3, style: GoogleFonts.cairo(fontSize: AppType.body), decoration: _inputDeco('وصف المهمة *', Icons.description_rounded)),
+         const SizedBox(height: 10),
+         _buildLinkPicker(),
+         const SizedBox(height: 10),
+@@ -754,51 +756,51 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
+           Expanded(child: InkWell(onTap: () async {
+             final d = await showDatePicker(context: context, initialDate: _dueDate, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 365)));
+             if (d != null) setState(() => _dueDate = d);
+-          }, child: Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: AppColors.inputFill(_isDark), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.black.withOpacity(0.08))), child: Row(children: [Icon(Icons.calendar_today_rounded, size: 16, color: AppColors.gold), const SizedBox(width: 8), Text(DateFormat('yyyy/MM/dd').format(_dueDate), style: GoogleFonts.cairo(fontSize: 12))])))),
++          }, child: Container(padding: const EdgeInsets.all(AppSpacing.md), decoration: BoxDecoration(color: AppColors.inputFill(_isDark), borderRadius: AppRadius.all(AppRadius.sm), border: Border.all(color: Colors.black.withValues(alpha: 0.08))), child: Row(children: [Icon(Icons.calendar_today_rounded, size: 16, color: AppColors.gold), const SizedBox(width: 8), Text(DateFormat('yyyy/MM/dd').format(_dueDate), style: GoogleFonts.cairo(fontSize: AppType.caption))])))),
+           const SizedBox(width: 10),
+           Expanded(child: InkWell(onTap: () async {
+             final t = await showTimePicker(context: context, initialTime: _dueTime);
+             if (t != null) setState(() => _dueTime = t);
+-          }, child: Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: AppColors.inputFill(_isDark), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.black.withOpacity(0.08))), child: Row(children: [Icon(Icons.access_time_rounded, size: 16, color: AppColors.gold), const SizedBox(width: 8), Text(_dueTime.format(context), style: GoogleFonts.cairo(fontSize: 12))])))),
++          }, child: Container(padding: const EdgeInsets.all(AppSpacing.md), decoration: BoxDecoration(color: AppColors.inputFill(_isDark), borderRadius: AppRadius.all(AppRadius.sm), border: Border.all(color: Colors.black.withValues(alpha: 0.08))), child: Row(children: [Icon(Icons.access_time_rounded, size: 16, color: AppColors.gold), const SizedBox(width: 8), Text(_dueTime.format(context), style: GoogleFonts.cairo(fontSize: AppType.caption))])))),
+         ]),
+         const SizedBox(height: 14),
+-        SizedBox(width: double.infinity, height: 48, child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: AppColors.navy, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))), onPressed: _saving ? null : _saveGeneralTask, icon: _saving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.send_rounded), label: Text(_saving ? 'جاري الإرسال...' : 'إرسال التكليف', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)))),
++        SizedBox(width: double.infinity, height: 48, child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: AppColors.navy, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: AppRadius.all(AppRadius.sm))), onPressed: _saving ? null : _saveGeneralTask, icon: _saving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.send_rounded), label: Text(_saving ? 'جاري الإرسال...' : 'إرسال التكليف', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)))),
+       ]),
+     );
+   }
+ 
+   Widget _buildFilterPro() => Container(
+-    padding: const EdgeInsets.all(12),
++    padding: const EdgeInsets.all(AppSpacing.md),
+     color: AppColors.card(_isDark),
+     child: Column(children: [
+       SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+-        _tabChip('mine', 'المطلوبة مني', Icons.assignment_ind_rounded, Colors.orange),
+-        _tabChip('created', 'المرسلة مني', Icons.send_rounded, Colors.blue),
+-        _tabChip('completed', 'المكتملة', Icons.check_circle_rounded, Colors.green),
++        _tabChip('mine', 'المطلوبة مني', Icons.assignment_ind_rounded, AppPalette.orange500),
++        _tabChip('created', 'المرسلة مني', Icons.send_rounded, AppPalette.blue500),
++        _tabChip('completed', 'المكتملة', Icons.check_circle_rounded, AppPalette.green500),
+         _tabChip('mentions', 'إشاراتي (${_mentions.length})', Icons.alternate_email_rounded, AppColors.gold),
+-        if (_canCreateGeneralTasks) _tabChip('all', 'كل التكليفات', Icons.dashboard_rounded, Colors.green),
++        if (_canCreateGeneralTasks) _tabChip('all', 'كل التكليفات', Icons.dashboard_rounded, AppPalette.green500),
+       ])),
+       const SizedBox(height: 10),
+       Row(children: [
+         Expanded(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+-          _statusChipPro('open', 'المفتوحة', Colors.orange),
+-          _statusChipPro('completed', 'المكتملة', Colors.green),
++          _statusChipPro('open', 'المفتوحة', AppPalette.orange500),
++          _statusChipPro('completed', 'المكتملة', AppPalette.green500),
+           _statusChipPro('all', 'الكل', Colors.grey),
+         ]))),
+         const SizedBox(width: 8),
+-        SizedBox(width: 160, child: TextField(onChanged: (v) => setState(() => _searchText = v), style: GoogleFonts.cairo(fontSize: 12), decoration: InputDecoration(hintText: 'بحث...', hintStyle: GoogleFonts.cairo(fontSize: 11), prefixIcon: const Icon(Icons.search_rounded, size: 18), isDense: true, filled: true, fillColor: AppColors.inputFill(_isDark), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none), contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10)))),
++        SizedBox(width: 160, child: TextField(onChanged: (v) => setState(() => _searchText = v), style: GoogleFonts.cairo(fontSize: AppType.caption), decoration: InputDecoration(hintText: 'بحث...', hintStyle: GoogleFonts.cairo(fontSize: AppType.caption), prefixIcon: const Icon(Icons.search_rounded, size: 18), isDense: true, filled: true, fillColor: AppColors.inputFill(_isDark), border: OutlineInputBorder(borderRadius: AppRadius.all(AppRadius.sm), borderSide: BorderSide.none), contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10)))),
+       ]),
+     ]),
+   );
+ 
+   Widget _tabChip(String key, String label, IconData icon, Color c) {
+     final sel = _activeTab == key;
+-    return Padding(padding: const EdgeInsets.only(left: 8), child: ChoiceChip(label: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 14, color: sel ? Colors.white : c), const SizedBox(width: 6), Text(label, style: GoogleFonts.cairo(fontSize: 12, fontWeight: sel ? FontWeight.bold : FontWeight.w600, color: sel ? Colors.white : c))]), selected: sel, selectedColor: c, backgroundColor: c.withOpacity(0.12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)), onSelected: (_) => setState(() => _activeTab = key)));
++    return Padding(padding: const EdgeInsets.only(left: AppSpacing.sm), child: ChoiceChip(label: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 14, color: sel ? Colors.white : c), const SizedBox(width: 6), Text(label, style: GoogleFonts.cairo(fontSize: AppType.caption, fontWeight: sel ? FontWeight.bold : FontWeight.w600, color: sel ? Colors.white : c))]), selected: sel, selectedColor: c, backgroundColor: c.withValues(alpha: 0.12), shape: RoundedRectangleBorder(borderRadius: AppRadius.all(AppRadius.xxl)), onSelected: (_) { HapticFeedback.selectionClick(); setState(() => _activeTab = key); }));
+   }
+ 
+   Widget _statusChipPro(String key, String label, Color c) {
+     final sel = _statusFilter == key;
+-    return Padding(padding: const EdgeInsets.only(left: 6), child: ChoiceChip(label: Text(label, style: GoogleFonts.cairo(fontSize: 11, color: sel ? Colors.white : c)), selected: sel, selectedColor: c, backgroundColor: c.withOpacity(0.12), onSelected: (_) => setState(() => _statusFilter = key)));
++    return Padding(padding: const EdgeInsets.only(left: 6), child: ChoiceChip(label: Text(label, style: GoogleFonts.cairo(fontSize: AppType.caption, color: sel ? Colors.white : c)), selected: sel, selectedColor: c, backgroundColor: c.withValues(alpha: 0.12), onSelected: (_) { HapticFeedback.selectionClick(); setState(() => _statusFilter = key); }));
+   }
+ 
+   Widget _emptyPro() => const AppEmpty(
+@@ -815,16 +817,19 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
+     final canStart = _currentEmployeeId != null && task['AssignedTo'] == _currentEmployeeId && isPending;
+     final canComplete = _currentEmployeeId != null && task['AssignedTo'] == _currentEmployeeId && !isCompleted && task['Status'] != 'Cancelled';
+ 
+-    return GestureDetector(
+-      onTap: () => _showTaskDetail(task),
++    return Semantics(
++      button: true,
++      label: 'تكليف: ${task['TaskDescription'] ?? 'مهمة عامة'} — ${_statusText(task['Status'])}',
++      child: GestureDetector(
++      onTap: () { HapticFeedback.lightImpact(); _showTaskDetail(task); },
+       child: Container(
+       margin: const EdgeInsets.only(bottom: 14),
+-      decoration: BoxDecoration(color: AppColors.card(_isDark), borderRadius: BorderRadius.circular(18), border: Border.all(color: color.withOpacity(0.20)), boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 12, offset: const Offset(0, 4))]),
+-      child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
++      decoration: BoxDecoration(color: AppColors.card(_isDark), borderRadius: AppRadius.all(AppRadius.xl), border: Border.all(color: color.withValues(alpha: 0.20)), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 12, offset: const Offset(0, 4))]),
++      child: Padding(padding: const EdgeInsets.all(AppSpacing.lg), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+-          Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(12)), child: Icon(isCompleted ? Icons.check_circle_rounded : (isInProgress ? Icons.play_circle_rounded : Icons.assignment_rounded), color: color, size: 20)),
++          Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: AppRadius.all(AppRadius.sm)), child: Icon(isCompleted ? Icons.check_circle_rounded : (isInProgress ? Icons.play_circle_rounded : Icons.assignment_rounded), color: color, size: 20)),
+           const SizedBox(width: 12),
+-          Expanded(child: Text(task['TaskDescription'] ?? 'مهمة عامة', style: GoogleFonts.cairo(fontWeight: FontWeight.w800, fontSize: 14, height: 1.4))),
++          Expanded(child: Text(task['TaskDescription'] ?? 'مهمة عامة', style: GoogleFonts.cairo(fontWeight: FontWeight.w800, fontSize: AppType.body, height: 1.4))),
+           const SizedBox(width: 8),
+           StatusBadge(label: _statusText(task['Status']), color: color),
+         ]),
+@@ -832,7 +837,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
+         Wrap(spacing: 6, runSpacing: 6, children: [
+           _chipPro(_priorityColor(task['Priority']), _priorityText(task['Priority']), Icons.flag_rounded),
+           _chipPro(Colors.grey, _sourceText(task['AssignmentSource']), Icons.person_rounded),
+-          if (task['TaskTypeNameAr'] != null) _chipPro(Colors.blue, '${task['TaskTypeNameAr']}', Icons.category_rounded),
++          if (task['TaskTypeNameAr'] != null) _chipPro(AppPalette.blue500, '${task['TaskTypeNameAr']}', Icons.category_rounded),
+           if (task['AcknowledgedAt'] != null) _chipPro(Colors.teal, 'تم الاستلام', Icons.visibility_rounded),
+         ]),
+         // الشريحة الذهبية للمستند المرتبط — تنقل العميل لملفه
+@@ -844,29 +849,30 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
+           ),
+         ],
+         const SizedBox(height: 12),
+-        Divider(height: 1, color: Colors.black.withOpacity(0.06)),
++        Divider(height: 1, color: Colors.black.withValues(alpha: 0.06)),
+         const SizedBox(height: 12),
+         _infoPro(Icons.badge_rounded, 'المكلف', '${task['AssignedToName'] ?? 'غير محدد'}'),
+         _infoPro(Icons.person_outline_rounded, 'أنشئت بواسطة', '${task['CreatedBy'] ?? '—'}'),
+         _infoPro(Icons.event_rounded, 'التنفيذ', '${_fmtDate(task['DueDate'])} ${task['DueTime'] != null ? '- ${task['DueTime']}' : ''}'),
+-        if (task['StartNotes'] != null && isInProgress) Container(margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.blue.withOpacity(0.08), borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.blue.withOpacity(0.18))), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.play_arrow_rounded, size: 16, color: Colors.blue), const SizedBox(width: 6), Expanded(child: Text('بدأ التنفيذ: ${task['StartNotes']}', style: GoogleFonts.cairo(fontSize: 12, color: Colors.blue.shade800)))])),
+-        if (task['CompletionNotes'] != null && isCompleted) Container(margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.green.withOpacity(0.08), borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.green.withOpacity(0.18))), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.check_rounded, size: 16, color: Colors.green), const SizedBox(width: 6), Expanded(child: Text('تم التنفيذ: ${task['CompletionNotes']}', style: GoogleFonts.cairo(fontSize: 12, color: Colors.green.shade800)))])),
++        if (task['StartNotes'] != null && isInProgress) Container(margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.blue.withValues(alpha: 0.08), borderRadius: AppRadius.all(AppRadius.sm), border: Border.all(color: Colors.blue.withValues(alpha: 0.18))), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.play_arrow_rounded, size: 16, color: AppPalette.blue500), const SizedBox(width: 6), Expanded(child: Text('بدأ التنفيذ: ${task['StartNotes']}', style: GoogleFonts.cairo(fontSize: AppType.caption, color: Colors.blue.shade800)))])),
++        if (task['CompletionNotes'] != null && isCompleted) Container(margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.green.withValues(alpha: 0.08), borderRadius: AppRadius.all(AppRadius.sm), border: Border.all(color: Colors.green.withValues(alpha: 0.18))), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.check_rounded, size: 16, color: AppPalette.green500), const SizedBox(width: 6), Expanded(child: Text('تم التنفيذ: ${task['CompletionNotes']}', style: GoogleFonts.cairo(fontSize: AppType.caption, color: Colors.green.shade800)))])),
+         if (canStart || canComplete) ...[
+           const SizedBox(height: 14),
+           Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+-            if (canStart) OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: Colors.blue, side: BorderSide(color: Colors.blue.withOpacity(0.4)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))), onPressed: () => _startTask(task['TaskID']), icon: const Icon(Icons.play_arrow_rounded, size: 18), label: Text('بدء التنفيذ', style: GoogleFonts.cairo(fontSize: 12))),
++            if (canStart) OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: AppPalette.blue500, side: BorderSide(color: Colors.blue.withValues(alpha: 0.4)), shape: RoundedRectangleBorder(borderRadius: AppRadius.all(AppRadius.sm))), onPressed: () => _startTask(task['TaskID']), icon: const Icon(Icons.play_arrow_rounded, size: 18), label: Text('بدء التنفيذ', style: GoogleFonts.cairo(fontSize: AppType.caption))),
+             if (canStart && canComplete) const SizedBox(width: 8),
+-            if (canComplete) ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: Colors.green.shade700, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))), onPressed: () => _completeTask(task['TaskID']), icon: const Icon(Icons.check_rounded, size: 18), label: Text('تم التنفيذ', style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold))),
++            if (canComplete) ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: Colors.green.shade700, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: AppRadius.all(AppRadius.sm))), onPressed: () => _completeTask(task['TaskID']), icon: const Icon(Icons.check_rounded, size: 18), label: Text('تم التنفيذ', style: GoogleFonts.cairo(fontSize: AppType.caption, fontWeight: FontWeight.bold))),
+           ]),
+         ],
+       ])),
+       ),
++    ),
+     );
+   }
+ 
+-  Widget _chipPro(Color c, String text, IconData icon) => Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: c.withOpacity(0.10), borderRadius: BorderRadius.circular(10), border: Border.all(color: c.withOpacity(0.20))), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 12, color: c), const SizedBox(width: 4), Text(text, style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.w700, color: c))]));
+-  Widget _infoPro(IconData icon, String label, String value) => Padding(padding: const EdgeInsets.only(bottom: 6), child: Row(children: [Icon(icon, size: 14, color: AppColors.textSecondary(_isDark)), const SizedBox(width: 6), SizedBox(width: 90, child: Text('$label:', style: GoogleFonts.cairo(fontSize: 11, color: AppColors.textSecondary(_isDark), fontWeight: FontWeight.w700))), Expanded(child: Text(value, style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis))]));
+-  InputDecoration _inputDeco(String label, IconData icon) => InputDecoration(labelText: label, labelStyle: GoogleFonts.cairo(fontSize: 13), prefixIcon: Icon(icon, size: 18, color: AppColors.gold), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), filled: true, fillColor: AppColors.card(_isDark), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12));
++  Widget _chipPro(Color c, String text, IconData icon) => Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: c.withValues(alpha: 0.10), borderRadius: AppRadius.all(AppRadius.sm), border: Border.all(color: c.withValues(alpha: 0.20))), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 12, color: c), const SizedBox(width: 4), Text(text, style: GoogleFonts.cairo(fontSize: AppType.caption, fontWeight: FontWeight.w700, color: c))]));
++  Widget _infoPro(IconData icon, String label, String value) => Padding(padding: const EdgeInsets.only(bottom: 6), child: Row(children: [Icon(icon, size: 14, color: AppColors.textSecondary(_isDark)), const SizedBox(width: 6), SizedBox(width: 90, child: Text('$label:', style: GoogleFonts.cairo(fontSize: AppType.caption, color: AppColors.textSecondary(_isDark), fontWeight: FontWeight.w700))), Expanded(child: Text(value, style: GoogleFonts.cairo(fontSize: AppType.caption, fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis))]));
++  InputDecoration _inputDeco(String label, IconData icon) => InputDecoration(labelText: label, labelStyle: GoogleFonts.cairo(fontSize: AppType.body), prefixIcon: Icon(icon, size: 18, color: AppColors.gold), border: OutlineInputBorder(borderRadius: AppRadius.all(AppRadius.sm)), filled: true, fillColor: AppColors.card(_isDark), contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md));
+ }
+ 
+ // ═══════════════════════════════════════════════════════════
+@@ -931,8 +937,8 @@ class _TaskThreadState extends State<_TaskThread> {
+     final ok = await showDialog<bool>(
+       context: context,
+       builder: (c) => StatefulBuilder(builder: (c, setDlg) => AlertDialog(
+-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+-        title: Text('مناداة زميل (@)', style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 14)),
++        shape: RoundedRectangleBorder(borderRadius: AppRadius.all(AppRadius.lg)),
++        title: Text('مناداة زميل (@)', style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: AppType.body)),
+         content: SizedBox(width: double.maxFinite, child: ListView(
+           shrinkWrap: true,
+           children: widget.employees.map((e) {
+@@ -941,7 +947,7 @@ class _TaskThreadState extends State<_TaskThread> {
+             return CheckboxListTile(
+               dense: true,
+               value: selected.contains(id),
+-              title: Text(e['FullName'] ?? '', style: GoogleFonts.cairo(fontSize: 12)),
++              title: Text(e['FullName'] ?? '', style: GoogleFonts.cairo(fontSize: AppType.caption)),
+               onChanged: (v) => setDlg(() => v == true ? selected.add(id) : selected.remove(id)),
+             );
+           }).toList(),
+@@ -1004,55 +1010,55 @@ class _TaskThreadState extends State<_TaskThread> {
+       Row(children: [
+         Icon(Icons.forum_rounded, size: 16, color: AppColors.gold),
+         const SizedBox(width: 6),
+-        Text('النقاش والتقدم', style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13)),
++        Text('النقاش والتقدم', style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: AppType.body)),
+       ]),
+       const SizedBox(height: 10),
+       if (_loading)
+-        const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(strokeWidth: 2)))
++        const Center(child: Padding(padding: EdgeInsets.all(AppSpacing.md), child: CircularProgressIndicator(strokeWidth: 2)))
+       else if (_error != null)
+-        Text(_error!, style: GoogleFonts.cairo(fontSize: 11, color: Colors.red))
++        Text(_error!, style: GoogleFonts.cairo(fontSize: AppType.caption, color: AppPalette.red500))
+       else if (_comments.isEmpty)
+-        Text('لا توجد تعليقات بعد — كن أول من يضيف تحديثًا.', style: GoogleFonts.cairo(fontSize: 11, color: Colors.grey))
++        Text('لا توجد تعليقات بعد — كن أول من يضيف تحديثًا.', style: GoogleFonts.cairo(fontSize: AppType.caption, color: Colors.grey))
+       else
+         ..._comments.map((c) {
+           final isProgress = c['Kind'] == 'Progress';
+           final mentions = (c['MentionedNames'] as List?) ?? const [];
+           return Container(
+-            margin: const EdgeInsets.only(bottom: 8),
++            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+             padding: const EdgeInsets.all(10),
+             decoration: BoxDecoration(
+-              color: isProgress ? Colors.blue.withOpacity(0.06) : Colors.grey.withOpacity(0.06),
+-              borderRadius: BorderRadius.circular(10),
+-              border: Border.all(color: (isProgress ? Colors.blue : Colors.grey).withOpacity(0.15)),
++              color: isProgress ? Colors.blue.withValues(alpha: 0.06) : Colors.grey.withValues(alpha: 0.06),
++              borderRadius: AppRadius.all(AppRadius.sm),
++              border: Border.all(color: (isProgress ? AppPalette.blue500 : Colors.grey).withValues(alpha: 0.15)),
+             ),
+             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+               Row(children: [
+-                Icon(isProgress ? Icons.trending_up_rounded : Icons.chat_bubble_outline_rounded, size: 13, color: isProgress ? Colors.blue : Colors.grey),
++                Icon(isProgress ? Icons.trending_up_rounded : Icons.chat_bubble_outline_rounded, size: 13, color: isProgress ? AppPalette.blue500 : Colors.grey),
+                 const SizedBox(width: 5),
+-                Expanded(child: Text('${c['AuthorName'] ?? c['AuthorUserName'] ?? ''}', style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold))),
+-                Text(isProgress ? 'تحديث تقدم' : 'تعليق', style: GoogleFonts.cairo(fontSize: 10, color: isProgress ? Colors.blue : Colors.grey)),
++                Expanded(child: Text('${c['AuthorName'] ?? c['AuthorUserName'] ?? ''}', style: GoogleFonts.cairo(fontSize: AppType.caption, fontWeight: FontWeight.bold))),
++                Text(isProgress ? 'تحديث تقدم' : 'تعليق', style: GoogleFonts.cairo(fontSize: AppType.micro, color: isProgress ? AppPalette.blue500 : Colors.grey)),
+                 const SizedBox(width: 6),
+-                Text(_fmtDateTime(c['CreatedAt']), style: GoogleFonts.cairo(fontSize: 10, color: Colors.grey)),
++                Text(_fmtDateTime(c['CreatedAt']), style: GoogleFonts.cairo(fontSize: AppType.micro, color: Colors.grey)),
+               ]),
+               const SizedBox(height: 5),
+-              Text('${c['Body'] ?? ''}', style: GoogleFonts.cairo(fontSize: 12, height: 1.5)),
++              Text('${c['Body'] ?? ''}', style: GoogleFonts.cairo(fontSize: AppType.caption, height: 1.5)),
+               if (mentions.isNotEmpty)
+-                Padding(padding: const EdgeInsets.only(top: 5), child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), decoration: BoxDecoration(color: AppColors.gold.withOpacity(0.15), borderRadius: BorderRadius.circular(8)), child: Text('📣 ${mentions.join('، ')}', style: GoogleFonts.cairo(fontSize: 10, color: AppColors.navy, fontWeight: FontWeight.w700)))),
++                Padding(padding: const EdgeInsets.only(top: 5), child: Container(padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 3), decoration: BoxDecoration(color: AppColors.gold.withValues(alpha: 0.15), borderRadius: AppRadius.all(AppRadius.xs)), child: Text('📣 ${mentions.join('، ')}', style: GoogleFonts.cairo(fontSize: AppType.micro, color: AppColors.navy, fontWeight: FontWeight.w700)))),
+             ]),
+           );
+         }),
+       const SizedBox(height: 8),
+       Row(children: [
+-        ChoiceChip(label: Text('تعليق', style: GoogleFonts.cairo(fontSize: 11)), selected: _kind == 'Comment', onSelected: (_) => setState(() => _kind = 'Comment')),
++        ChoiceChip(label: Text('تعليق', style: GoogleFonts.cairo(fontSize: AppType.caption)), selected: _kind == 'Comment', onSelected: (_) => setState(() => _kind = 'Comment')),
+         const SizedBox(width: 6),
+-        ChoiceChip(label: Text('تحديث تقدم', style: GoogleFonts.cairo(fontSize: 11)), selected: _kind == 'Progress', onSelected: (_) => setState(() => _kind = 'Progress')),
++        ChoiceChip(label: Text('تحديث تقدم', style: GoogleFonts.cairo(fontSize: AppType.caption)), selected: _kind == 'Progress', onSelected: (_) => setState(() => _kind = 'Progress')),
+         const Spacer(),
+         IconButton(onPressed: _pickMentions, icon: Icon(Icons.alternate_email_rounded, size: 18, color: _mentionIds.isEmpty ? Colors.grey : AppColors.gold), tooltip: 'مناداة'),
+       ]),
+       if (_mentionNames.isNotEmpty)
+-        Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('المذكورون: ${_mentionNames.join('، ')}', style: GoogleFonts.cairo(fontSize: 10, color: AppColors.gold))),
++        Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('المذكورون: ${_mentionNames.join('، ')}', style: GoogleFonts.cairo(fontSize: AppType.micro, color: AppColors.gold))),
+       Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+-        Expanded(child: TextField(controller: _bodyCtrl, maxLines: 3, maxLength: 2000, style: GoogleFonts.cairo(fontSize: 12), decoration: InputDecoration(hintText: 'اكتب تعليقًا أو تحديث تقدم...', hintStyle: GoogleFonts.cairo(fontSize: 11), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.all(10)))),
++        Expanded(child: TextField(controller: _bodyCtrl, maxLines: 3, maxLength: 2000, style: GoogleFonts.cairo(fontSize: AppType.caption), decoration: InputDecoration(hintText: 'اكتب تعليقًا أو تحديث تقدم...', hintStyle: GoogleFonts.cairo(fontSize: AppType.caption), border: OutlineInputBorder(borderRadius: AppRadius.all(AppRadius.sm)), contentPadding: const EdgeInsets.all(10)))),
+         const SizedBox(width: 8),
+         IconButton(
+           onPressed: _sending ? null : _send,

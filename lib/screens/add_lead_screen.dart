@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import '../services/app_colors.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -154,19 +155,11 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
 
     // ── تحقق إجباري: المصدر وتاريخ المتابعة مطلوب ──
     if (_selectedSource == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('⚠️ مصدر التواصل مطلوب - اختر من قائمة المصادر', style: GoogleFonts.cairo()),
-        backgroundColor: Colors.orange.shade700,
-        behavior: SnackBarBehavior.floating,
-      ));
+      AppSnackbar.show(context, '⚠️ مصدر التواصل مطلوب - اختر من قائمة المصادر', type: AppSnackType.warning);
       return;
     }
     if (_nextFollowUp == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('⚠️ تاريخ المتابعة مطلوب - إجباري', style: GoogleFonts.cairo()),
-        backgroundColor: Colors.orange.shade700,
-        behavior: SnackBarBehavior.floating,
-      ));
+      AppSnackbar.show(context, '⚠️ تاريخ المتابعة مطلوب - إجباري', type: AppSnackType.warning);
       return;
     }
 
@@ -203,30 +196,14 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       if (!mounted) return;
 
       final ok = result['success'] == true;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            ok
+      AppSnackbar.show(context, ok
                 ? '✅ تم إنشاء الـ Lead بنجاح${result['leadId'] != null ? ' — #${result['leadId']}' : ''}'
-                : (result['message']?.toString() ?? 'حدث خطأ'),
-            style: GoogleFonts.cairo(fontSize: 13),
-          ),
-          backgroundColor: ok ? AppColors.success : AppColors.error,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      );
+                : (result['message']?.toString() ?? 'حدث خطأ'), type: AppSnackbar.typeFor(ok ? AppColors.success : AppColors.error), backgroundColor: ok ? AppColors.success : AppColors.error);
 
       if (ok) Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('خطأ: $e', style: GoogleFonts.cairo(fontSize: 13)),
-          backgroundColor: AppColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      AppSnackbar.show(context, 'خطأ: $e', type: AppSnackType.error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -676,12 +653,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
   Future<void> _openWhatsApp(String phone) async {
     var digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('اكتب رقم الهاتف الأول ثم اضغط واتساب'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      AppSnackbar.show(context, 'اكتب رقم الهاتف الأول ثم اضغط واتساب');
       return;
     }
     if (digits.startsWith('0')) digits = '2$digits'; // 01x → 201x
@@ -696,12 +668,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('تعذر فتح واتساب: $e'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      AppSnackbar.show(context, 'تعذر فتح واتساب: $e');
     }
   }
 

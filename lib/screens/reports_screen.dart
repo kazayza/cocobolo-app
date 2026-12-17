@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -68,25 +69,25 @@ class _ReportsScreenState extends State<ReportsScreen> {
               _ReportItem(
                 title: 'مبيعات اليوم',
                 icon: Icons.today,
-                color: const Color(0xFF4CAF50),
+                color: AppPalette.green500,
                 onTap: () => _showComingSoon('تقرير مبيعات اليوم'),
               ),
               _ReportItem(
                 title: 'مبيعات الشهر',
                 icon: Icons.calendar_month,
-                color: const Color(0xFF2196F3),
+                color: AppPalette.blue500,
                 onTap: () => _showComingSoon('تقرير مبيعات الشهر'),
               ),
               _ReportItem(
                 title: 'أفضل المنتجات',
                 icon: Icons.star,
-                color: const Color(0xFFFF9800),
+                color: AppPalette.orange500,
                 onTap: () => _showComingSoon('تقرير أفضل المنتجات'),
               ),
               _ReportItem(
                 title: 'تحليلات المبيعات',
                 icon: Icons.analytics,
-                color: const Color(0xFF9C27B0),
+                color: AppPalette.purple500,
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -108,25 +109,25 @@ class _ReportsScreenState extends State<ReportsScreen> {
               _ReportItem(
                 title: 'أرصدة العملاء',
                 icon: Icons.account_balance_wallet,
-                color: const Color(0xFF00BCD4),
+                color: AppPalette.cyan500,
                 onTap: () => _showComingSoon('تقرير أرصدة العملاء'),
               ),
               _ReportItem(
                 title: 'كشف حساب عميل',
                 icon: Icons.receipt_long,
-                color: const Color(0xFF8BC34A),
+                color: AppPalette.lightGreen600,
                 onTap: () => _showComingSoon('كشف حساب عميل'),
               ),
               _ReportItem(
                 title: 'العملاء الجدد',
                 icon: Icons.person_add,
-                color: const Color(0xFF3F51B5),
+                color: AppPalette.indigo500,
                 onTap: () => _showComingSoon('تقرير العملاء الجدد'),
               ),
               _ReportItem(
                 title: 'تحليل العملاء',
                 icon: Icons.pie_chart,
-                color: const Color(0xFFE91E63),
+                color: AppPalette.pink500,
                 onTap: () => _showComingSoon('تحليل العملاء'),
               ),
             ]),
@@ -206,7 +207,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               _ReportItem(
                 title: 'حركة الخزينة',
                 icon: Icons.swap_horiz,
-                color: const Color(0xFF607D8B),
+                color: AppPalette.blueGrey500,
                 onTap: () {
                   Navigator.push(
                     context,
@@ -222,7 +223,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               _ReportItem(
                 title: 'مؤشرات الخزينة',
                 icon: Icons.analytics,
-                color: const Color(0xFF795548),
+                color: AppPalette.brown500,
                 onTap: () {
                   Navigator.push(
                     context,
@@ -331,13 +332,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   void _showComingSoon(String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$feature - قريباً! 🚀', style: GoogleFonts.cairo()),
-        backgroundColor: AppColors.navy,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    AppSnackbar.show(context, '$feature - قريباً! 🚀', type: AppSnackType.info, backgroundColor: AppColors.navy);
   }
 }
 

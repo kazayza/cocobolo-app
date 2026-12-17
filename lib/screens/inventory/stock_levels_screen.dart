@@ -8,7 +8,6 @@ import '../../services/design_tokens.dart';
 import '../../widgets/design_kit.dart';
 import '../../services/inventory_service.dart';
 import '../../services/theme_service.dart';
-import '../../widgets/inventory_design.dart';
 import 'stock_entry_screen.dart';
 import '../../widgets/app_drawer.dart';
 
@@ -318,7 +317,7 @@ class _StockLevelsScreenState extends State<StockLevelsScreen> {
                                 filled: true,
                                 fillColor: _isDark
                                     ? Colors.white.withValues(alpha: 0.04)
-                                    : const Color(0xFFF6F8FA),
+                                    : AppPalette.slate50b,
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
                                   borderSide: BorderSide.none,
@@ -438,7 +437,7 @@ class _StockLevelsScreenState extends State<StockLevelsScreen> {
         contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         prefixIcon: const Icon(Icons.business_rounded, size: 18),
         filled: true,
-        fillColor: _isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF6F8FA),
+        fillColor: _isDark ? Colors.white.withValues(alpha: 0.04) : AppPalette.slate50b,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
           borderSide: BorderSide.none,
@@ -477,7 +476,7 @@ class _StockLevelsScreenState extends State<StockLevelsScreen> {
         contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         prefixIcon: const Icon(Icons.warehouse_rounded, size: 18),
         filled: true,
-        fillColor: _isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF6F8FA),
+        fillColor: _isDark ? Colors.white.withValues(alpha: 0.04) : AppPalette.slate50b,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
           borderSide: BorderSide.none,

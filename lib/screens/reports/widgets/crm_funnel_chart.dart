@@ -38,7 +38,7 @@ class _CrmFunnelChartState extends State<CrmFunnelChart> {
             CrmSectionHeader(
               title: 'مراحل المبيعات',
               icon: Icons.filter_alt_rounded,
-              iconColor: const Color(0xFF7C4DFF),
+              iconColor: AppPalette.violetA200,
               subtitle: 'إجمالي: $totalCount فرصة',
               isDark: widget.isDark,
             ),
@@ -214,7 +214,7 @@ class _CrmFunnelChartState extends State<CrmFunnelChart> {
 
   // === تفاصيل العنصر المختار ===
   Widget _buildSelectedDetails(FunnelItem item) {
-    final barColor = _parseColor(item.stageColor) ?? const Color(0xFF42A5F5);
+    final barColor = _parseColor(item.stageColor) ?? AppPalette.blue400;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -343,7 +343,7 @@ class _CrmFunnelChartState extends State<CrmFunnelChart> {
             '💰',
             'المتوقعة',
             _formatCurrency(totalExpected),
-            const Color(0xFF42A5F5),
+            AppPalette.blue400,
           ),
           Container(
             width: 1,
@@ -354,7 +354,7 @@ class _CrmFunnelChartState extends State<CrmFunnelChart> {
             '💵',
             'الفعلية',
             _formatCurrency(totalActual),
-            const Color(0xFF66BB6A),
+            AppPalette.green400,
           ),
           Container(
             width: 1,
@@ -421,13 +421,13 @@ class _CrmFunnelChartState extends State<CrmFunnelChart> {
 
   Color _getDefaultColor(int index) {
     const colors = [
-      Color(0xFF42A5F5),
-      Color(0xFF66BB6A),
-      Color(0xFFFFCA28),
-      Color(0xFFEF5350),
-      Color(0xFF7E57C2),
-      Color(0xFF26A69A),
-      Color(0xFFFF7043),
+      AppPalette.blue400,
+      AppPalette.green400,
+      AppPalette.amber400,
+      AppPalette.red400,
+      AppPalette.deepPurple400,
+      AppPalette.teal400,
+      AppPalette.deepOrange400,
     ];
     return colors[index % colors.length];
   }

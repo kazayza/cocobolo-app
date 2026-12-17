@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_snackbar.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/network/api_client.dart';
@@ -275,13 +276,7 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
   }
 
   void _snack(String message, {bool error = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor:
-            error ? (_isDark ? AppColors.errorLight : AppColors.error) : null,
-      ),
-    );
+    AppSnackbar.show(context, message, type: AppSnackbar.typeFor(error ? (_isDark ? AppColors.errorLight : AppColors.error) : null), backgroundColor: error ? (_isDark ? AppColors.errorLight : AppColors.error) : null);
   }
 
   /// وقت من حقل نصي: فارغ = null، وصيغة غير صالحة ترفع رسالة عربية.

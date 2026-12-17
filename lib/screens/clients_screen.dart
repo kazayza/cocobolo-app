@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '../services/app_colors.dart';
 import 'package:flutter/services.dart';
@@ -460,15 +461,7 @@ Widget _buildSortOption(String value, String label, IconData icon) {
 
       if (!mounted) return;
       final count = res.headers['x-export-count'];
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            count != null ? 'تم تصدير $count سجل بنجاح' : 'تم التصدير بنجاح',
-          ),
-          backgroundColor: AppColors.success,
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      AppSnackbar.show(context, count != null ? 'تم تصدير $count سجل بنجاح' : 'تم التصدير بنجاح', type: AppSnackType.success, duration: const Duration(seconds: 2));
       await SharePlus.instance.share(ShareParams(
         files: <XFile>[XFile(file.path, mimeType: 'text/csv')],
         text: 'تصدير العملاء',
@@ -482,12 +475,7 @@ Widget _buildSortOption(String value, String label, IconData icon) {
   }
 
   void _showErrorSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.cairo()),
-        backgroundColor: AppColors.error,
-      ),
-    );
+    AppSnackbar.show(context, message, type: AppSnackType.error);
   }
   
   // ✅ دالة الاتصال
@@ -537,13 +525,7 @@ Future<void> _openWhatsApp(String phoneNumber) async {
 // ✅ دالة نسخ الرقم
 void _copyToClipboard(String text) {
   Clipboard.setData(ClipboardData(text: text));
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text('تم نسخ: $text', style: GoogleFonts.cairo()),
-      backgroundColor: AppColors.success,
-      duration: const Duration(seconds: 2),
-    ),
-  );
+  AppSnackbar.show(context, 'تم نسخ: $text', type: AppSnackType.success, duration: const Duration(seconds: 2));
 }
 
  @override
@@ -1340,28 +1322,13 @@ Widget _buildEmptyState() {
       final result = jsonDecode(res.body);
 
       if (result['success'] == true) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('تم الحذف بنجاح', style: GoogleFonts.cairo()),
-            backgroundColor: AppColors.success,
-          ),
-        );
+        AppSnackbar.show(context, 'تم الحذف بنجاح', type: AppSnackType.success);
         _refreshAll();
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result['message'] ?? 'فشل في الحذف', style: GoogleFonts.cairo()),
-            backgroundColor: AppColors.error,
-          ),
-        );
+        AppSnackbar.show(context, result['message'] ?? 'فشل في الحذف', type: AppSnackType.error);
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('فشل في الحذف', style: GoogleFonts.cairo()),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      AppSnackbar.show(context, 'فشل في الحذف', type: AppSnackType.error);
     }
   }
 

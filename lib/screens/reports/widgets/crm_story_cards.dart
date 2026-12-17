@@ -121,16 +121,8 @@ class _CrmStoryCardsState extends State<CrmStoryCards> {
     final kpi = widget.kpi;
 
     return _buildGlassCard(
-      gradientColors: [
-        const Color(0xFF1A237E),
-        const Color(0xFF283593),
-        const Color(0xFF1A237E),
-      ],
-      gradientColorsLight: [
-        const Color(0xFF5C6BC0),
-        const Color(0xFF3F51B5),
-        const Color(0xFF5C6BC0),
-      ],
+      gradientColors: AppGradients.story(0, isDark: true),
+      gradientColorsLight: AppGradients.story(0, isDark: false),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -183,16 +175,8 @@ class _CrmStoryCardsState extends State<CrmStoryCards> {
     final kpi = widget.kpi;
 
     return _buildGlassCard(
-      gradientColors: [
-        const Color(0xFF1B5E20),
-        const Color(0xFF2E7D32),
-        const Color(0xFF1B5E20),
-      ],
-      gradientColorsLight: [
-        const Color(0xFF43A047),
-        const Color(0xFF2E7D32),
-        const Color(0xFF43A047),
-      ],
+      gradientColors: AppGradients.story(1, isDark: true),
+      gradientColorsLight: AppGradients.story(1, isDark: false),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -241,16 +225,8 @@ class _CrmStoryCardsState extends State<CrmStoryCards> {
     final kpi = widget.kpi;
 
     return _buildGlassCard(
-      gradientColors: [
-        const Color(0xFFE65100),
-        const Color(0xFFF57C00),
-        const Color(0xFFE65100),
-      ],
-      gradientColorsLight: [
-        const Color(0xFFFF9800),
-        const Color(0xFFF57C00),
-        const Color(0xFFFF9800),
-      ],
+      gradientColors: AppGradients.story(2, isDark: true),
+      gradientColorsLight: AppGradients.story(2, isDark: false),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -309,16 +285,8 @@ class _CrmStoryCardsState extends State<CrmStoryCards> {
     final kpi = widget.kpi;
 
     return _buildGlassCard(
-      gradientColors: [
-        const Color(0xFF4A148C),
-        const Color(0xFF7B1FA2),
-        const Color(0xFF4A148C),
-      ],
-      gradientColorsLight: [
-        const Color(0xFF9C27B0),
-        const Color(0xFF7B1FA2),
-        const Color(0xFF9C27B0),
-      ],
+      gradientColors: AppGradients.story(3, isDark: true),
+      gradientColorsLight: AppGradients.story(3, isDark: false),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -394,12 +362,8 @@ class _CrmStoryCardsState extends State<CrmStoryCards> {
     final hasAlerts = kpi.totalAlerts > 0;
 
     return _buildGlassCard(
-      gradientColors: hasAlerts
-          ? [const Color(0xFFB71C1C), const Color(0xFFD32F2F), const Color(0xFFB71C1C)]
-          : [const Color(0xFF1B5E20), const Color(0xFF2E7D32), const Color(0xFF1B5E20)],
-      gradientColorsLight: hasAlerts
-          ? [const Color(0xFFE53935), const Color(0xFFD32F2F), const Color(0xFFE53935)]
-          : [const Color(0xFF43A047), const Color(0xFF2E7D32), const Color(0xFF43A047)],
+      gradientColors: AppGradients.story(hasAlerts ? 4 : 1, isDark: true),
+      gradientColorsLight: AppGradients.story(hasAlerts ? 4 : 1, isDark: false),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -577,16 +541,8 @@ class _CrmStoryCardsState extends State<CrmStoryCards> {
     final kpi = widget.kpi;
 
     return _buildGlassCard(
-      gradientColors: [
-        const Color(0xFF004D40),
-        const Color(0xFF00695C),
-        const Color(0xFF004D40),
-      ],
-      gradientColorsLight: [
-        const Color(0xFF00897B),
-        const Color(0xFF00695C),
-        const Color(0xFF00897B),
-      ],
+      gradientColors: AppGradients.story(5, isDark: true),
+      gradientColorsLight: AppGradients.story(5, isDark: false),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

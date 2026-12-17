@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../widgets/app_snackbar.dart';
 
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -480,11 +481,7 @@ class _CustomerCareScreenState extends State<CustomerCareScreen> {
   }
 
   void _message(String text, {bool error = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(text, style: GoogleFonts.cairo()),
-      backgroundColor: error ? AppColors.error : AppColors.success,
-      behavior: SnackBarBehavior.floating,
-    ));
+    AppSnackbar.show(context, text, type: AppSnackbar.typeFor(error ? AppColors.error : AppColors.success), backgroundColor: error ? AppColors.error : AppColors.success);
   }
 
   @override

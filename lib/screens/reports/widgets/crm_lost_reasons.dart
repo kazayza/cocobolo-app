@@ -42,7 +42,7 @@ class _CrmLostReasonsState extends State<CrmLostReasons> {
             CrmSectionHeader(
               title: 'أسباب الخسارة',
               icon: Icons.cancel_rounded,
-              iconColor: const Color(0xFFEF5350),
+              iconColor: AppPalette.red400,
               subtitle: '$totalLost فرصة خاسرة',
               isDark: widget.isDark,
             ),
@@ -291,7 +291,7 @@ class _CrmLostReasonsState extends State<CrmLostReasons> {
                 '📊',
                 'متوسط/فرصة',
                 '${_formatCurrency(avgLostValue)} ج.م',
-                const Color(0xFFFF7043),
+                AppPalette.deepOrange400,
               ),
             ],
           ),
@@ -364,14 +364,14 @@ class _CrmLostReasonsState extends State<CrmLostReasons> {
 
   Color _getReasonColor(int index) {
     const colors = [
-      Color(0xFFEF5350),
-      Color(0xFFFF7043),
-      Color(0xFFFFCA28),
-      Color(0xFF42A5F5),
-      Color(0xFFAB47BC),
-      Color(0xFF26A69A),
-      Color(0xFF8D6E63),
-      Color(0xFF78909C),
+      AppPalette.red400,
+      AppPalette.deepOrange400,
+      AppPalette.amber400,
+      AppPalette.blue400,
+      AppPalette.purple400,
+      AppPalette.teal400,
+      AppPalette.brown400,
+      AppPalette.blueGrey400,
     ];
     return colors[index % colors.length];
   }

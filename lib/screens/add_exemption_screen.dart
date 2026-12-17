@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import 'package:intl/intl.dart';
 
 import '../core/network/api_client.dart';
@@ -165,13 +166,7 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
   }
 
   void _snack(String message, {bool error = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor:
-            error ? (_isDark ? AppColors.errorLight : AppColors.error) : null,
-      ),
-    );
+    AppSnackbar.show(context, message, type: AppSnackbar.typeFor(error ? (_isDark ? AppColors.errorLight : AppColors.error) : null), backgroundColor: error ? (_isDark ? AppColors.errorLight : AppColors.error) : null);
   }
 
   @override

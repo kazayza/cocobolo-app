@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../services/app_colors.dart';
 import '../../services/design_tokens.dart';
 import '../../widgets/design_kit.dart';
@@ -129,15 +130,11 @@ class _UserPermissionsScreenState extends State<UserPermissionsScreen> {
     if (!mounted) return;
     setState(() => _isSaving = false);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(result['message'] ?? 'تم الحفظ'),
-        backgroundColor: result['success'] == true
+    AppSnackbar.show(context, result['message'] ?? 'تم الحفظ', type: AppSnackbar.typeFor(result['success'] == true
             ? AppColors.success
-            : AppColors.error,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+            : AppColors.error), backgroundColor: result['success'] == true
+            ? AppColors.success
+            : AppColors.error);
   }
 
   Color _categoryColor(String? category) {
@@ -207,7 +204,7 @@ class _UserPermissionsScreenState extends State<UserPermissionsScreen> {
                     gradient: const LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [HomeAccent.indigo, Color(0xFF454E99)],
+                      colors: [HomeAccent.indigo, AppPalette.indigoDeep],
                     ),
                     borderRadius: BorderRadius.circular(AppRadius.sm),
                   ),

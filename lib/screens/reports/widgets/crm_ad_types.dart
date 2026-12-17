@@ -41,7 +41,7 @@ class _CrmAdTypesState extends State<CrmAdTypes> {
             CrmSectionHeader(
               title: 'أنواع الإعلانات',
               icon: Icons.campaign_rounded,
-              iconColor: const Color(0xFFFF7043),
+              iconColor: AppCharts.series(3),
               subtitle:
                   '$totalOpportunities فرصة من ${widget.adTypes.length} حملات',
               isDark: widget.isDark,
@@ -442,23 +442,12 @@ class _CrmAdTypesState extends State<CrmAdTypes> {
   }
 
   Color _getAdTypeColor(int index) {
-    const colors = [
-      Color(0xFFFF7043),
-      Color(0xFF42A5F5),
-      Color(0xFF66BB6A),
-      Color(0xFFAB47BC),
-      Color(0xFFFFCA28),
-      Color(0xFF26A69A),
-      Color(0xFFEC407A),
-      Color(0xFF5C6BC0),
-      Color(0xFF8D6E63),
-    ];
-    return colors[index % colors.length];
+    return AppCharts.series(index);
   }
 
   Color _getConversionColor(double rate) {
-    if (rate >= 50) return const Color(0xFF66BB6A);
-    if (rate >= 30) return const Color(0xFFFFCA28);
-    return const Color(0xFFEF5350);
+    if (rate >= 50) return AppColors.success;
+    if (rate >= 30) return AppColors.warning;
+    return AppColors.error;
   }
 }

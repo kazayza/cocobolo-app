@@ -96,6 +96,55 @@ class AppGradients {
     AppColors.navy,
     AppColors.navyLight,
   ];
+
+  // ── تدرجات بطاقات «ستوريز» التقارير الست — هوية ثابتة لكل قصة ──
+  // (بديل عن 34 لونًا الصلبة داخل crm_story_cards.dart)
+  static const List<List<Color>> _storyDark = [
+    [Color(0xFF1A237E), Color(0xFF283593), Color(0xFF1A237E)], // 0 أداء
+    [Color(0xFF1B5E20), Color(0xFF2E7D32), Color(0xFF1B5E20)], // 1 مالي
+    [Color(0xFFE65100), Color(0xFFF57C00), Color(0xFFE65100)], // 2 تسويق
+    [Color(0xFF4A148C), Color(0xFF7B1FA2), Color(0xFF4A148C)], // 3 متابعة
+    [Color(0xFFB71C1C), Color(0xFFD32F2F), Color(0xFFB71C1C)], // 4 تنبيهات
+    [Color(0xFF004D40), Color(0xFF00695C), Color(0xFF004D40)], // 5 تحليلي
+  ];
+
+  static const List<List<Color>> _storyLight = [
+    [Color(0xFF5C6BC0), Color(0xFF3F51B5), Color(0xFF5C6BC0)],
+    [Color(0xFF43A047), Color(0xFF2E7D32), Color(0xFF43A047)],
+    [Color(0xFFFF9800), Color(0xFFF57C00), Color(0xFFFF9800)],
+    [Color(0xFF9C27B0), Color(0xFF7B1FA2), Color(0xFF9C27B0)],
+    [Color(0xFFE53935), Color(0xFFD32F2F), Color(0xFFE53935)],
+    [Color(0xFF00897B), Color(0xFF00695C), Color(0xFF00897B)],
+  ];
+
+  /// تدرج القصة رقم [index] (0..5) بالنسخة الليلية أو النهارية.
+  static List<Color> story(int index, {required bool isDark}) =>
+      List.unmodifiable((isDark ? _storyDark : _storyLight)[index % 6]);
+}
+
+/// سُلّم مقاسات الخط الموحد — القيم الستة الوحيدة المسموحة للتطبيق.
+/// أي `fontSize` خارج هذا السلم يُستبدل برمز من هنا لضمان الاتساق
+/// عبر الـ140 شاشة (تنظيف تدريجي للقيم الصلبة البالغة 2,879).
+class AppType {
+  AppType._();
+
+  /// أرقام KPI الكبيرة والعناوين الرئيسية — 28/900
+  static const double display = 28;
+
+  /// عناوين الأقسام والترويسات الفرعية — 20/800
+  static const double titleLg = 20;
+
+  /// عناوين البطاقات والصفوف — 16/700
+  static const double title = 16;
+
+  /// النص الأساسي — 14/500
+  static const double body = 14;
+
+  /// النص الثانوي والوصف — 12/600
+  static const double caption = 12;
+
+  /// الشارات والنصوص الدقيقة — 10/600
+  static const double micro = 10;
 }
 
 /// ثيم نصي عربي موحد بمقاسات [AppTextStyles] — العائلة قابلة للاختيار

@@ -150,17 +150,17 @@ class _CashBoxDashboardScreenState extends State<CashBoxDashboardScreen> {
   Color _typeColor(String? type) {
     switch (type) {
       case 'SaleInvoice':
-        return const Color(0xFF43A047);
+        return AppPalette.green600;
       case 'PurchaseInvoice':
-        return const Color(0xFFFF9800);
+        return AppPalette.orange500;
       case 'Expense':
-        return const Color(0xFFE53935);
+        return AppPalette.red600;
       case 'Payroll':
-        return const Color(0xFF9C27B0);
+        return AppPalette.purple500;
       case 'ManualReceipt':
-        return const Color(0xFF26A69A);
+        return AppPalette.teal400;
       case 'ManualPayment':
-        return const Color(0xFFEF5350);
+        return AppPalette.red400;
       case 'OpeningBalance':
         return HomeAccent.gold;
       default:
@@ -535,12 +535,12 @@ class _HeroCard extends StatelessWidget {
           // اليوم
           Row(
             children: [
-              _miniStat('اليوم داخل', todayIn, const Color(0xFF81C784)),
-              _miniStat('اليوم خارج', todayOut, const Color(0xFFFF8A80)),
+              _miniStat('اليوم داخل', todayIn, AppPalette.green300),
+              _miniStat('اليوم خارج', todayOut, AppPalette.red200),
               _miniStat(
                 'صافي اليوم',
                 todayNet,
-                net >= 0 ? const Color(0xFF81C784) : const Color(0xFFFF8A80),
+                net >= 0 ? AppPalette.green300 : AppPalette.red200,
               ),
             ],
           ),
@@ -550,8 +550,8 @@ class _HeroCard extends StatelessWidget {
           // الشهر
           Row(
             children: [
-              _miniStat('الشهر داخل', monthIn, const Color(0xFF81C784)),
-              _miniStat('الشهر خارج', monthOut, const Color(0xFFFF8A80)),
+              _miniStat('الشهر داخل', monthIn, AppPalette.green300),
+              _miniStat('الشهر خارج', monthOut, AppPalette.red200),
             ],
           ),
         ],

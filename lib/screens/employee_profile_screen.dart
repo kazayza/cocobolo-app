@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
@@ -141,12 +142,7 @@ class _EmployeeProfileScreenState extends State<EmployeeProfileScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('فشل تحميل ملف الموظف'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      AppSnackbar.show(context, 'فشل تحميل ملف الموظف', type: AppSnackType.error);
     }
   }
 

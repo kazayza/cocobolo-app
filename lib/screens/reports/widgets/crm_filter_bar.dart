@@ -153,7 +153,7 @@ class CrmFilterBar extends StatelessWidget {
       filters.add(_ActiveFilter(
         icon: Icons.person,
         label: emp.fullName,
-        color: const Color(0xFF4CAF50),
+        color: AppPalette.green500,
       ));
     }
 
@@ -165,7 +165,7 @@ class CrmFilterBar extends StatelessWidget {
       filters.add(_ActiveFilter(
         icon: Icons.source,
         label: src.name,
-        color: const Color(0xFF2196F3),
+        color: AppPalette.blue500,
       ));
     }
 
@@ -177,7 +177,7 @@ class CrmFilterBar extends StatelessWidget {
       filters.add(_ActiveFilter(
         icon: Icons.stairs,
         label: stg.name,
-        color: const Color(0xFF9C27B0),
+        color: AppPalette.purple500,
       ));
     }
 
@@ -189,7 +189,7 @@ class CrmFilterBar extends StatelessWidget {
       filters.add(_ActiveFilter(
         icon: Icons.campaign,
         label: adt.name,
-        color: const Color(0xFFFF9800),
+        color: AppPalette.orange500,
       ));
     }
 

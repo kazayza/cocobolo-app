@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../widgets/app_snackbar.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -425,7 +426,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
   @override
   Widget build(BuildContext context) {
     final bgColor =
-        _isDark ? const Color(0xFF0B1120) : const Color(0xFFF1F5F9);
+        _isDark ? AppPalette.navyInk : AppPalette.slate100;
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -730,7 +731,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
 
   // 2️⃣ كارت العميل والفرصة البيعية (VIP Client & Opportunity Card)
   Widget _buildPartyAndOpportunityCard() {
-    final surface = _isDark ? const Color(0xFF1E293B) : Colors.white;
+    final surface = _isDark ? AppPalette.slate800 : Colors.white;
 
     return AppCard(
       color: surface,
@@ -939,7 +940,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
 
   // 3️⃣ شريط تحديد المخزن (Warehouse Compact Card)
   Widget _buildWarehouseCard() {
-    final surface = _isDark ? const Color(0xFF1E293B) : Colors.white;
+    final surface = _isDark ? AppPalette.slate800 : Colors.white;
     return AppCard(
       color: surface,
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -990,7 +991,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
 
   // 4️⃣ قسم الأصناف الحديث (Bento Quotation Items)
   Widget _buildItemsModernSection() {
-    final surface = _isDark ? const Color(0xFF1E293B) : Colors.white;
+    final surface = _isDark ? AppPalette.slate800 : Colors.white;
 
     return AppCard(
       color: surface,
@@ -1037,7 +1038,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                 decoration: BoxDecoration(
                   color: _isDark
                       ? Colors.white.withValues(alpha: 0.02)
-                      : const Color(0xFFF8FAFC),
+                      : AppPalette.slate50,
                   borderRadius: AppRadius.all(AppRadius.lg),
                   border: Border.all(
                     color: AppColors.gold.withValues(alpha: 0.35),
@@ -1083,7 +1084,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
       decoration: BoxDecoration(
         color: _isDark
             ? Colors.white.withValues(alpha: 0.03)
-            : const Color(0xFFF8FAFC),
+            : AppPalette.slate50,
         borderRadius: AppRadius.all(AppRadius.lg),
         border: Border.all(color: AppColors.divider(_isDark)),
       ),
@@ -1180,7 +1181,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 decoration: BoxDecoration(
-                  color: _isDark ? const Color(0xFF0F172A) : Colors.white,
+                  color: _isDark ? AppPalette.slate900 : Colors.white,
                   borderRadius: AppRadius.all(AppRadius.sm),
                   border: Border.all(color: AppColors.divider(_isDark)),
                 ),
@@ -1237,7 +1238,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: _isDark ? const Color(0xFF0F172A) : Colors.white,
+                    color: _isDark ? AppPalette.slate900 : Colors.white,
                     borderRadius: AppRadius.all(AppRadius.sm),
                     border: Border.all(color: AppColors.divider(_isDark)),
                   ),
@@ -1334,7 +1335,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
 
   // 5️⃣ ملخص الإيصال المالي والملاحظات (Receipt Totals Card)
   Widget _buildReceiptTotalsCard() {
-    final surface = _isDark ? const Color(0xFF1E293B) : Colors.white;
+    final surface = _isDark ? AppPalette.slate800 : Colors.white;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg + 2),
@@ -1436,7 +1437,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
       padding: const EdgeInsets.fromLTRB(
           AppSpacing.lg, AppSpacing.sm + 2, AppSpacing.lg, AppSpacing.md + 2),
       decoration: BoxDecoration(
-        color: _isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: _isDark ? AppPalette.slate800 : Colors.white,
         boxShadow: <BoxShadow>[
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.08),
@@ -1514,7 +1515,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
       filled: true,
       fillColor: _isDark
           ? Colors.white.withValues(alpha: 0.03)
-          : const Color(0xFFF8FAFC),
+          : AppPalette.slate50,
       border: OutlineInputBorder(
         borderRadius: AppRadius.all(AppRadius.md),
         borderSide: BorderSide(color: AppColors.divider(_isDark)),
@@ -1558,13 +1559,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
 
   void _message(String text, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(text, style: GoogleFonts.cairo()),
-        backgroundColor: error ? AppColors.error : AppColors.success,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    AppSnackbar.show(context, text, type: AppSnackbar.typeFor(error ? AppColors.error : AppColors.success), backgroundColor: error ? AppColors.error : AppColors.success);
   }
 }
 

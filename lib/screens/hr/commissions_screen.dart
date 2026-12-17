@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_snackbar.dart';
 import 'package:intl/intl.dart';
 
 import '../../services/app_colors.dart';
@@ -201,13 +202,7 @@ class _CommissionsScreenState extends State<CommissionsScreen> {
 
   void _snack(String message, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor:
-            error ? AppColors.classicError(_isDark) : AppColors.classicSuccess(_isDark),
-      ),
-    );
+    AppSnackbar.show(context, message, type: AppSnackbar.typeFor(error ? AppColors.classicError(_isDark) : AppColors.classicSuccess(_isDark)), backgroundColor: error ? AppColors.classicError(_isDark) : AppColors.classicSuccess(_isDark));
   }
 
   Future<void> _pickEmployee() async {

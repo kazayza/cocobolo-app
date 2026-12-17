@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_snackbar.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 
@@ -166,15 +167,11 @@ class _BroadcastNotificationScreenState
 
   void _showMsg(String message, bool isSuccess) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isSuccess
+    AppSnackbar.show(context, message, type: AppSnackbar.typeFor(isSuccess
             ? AppColors.success
-            : AppColors.error,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+            : AppColors.error), backgroundColor: isSuccess
+            ? AppColors.success
+            : AppColors.error);
   }
 
   @override

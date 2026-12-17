@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../widgets/app_snackbar.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -162,8 +163,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    AppSnackbar.show(context, message);
   }
 
   void _applyFilters() {

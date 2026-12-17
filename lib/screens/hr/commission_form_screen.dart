@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_snackbar.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
@@ -140,14 +141,11 @@ class _CommissionFormScreenState extends State<CommissionFormScreen> {
 
   void _snack(String message, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: error
+    AppSnackbar.show(context, message, type: AppSnackbar.typeFor(error
             ? AppColors.classicError(_isDark)
-            : AppColors.classicSuccess(_isDark),
-      ),
-    );
+            : AppColors.classicSuccess(_isDark)), backgroundColor: error
+            ? AppColors.classicError(_isDark)
+            : AppColors.classicSuccess(_isDark));
   }
 
   Future<void> _save() async {

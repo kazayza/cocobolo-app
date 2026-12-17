@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import 'dart:ui' as ui;
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -250,17 +251,7 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
     final ok = await FollowUpsService.completeLeadFollowUp(id, widget.username);
     setState(() => _busy = false);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          ok ? 'تم إنهاء متابعة الـ Lead' : 'تعذّر الإنهاء',
-          style: GoogleFonts.cairo(),
-        ),
-        backgroundColor: ok ? AppColors.success : AppColors.error,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
+    AppSnackbar.show(context, ok ? 'تم إنهاء متابعة الـ Lead' : 'تعذّر الإنهاء', type: AppSnackbar.typeFor(ok ? AppColors.success : AppColors.error), backgroundColor: ok ? AppColors.success : AppColors.error);
     if (ok) _load();
   }
 
@@ -491,7 +482,7 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
                 ),
                 const SizedBox(height: 10),
                 Row(children: [
-                  _headerStat('ليدز', _kpi('leads'), const Color(0xFFF472B6)),
+                  _headerStat('ليدز', _kpi('leads'), AppPalette.pink300),
                   const SizedBox(width: 8),
                   _headerStat('عملاء', _kpi('clients'), AppColors.infoLight),
                   const SizedBox(width: 8),
@@ -874,7 +865,7 @@ class _FollowUpCardPro extends StatelessWidget {
   String get _type => '${item['itemType'] ?? ''}';
 
   Color get _accent {
-    if (_isLead) return const Color(0xFFEC4899);
+    if (_isLead) return AppPalette.pinkV;
     if (_type == 'opportunity') return AppColors.info;
     return AppStatus.profit;
   }

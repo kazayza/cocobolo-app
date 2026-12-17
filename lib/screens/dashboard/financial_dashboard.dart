@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../services/app_colors.dart';
 import '../../services/design_tokens.dart';
 import '../../widgets/design_kit.dart';
@@ -142,12 +143,7 @@ Future<void> loadDashboardData() async {
     print('❌ خطأ في تحميل البيانات: $e');
     
     // عرض رسالة خطأ للمستخدم
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('فشل تحميل البيانات', style: GoogleFonts.cairo()),
-        backgroundColor: AppColors.error,
-      ),
-    );
+    AppSnackbar.show(context, 'فشل تحميل البيانات', type: AppSnackType.error);
   } finally {
     setState(() => isLoading = false);
   }
@@ -274,13 +270,13 @@ DateTimeRange _getDateRangeForPeriod(String period) {
     final List<String> names = [];
     final List<Color> colors = [
       AppColors.gold,
-      Color(0xFF4CAF50),
-      Color(0xFF2196F3),
-      Color(0xFF9C27B0),
-      Color(0xFFFF5722),
-      Color(0xFF00BCD4),
-      Color(0xFFF44336),
-      Color(0xFF3F51B5),
+      AppPalette.green500,
+      AppPalette.blue500,
+      AppPalette.purple500,
+      AppPalette.deepOrange500,
+      AppPalette.cyan500,
+      AppPalette.red500,
+      AppPalette.indigo500,
     ];
     
     double total = distribution.values.fold(0.0, (sum, amount) => sum + amount);
@@ -1526,10 +1522,10 @@ Widget _buildComparisonSection() {
   Color _getCategoryColor(int index) {
     final colors = [
       AppColors.gold,
-      Color(0xFF4CAF50),
-      Color(0xFF2196F3),
-      Color(0xFF9C27B0),
-      Color(0xFFFF5722),
+      AppPalette.green500,
+      AppPalette.blue500,
+      AppPalette.purple500,
+      AppPalette.deepOrange500,
     ];
     return colors[index % colors.length];
   }
@@ -1621,23 +1617,10 @@ Widget _buildComparisonSection() {
   // ==================== دوال المساعدة ====================
   
   void _exportReport() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'سيتم إضافة خيار التصدير قريباً',
-          style: GoogleFonts.cairo(),
-        ),
-        duration: Duration(seconds: 2),
-      ),
-    );
+    AppSnackbar.show(context, 'سيتم إضافة خيار التصدير قريباً', duration: Duration(seconds: 2));
   }
   
   void _shareReport() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('سيتم إضافة خيار المشاركة قريباً', style: GoogleFonts.cairo()),
-        duration: Duration(seconds: 2),
-      ),
-    );
+    AppSnackbar.show(context, 'سيتم إضافة خيار المشاركة قريباً', duration: Duration(seconds: 2));
   }
 }

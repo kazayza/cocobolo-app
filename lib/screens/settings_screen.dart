@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -105,13 +106,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       case 'admin':
         return HomeAccent.gold;
       case 'salesmanager':
-        return const Color(0xFF4CAF50);
+        return AppPalette.green500;
       case 'sales':
-        return const Color(0xFF2196F3);
+        return AppPalette.blue500;
       case 'accountmanager':
-        return const Color(0xFF9C27B0);
+        return AppPalette.purple500;
       default:
-        return const Color(0xFF607D8B);
+        return AppPalette.blueGrey500;
     }
   }
 
@@ -235,7 +236,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         : const [
                             HomeAccent.navy,
                             HomeAccent.navyLight,
-                            Color(0xFF2C4E77),
+                            AppPalette.navyDeep,
                           ],
                   ),
                 ),
@@ -342,13 +343,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       _buildNavigationTile(
                         icon: Icons.info_rounded,
                         title: 'عن التطبيق',
-                        color: const Color(0xFF43A047),
+                        color: AppPalette.green600,
                         onTap: () => _showAboutDialog(),
                       ),
                       _buildNavigationTile(
                         icon: Icons.system_update_rounded,
                         title: 'التحقق من التحديثات',
-                        color: const Color(0xFF3B82F6),
+                        color: AppPalette.blue500Tw,
                         onTap: _checkForUpdates,
                       ),
                     ],
@@ -972,16 +973,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!mounted) return;
 
     if (path != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('✅ تم حفظ الصورة الشخصية'),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(12)),
-          ),
-          margin: EdgeInsets.all(16),
-        ),
-      );
+      AppSnackbar.show(context, '✅ تم حفظ الصورة الشخصية');
     }
   }
 
@@ -1474,21 +1466,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         // مفيش تحديث → ديالوج مطمئن
         await _showNoUpdateDialog(info);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تعذر الاتصال بخادم التحديثات، تحقق من الإنترنت'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        AppSnackbar.show(context, 'تعذر الاتصال بخادم التحديثات، تحقق من الإنترنت');
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('خطأ في التحقق من التحديثات: $e'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      AppSnackbar.show(context, 'خطأ في التحقق من التحديثات: $e');
     } finally {
       if (mounted) setState(() => _checkingUpdate = false);
     }
@@ -1510,12 +1492,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: const Color(0xFF43A047).withValues(alpha: 0.12),
+                color: AppPalette.green600.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: const Icon(
                 Icons.check_circle_rounded,
-                color: Color(0xFF43A047),
+                color: AppPalette.green600,
                 size: 30,
               ),
             ),
@@ -1589,7 +1571,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w900,
-                          color: Color(0xFF43A047),
+                          color: AppPalette.green600,
                         ),
                       ),
                     ],

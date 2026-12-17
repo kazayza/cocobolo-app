@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_snackbar.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1065,27 +1066,11 @@ class _AppDrawerState extends State<AppDrawer> {
                   context: context, updateInfo: info);
             } else {
               // لا يوجد تحديث → رسالة مطمئنة
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    'أنت على أحدث إصدار ✅',
-                    style: GoogleFonts.cairo(),
-                  ),
-                  backgroundColor: AppColors.success,
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
+              AppSnackbar.show(context, 'أنت على أحدث إصدار ✅', type: AppSnackType.success);
             }
           } catch (e) {
             if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('تعذر التحقق من التحديثات',
-                    style: GoogleFonts.cairo()),
-                backgroundColor: AppColors.error,
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
+            AppSnackbar.show(context, 'تعذر التحقق من التحديثات', type: AppSnackType.error);
           }
         },
         child: Padding(

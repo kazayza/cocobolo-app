@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'app_snackbar.dart';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -290,11 +291,7 @@ Future<bool> showRecordDeliveryDialog(
                                 } catch (e) {
                                   setState(() => requesting = false);
                                   if (dialogContext.mounted) {
-                                    ScaffoldMessenger.of(dialogContext)
-                                        .showSnackBar(SnackBar(
-                                            content: Text('$e',
-                                                style:
-                                                    GoogleFonts.cairo())));
+                                    AppSnackbar.show(dialogContext, '$e');
                                   }
                                 }
                               },
@@ -511,22 +508,12 @@ Future<bool> showRecordDeliveryDialog(
                           eventGuid: eventGuid,
                         );
                         if (dialogContext.mounted) {
-                          ScaffoldMessenger.of(dialogContext).showSnackBar(
-                            SnackBar(
-                                content: Text(
-                                    '${res['message'] ?? 'تم تسجيل التسليمة'}',
-                                    style: GoogleFonts.cairo())),
-                          );
+                          AppSnackbar.show(dialogContext, '${res['message'] ?? 'تم تسجيل التسليمة'}');
                           Navigator.pop(dialogContext, true);
                         }
                       } catch (e) {
                         if (dialogContext.mounted) {
-                          ScaffoldMessenger.of(dialogContext).showSnackBar(
-                            SnackBar(
-                                content:
-                                    Text('$e', style: GoogleFonts.cairo()),
-                                backgroundColor: AppColors.error),
-                          );
+                          AppSnackbar.show(dialogContext, '$e', type: AppSnackType.error);
                         }
                       }
                     }

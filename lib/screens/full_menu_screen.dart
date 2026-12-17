@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -618,19 +619,7 @@ class _FullMenuScreenState extends State<FullMenuScreen> {
     if (screen != null) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => screen!));
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'هذه الشاشة قيد التطوير 🛠️',
-            style: GoogleFonts.cairo(),
-          ),
-          backgroundColor: AppColors.darkSurface,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-      );
+      AppSnackbar.show(context, 'هذه الشاشة قيد التطوير 🛠️', type: AppSnackType.info, backgroundColor: AppColors.darkSurface);
     }
   }
 }

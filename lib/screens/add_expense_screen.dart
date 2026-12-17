@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import 'package:intl/intl.dart';
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
@@ -194,15 +195,11 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   }
 
   void _showErrorSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.error),
-    );
+    AppSnackbar.show(context, message, type: AppSnackType.error);
   }
 
   void _showSuccessSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.success),
-    );
+    AppSnackbar.show(context, message, type: AppSnackType.success);
   }
 
   @override

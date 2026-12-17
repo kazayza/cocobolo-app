@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import '../services/app_colors.dart';
 import '../services/complaints_service.dart';
 import '../services/design_tokens.dart';
@@ -60,12 +61,7 @@ class _EscalateComplaintScreenState extends State<EscalateComplaintScreen> {
     } catch (e) {
       setState(() => _isLoading = false);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('فشل تحميل قائمة المدراء: $e'),
-            backgroundColor: AppColors.error,
-          ),
-        );
+        AppSnackbar.show(context, 'فشل تحميل قائمة المدراء: $e', type: AppSnackType.error);
       }
     }
   }
@@ -73,12 +69,7 @@ class _EscalateComplaintScreenState extends State<EscalateComplaintScreen> {
   Future<void> _escalate() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedEmployeeId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('يجب اختيار الموظف المراد التصعيد إليه'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      AppSnackbar.show(context, 'يجب اختيار الموظف المراد التصعيد إليه', type: AppSnackType.error);
       return;
     }
 
@@ -93,21 +84,11 @@ class _EscalateComplaintScreenState extends State<EscalateComplaintScreen> {
 
       if (mounted) {
         Navigator.pop(context, true); // رجع بنجاح
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تم تصعيد الشكوى بنجاح'),
-            backgroundColor: AppColors.success,
-          ),
-        );
+        AppSnackbar.show(context, 'تم تصعيد الشكوى بنجاح', type: AppSnackType.success);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('فشل تصعيد الشكوى: $e'),
-            backgroundColor: AppColors.error,
-          ),
-        );
+        AppSnackbar.show(context, 'فشل تصعيد الشكوى: $e', type: AppSnackType.error);
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);

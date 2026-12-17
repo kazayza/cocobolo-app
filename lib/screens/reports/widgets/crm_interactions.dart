@@ -32,7 +32,7 @@ class CrmInteractions extends StatelessWidget {
             CrmSectionHeader(
               title: 'تحليل التفاعلات',
               icon: Icons.forum_rounded,
-              iconColor: const Color(0xFF42A5F5),
+              iconColor: AppColors.info,
               subtitle: '${summary.totalInteractions} تفاعل',
               isDark: isDark,
             ),
@@ -96,14 +96,14 @@ class CrmInteractions extends StatelessWidget {
             '📊',
             'متوسط/فرصة',
             summary.avgPerOpportunity.toStringAsFixed(1),
-            const Color(0xFFFFCA28),
+            AppColors.warning,
           ),
           _buildStatDivider(),
           _buildStatItem(
             '🔄',
             'تحولات',
             '${summary.stageChanges}',
-            const Color(0xFFAB47BC),
+            AppCharts.series(4),
           ),
         ],
       ),
@@ -358,28 +358,11 @@ class CrmInteractions extends StatelessWidget {
 
   // === Helpers ===
   Color _getStatusColor(int index) {
-    const colors = [
-      Color(0xFF66BB6A),
-      Color(0xFF42A5F5),
-      Color(0xFFFFCA28),
-      Color(0xFFEF5350),
-      Color(0xFFAB47BC),
-      Color(0xFF26A69A),
-      Color(0xFFFF7043),
-    ];
-    return colors[index % colors.length];
+    return AppCharts.series(index);
   }
 
   Color _getSourceColor(int index) {
-    const colors = [
-      Color(0xFF26A69A),
-      Color(0xFF42A5F5),
-      Color(0xFFAB47BC),
-      Color(0xFFFF7043),
-      Color(0xFF66BB6A),
-      Color(0xFFFFCA28),
-    ];
-    return colors[index % colors.length];
+    return AppCharts.series(index);
   }
 
   String _getSourceEmoji(String? icon, String name) {

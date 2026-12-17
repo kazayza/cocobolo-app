@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../services/app_colors.dart';
@@ -374,13 +375,7 @@ class _AllAppsScreenState extends State<AllAppsScreen> {
         break;
 
       default:
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('قريباً: $formName', style: GoogleFonts.cairo()),
-            backgroundColor: Colors.grey[800],
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        AppSnackbar.show(context, 'قريباً: $formName', type: AppSnackbar.typeFor(Colors.grey[800]), backgroundColor: Colors.grey[800]);
         return;
     }
 

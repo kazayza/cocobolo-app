@@ -42,7 +42,7 @@ class _CrmCategoriesState extends State<CrmCategories> {
             CrmSectionHeader(
               title: 'تصنيفات الاهتمام',
               icon: Icons.category_rounded,
-              iconColor: const Color(0xFFAB47BC),
+              iconColor: AppCharts.series(4),
               subtitle:
                   '$totalOpportunities فرصة في ${widget.categories.length} تصنيفات',
               isDark: widget.isDark,
@@ -377,24 +377,12 @@ class _CrmCategoriesState extends State<CrmCategories> {
   }
 
   Color _getCategoryColor(int index) {
-    const colors = [
-      Color(0xFFAB47BC),
-      Color(0xFF42A5F5),
-      Color(0xFF66BB6A),
-      Color(0xFFFF7043),
-      Color(0xFFFFCA28),
-      Color(0xFF26A69A),
-      Color(0xFFEC407A),
-      Color(0xFF5C6BC0),
-      Color(0xFF8D6E63),
-      Color(0xFF78909C),
-    ];
-    return colors[index % colors.length];
+    return AppCharts.series(index);
   }
 
   Color _getConversionColor(double rate) {
-    if (rate >= 50) return const Color(0xFF66BB6A);
-    if (rate >= 30) return const Color(0xFFFFCA28);
-    return const Color(0xFFEF5350);
+    if (rate >= 50) return AppColors.success;
+    if (rate >= 30) return AppColors.warning;
+    return AppColors.error;
   }
 }

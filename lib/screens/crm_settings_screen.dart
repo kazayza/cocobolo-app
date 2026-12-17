@@ -3,7 +3,6 @@ import 'dart:ui' as ui;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../services/app_colors.dart';
-import '../services/design_tokens.dart';
 import '../widgets/design_kit.dart';
 import '../services/theme_service.dart';
 import '../services/permission_service.dart';
@@ -32,20 +31,20 @@ class CrmSettingsScreen extends StatelessWidget {
   _SettingsSection(
     title: 'التسويق',
     icon: Icons.campaign_rounded,
-    color: const Color(0xFFE91E63),
+    color: AppPalette.pink500,
     items: [
       if (permissions.canView(FormNames.adCampaigns))
         _SettingsItem(
           title: 'الحملات الإعلانية',
           subtitle: 'إدارة أنواع الإعلانات والحملات',
           icon: Icons.campaign_rounded,
-          color: const Color(0xFFE91E63),
+          color: AppPalette.pink500,
           formName: FormNames.adCampaigns,
           lookupConfig: LookupConfig(
             title: 'الحملات الإعلانية',
             apiPath: 'ad-types',
             icon: Icons.campaign_rounded,
-            color: const Color(0xFFE91E63),
+            color: AppPalette.pink500,
             formName: FormNames.adCampaigns,
             hasIcon: false,
             hasColor: false,
@@ -82,13 +81,13 @@ class CrmSettingsScreen extends StatelessWidget {
           title: 'حالات التواصل',
           subtitle: 'إدارة حالات التواصل مع العملاء',
           icon: Icons.info_outline_rounded,
-          color: const Color(0xFF00BCD4),
+          color: AppPalette.cyan500,
           formName: FormNames.contactStatuses,
           lookupConfig: LookupConfig(
             title: 'حالات التواصل',
             apiPath: 'statuses',
             icon: Icons.info_outline_rounded,
-            color: const Color(0xFF00BCD4),
+            color: AppPalette.cyan500,
             formName: FormNames.contactStatuses,
             hasIcon: false,
             hasColor: false,
@@ -101,20 +100,20 @@ class CrmSettingsScreen extends StatelessWidget {
   _SettingsSection(
     title: 'البيع',
     icon: Icons.trending_up_rounded,
-    color: const Color(0xFF4CAF50),
+    color: AppPalette.green500,
     items: [
       if (permissions.canView(FormNames.salesStages))
         _SettingsItem(
           title: 'مراحل البيع',
           subtitle: 'إدارة مراحل عملية البيع',
           icon: Icons.stairs_rounded,
-          color: const Color(0xFF4CAF50),
+          color: AppPalette.green500,
           formName: FormNames.salesStages,
           lookupConfig: LookupConfig(
             title: 'مراحل البيع',
             apiPath: 'stages',
             icon: Icons.stairs_rounded,
-            color: const Color(0xFF4CAF50),
+            color: AppPalette.green500,
             formName: FormNames.salesStages,
             hasIcon: false,
             hasColor: true,
@@ -142,13 +141,13 @@ class CrmSettingsScreen extends StatelessWidget {
           title: 'أسباب الخسارة',
           subtitle: 'إدارة أسباب خسارة الفرص',
           icon: Icons.thumb_down_rounded,
-          color: const Color(0xFFF44336),
+          color: AppPalette.red500,
           formName: FormNames.lostReasons,
           lookupConfig: LookupConfig(
             title: 'أسباب الخسارة',
             apiPath: 'lost-reasons',
             icon: Icons.thumb_down_rounded,
-            color: const Color(0xFFF44336),
+            color: AppPalette.red500,
             formName: FormNames.lostReasons,
             hasIcon: false,
             hasColor: false,
@@ -161,20 +160,20 @@ class CrmSettingsScreen extends StatelessWidget {
   _SettingsSection(
     title: 'المهام',
     icon: Icons.task_alt_rounded,
-    color: const Color(0xFF9C27B0),
+    color: AppPalette.purple500,
     items: [
       if (permissions.canView(FormNames.taskTypes))
         _SettingsItem(
           title: 'أنواع المهام',
           subtitle: 'إدارة أنواع المهام والمتابعات',
           icon: Icons.checklist_rounded,
-          color: const Color(0xFF9C27B0),
+          color: AppPalette.purple500,
           formName: FormNames.taskTypes,
           lookupConfig: LookupConfig(
             title: 'أنواع المهام',
             apiPath: 'task-types',
             icon: Icons.checklist_rounded,
-            color: const Color(0xFF9C27B0),
+            color: AppPalette.purple500,
             formName: FormNames.taskTypes,
             hasIcon: false,
             hasColor: false,

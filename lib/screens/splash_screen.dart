@@ -122,7 +122,7 @@ class _SplashScreenState extends State<SplashScreen>
                   decoration: BoxDecoration(
                     gradient: RadialGradient(
                       radius: 1.15,
-                      colors: [Color(0xFF0D1B30), AppColors.classicDarkBg],
+                      colors: [AppColors.darkSurface, AppColors.classicDarkBg],
                     ),
                   ),
                   child: SizedBox.expand(),
@@ -142,7 +142,7 @@ class _SplashScreenState extends State<SplashScreen>
                           shaderCallback: (rect) => const LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            colors: [Color(0xFFF2DFA6), Color(0xFFC9A24D)],
+                            colors: [AppColors.goldLight, AppPalette.goldMetal],
                           ).createShader(rect),
                           child: ImageFiltered(
                             imageFilter: ui.ImageFilter.blur(
@@ -213,7 +213,7 @@ class _SplashScreenState extends State<SplashScreen>
                           '© 2026 COCOBOLO — جميع الحقوق محفوظة',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: Color(0xFF8197B0),
+                            color: AppColors.darkTextHint,
                             fontSize: 10,
                           ),
                         ),
@@ -222,7 +222,7 @@ class _SplashScreenState extends State<SplashScreen>
                           'تصميم وتطوير: أحمد الرفاعى',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: Color(0xFF8197B0),
+                            color: AppColors.darkTextHint,
                             fontSize: 10,
                           ),
                         ),
@@ -288,7 +288,7 @@ class _Wordmark extends StatelessWidget {
       shaderCallback: (rect) => const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [Color(0xFFF2DFA6), Color(0xFFC9A24D)],
+        colors: [AppColors.goldLight, AppPalette.goldMetal],
       ).createShader(rect),
       child: letters,
     );
@@ -303,7 +303,7 @@ class _Wordmark extends StatelessWidget {
           end: Alignment(center + 0.35, 0),
           colors: const [
             Colors.transparent,
-            Color(0x66FFFFFF),
+            AppPalette.white40,
             Colors.transparent,
           ],
         ).createShader(rect),
@@ -326,7 +326,7 @@ class _Wordmark extends StatelessWidget {
                   fontFamily: 'Alexandria',
                   fontSize: 34,
                   letterSpacing: 2,
-                  color: Color(0xFFC9A24D),
+                  color: AppPalette.goldMetal,
                 ),
               ),
             ),

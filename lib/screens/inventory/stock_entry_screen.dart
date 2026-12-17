@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../widgets/app_snackbar.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -305,13 +306,7 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
   }
 
   void _message(String value, {bool error = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(value, style: GoogleFonts.cairo()),
-        backgroundColor: error ? AppColors.error : AppStatus.profit,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    AppSnackbar.show(context, value, type: AppSnackbar.typeFor(error ? AppColors.error : AppStatus.profit), backgroundColor: error ? AppColors.error : AppStatus.profit);
   }
 
   void _changeQuantity(int delta) {

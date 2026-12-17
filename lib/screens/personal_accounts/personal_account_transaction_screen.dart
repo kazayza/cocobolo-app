@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../services/app_colors.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -89,19 +90,11 @@ class _PersonalAccountTransactionScreenState extends State<PersonalAccountTransa
 
       if (!mounted) return;
       final ok = result['success'] == true;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(ok ? '✅ ${result['message']}' : (result['message']?.toString() ?? 'حدث خطأ'), style: GoogleFonts.cairo(fontSize: 13)),
-          backgroundColor: ok ? AppColors.success : AppColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      AppSnackbar.show(context, ok ? '✅ ${result['message']}' : (result['message']?.toString() ?? 'حدث خطأ'), type: AppSnackbar.typeFor(ok ? AppColors.success : AppColors.error), backgroundColor: ok ? AppColors.success : AppColors.error);
       if (ok) Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('خطأ: $e', style: GoogleFonts.cairo(fontSize: 13)), backgroundColor: AppColors.error, behavior: SnackBarBehavior.floating),
-      );
+      AppSnackbar.show(context, 'خطأ: $e', type: AppSnackType.error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

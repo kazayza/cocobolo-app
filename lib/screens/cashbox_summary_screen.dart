@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
 
@@ -98,9 +99,7 @@ class _CashboxSummaryScreenState extends State<CashboxSummaryScreen> {
       await Printing.layoutPdf(onLayout: (_) async => bytes);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('فشل إنشاء تقرير الملخص: $e')),
-      );
+      AppSnackbar.show(context, 'فشل إنشاء تقرير الملخص: $e');
     } finally {
       if (mounted) setState(() => _printing = false);
     }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_snackbar.dart';
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
 import '../services/theme_service.dart';
@@ -618,13 +619,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen>
   }
 
   void _showSnackBar(String message, Color color) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: color,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    AppSnackbar.show(context, message, type: AppSnackbar.typeFor(color), backgroundColor: color);
   }
 
   // ========== البناء الرئيسي ==========

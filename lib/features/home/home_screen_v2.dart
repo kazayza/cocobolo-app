@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_snackbar.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -365,31 +366,14 @@ class _HomeViewState extends State<_HomeView>
         break;
 
       default:
-        ScaffoldMessenger.of(navigatorKey.currentContext!).showSnackBar(
-          SnackBar(
-            content: Text('الإجراء غير مدعوم بعد: ${action.action}'),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            margin: const EdgeInsets.all(16),
-            backgroundColor: AppColors.error,
-          ),
-        );
+        AppSnackbar.show(navigatorKey.currentContext!, 'الإجراء غير مدعوم بعد: ${action.action}', type: AppSnackType.error);
     }
   }
 
   void _navigateTo(Widget screen) {
     final auth = AuthProvider();
     if (auth.userId == null) {
-      ScaffoldMessenger.of(navigatorKey.currentContext!).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'جلسة المستخدم غير صالحة. الرجاء تسجيل الدخول مرة أخرى.',
-          ),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      AppSnackbar.show(navigatorKey.currentContext!, 'جلسة المستخدم غير صالحة. الرجاء تسجيل الدخول مرة أخرى.', type: AppSnackType.error);
       return;
     }
     navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => screen));

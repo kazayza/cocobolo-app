@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_snackbar.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
 
@@ -140,12 +141,7 @@ class _MyPayslipsScreenState extends State<MyPayslipsScreen> {
     final employees = await fetchActiveEmployeeOptions();
     if (!mounted) return;
     if (employees.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('تعذر تحميل قائمة الموظفين'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      AppSnackbar.show(context, 'تعذر تحميل قائمة الموظفين', type: AppSnackType.error);
       return;
     }
     final picked = await showEmployeePickerSheet(

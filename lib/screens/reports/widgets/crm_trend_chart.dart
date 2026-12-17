@@ -44,7 +44,7 @@ class _CrmTrendChartState extends State<CrmTrendChart> {
             CrmSectionHeader(
               title: 'اتجاه المبيعات',
               icon: Icons.trending_up_rounded,
-              iconColor: const Color(0xFF42A5F5),
+              iconColor: AppColors.info,
               subtitle: widget.trend.type == 'monthly' ? 'عرض شهري' : 'عرض يومي',
               isDark: widget.isDark,
             ),
@@ -84,13 +84,13 @@ class _CrmTrendChartState extends State<CrmTrendChart> {
       physics: const BouncingScrollPhysics(),
       child: Row(
         children: [
-          _buildToggleChip('الفرص', _showOpportunities, const Color(0xFF42A5F5),
+          _buildToggleChip('الفرص', _showOpportunities, AppColors.info,
               (v) => setState(() => _showOpportunities = v)),
-          _buildToggleChip('المكسبة', _showWon, const Color(0xFF66BB6A),
+          _buildToggleChip('المكسبة', _showWon, AppColors.success,
               (v) => setState(() => _showWon = v)),
-          _buildToggleChip('الخاسرة', _showLost, const Color(0xFFEF5350),
+          _buildToggleChip('الخاسرة', _showLost, AppColors.error,
               (v) => setState(() => _showLost = v)),
-          _buildToggleChip('الإيراد', _showRevenue, const Color(0xFFFFCA28),
+          _buildToggleChip('الإيراد', _showRevenue, AppColors.warning,
               (v) => setState(() => _showRevenue = v)),
         ],
       ),
@@ -181,13 +181,13 @@ class _CrmTrendChartState extends State<CrmTrendChart> {
             ),
           ),
           if (_showOpportunities)
-            _buildTouchItem('فرص', '${item.totalOpportunities}', const Color(0xFF42A5F5)),
+            _buildTouchItem('فرص', '${item.totalOpportunities}', AppColors.info),
           if (_showWon)
-            _buildTouchItem('مكسبة', '${item.wonDeals}', const Color(0xFF66BB6A)),
+            _buildTouchItem('مكسبة', '${item.wonDeals}', AppColors.success),
           if (_showLost)
-            _buildTouchItem('خاسرة', '${item.lostDeals}', const Color(0xFFEF5350)),
+            _buildTouchItem('خاسرة', '${item.lostDeals}', AppColors.error),
           if (_showRevenue)
-            _buildTouchItem('إيراد', _formatCurrency(item.revenue), const Color(0xFFFFCA28)),
+            _buildTouchItem('إيراد', _formatCurrency(item.revenue), AppColors.warning),
         ],
       ),
     ).animate().fadeIn(duration: 200.ms);
@@ -341,7 +341,7 @@ class _CrmTrendChartState extends State<CrmTrendChart> {
         data.asMap().entries
             .map((e) => FlSpot(e.key.toDouble(), e.value.totalOpportunities.toDouble()))
             .toList(),
-        const Color(0xFF42A5F5),
+        AppColors.info,
       ));
     }
 
@@ -350,7 +350,7 @@ class _CrmTrendChartState extends State<CrmTrendChart> {
         data.asMap().entries
             .map((e) => FlSpot(e.key.toDouble(), e.value.wonDeals.toDouble()))
             .toList(),
-        const Color(0xFF66BB6A),
+        AppColors.success,
       ));
     }
 
@@ -359,7 +359,7 @@ class _CrmTrendChartState extends State<CrmTrendChart> {
         data.asMap().entries
             .map((e) => FlSpot(e.key.toDouble(), e.value.lostDeals.toDouble()))
             .toList(),
-        const Color(0xFFEF5350),
+        AppColors.error,
       ));
     }
 
@@ -373,7 +373,7 @@ class _CrmTrendChartState extends State<CrmTrendChart> {
             .map((e) => FlSpot(
                 e.key.toDouble(), divisor > 0 ? e.value.revenue / divisor : 0))
             .toList(),
-        const Color(0xFFFFCA28),
+        AppColors.warning,
         isDashed: true,
       ));
     }
@@ -448,11 +448,11 @@ class _CrmTrendChartState extends State<CrmTrendChart> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _buildSummaryItem('📊', 'إجمالي', '$totalOpp', const Color(0xFF42A5F5)),
+              _buildSummaryItem('📊', 'إجمالي', '$totalOpp', AppColors.info),
               _buildSummaryDivider(),
-              _buildSummaryItem('✅', 'مكسبة', '$totalWon', const Color(0xFF66BB6A)),
+              _buildSummaryItem('✅', 'مكسبة', '$totalWon', AppColors.success),
               _buildSummaryDivider(),
-              _buildSummaryItem('❌', 'خاسرة', '$totalLost', const Color(0xFFEF5350)),
+              _buildSummaryItem('❌', 'خاسرة', '$totalLost', AppColors.error),
               _buildSummaryDivider(),
               _buildSummaryItem('📈', 'متوسط/يوم', avgPerDay, AppColors.gold),
             ],

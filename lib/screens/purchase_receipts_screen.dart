@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../widgets/app_snackbar.dart';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -229,11 +230,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
   }
 
   void _toast(String message, bool success) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(message, style: GoogleFonts.cairo()),
-      backgroundColor: success ? AppColors.success : AppColors.error,
-      behavior: SnackBarBehavior.floating,
-    ));
+    AppSnackbar.show(context, message, type: AppSnackbar.typeFor(success ? AppColors.success : AppColors.error), backgroundColor: success ? AppColors.success : AppColors.error);
   }
 
   void _openInvoice(Map<String, dynamic> row) {
