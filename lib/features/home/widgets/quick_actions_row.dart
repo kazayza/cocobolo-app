@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../services/app_colors.dart';
+import '../../../services/app_haptics.dart';
 import '../../../services/permission_service.dart';
 import '../models/home_quick_action.dart';
 import 'section_header.dart';
@@ -55,7 +55,7 @@ class QuickActionsRow extends StatelessWidget {
                   child: _QuickActionTile(
                   action: actions[i],
                   onTap: () {
-                    HapticFeedback.mediumImpact();
+                    AppHaptics.tap();
                     onAction(actions[i]);
                   },
                   ),
@@ -68,7 +68,7 @@ class QuickActionsRow extends StatelessWidget {
                 child: PressScale(
                   child: _MoreTile(
                   onTap: () {
-                    HapticFeedback.mediumImpact();
+                    AppHaptics.tap();
                     onMore!();
                   },
                   ),

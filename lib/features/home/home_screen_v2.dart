@@ -426,18 +426,26 @@ class _HomeViewState extends State<_HomeView>
               // مهام اليوم، مؤشرات، تسليمات، إجراءات سريعة،
               // مستحقات، خزينة، مبيعات الأسبوع.
               SliverToBoxAdapter(
-                child: HomeTopBar(
+                child: StaggeredReveal(
+                  index: 0,
+                  child: HomeTopBar(
                   onNotificationPressed: _openNotificationsPlaceholder,
                   onAvatarTap: _openProfileSheet,
+                  ),
                 ),
               ),
-              const SliverToBoxAdapter(child: HomeGreetingSection()),
-              SliverToBoxAdapter(
-                child: HomeSearchBar(onTap: _openSearchPlaceholder),
+              const SliverToBoxAdapter(
+                child: StaggeredReveal(index: 1, child: HomeGreetingSection()),
               ),
               SliverToBoxAdapter(
                 child: StaggeredReveal(
-                  index: 0,
+                  index: 2,
+                  child: HomeSearchBar(onTap: _openSearchPlaceholder),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: StaggeredReveal(
+                  index: 3,
                   child: TopTaskCard(
                   onOpenFollowUps: _openFollowUps,
                   onOpenTasks: _openTasks,
@@ -446,7 +454,7 @@ class _HomeViewState extends State<_HomeView>
                 ),
               ),
               const SliverToBoxAdapter(
-                child: StaggeredReveal(index: 1, child: TodayNumbersStrip()),
+                child: StaggeredReveal(index: 4, child: TodayNumbersStrip()),
               ),
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(
@@ -458,12 +466,12 @@ class _HomeViewState extends State<_HomeView>
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
                     const StaggeredReveal(
-                      index: 0,
+                      index: 5,
                       child: UpcomingDeliveriesSection(),
                     ),
                     const SizedBox(height: 20),
                     StaggeredReveal(
-                      index: 1,
+                      index: 6,
                       child: QuickActionsRow(
                         onAction: _handleQuickAction,
                         onMore: _openMenuPlaceholder,
@@ -475,7 +483,7 @@ class _HomeViewState extends State<_HomeView>
               ),
               SliverToBoxAdapter(
                 child: StaggeredReveal(
-                  index: 2,
+                  index: 7,
                   child: DueListSection(
                   onOpenApprovals: _openApprovals,
                   onOpenTasks: _openTasks,
@@ -494,12 +502,12 @@ class _HomeViewState extends State<_HomeView>
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
                     const StaggeredReveal(
-                      index: 3,
+                      index: 8,
                       child: FinanceCarousel(),
                     ),
                     const SizedBox(height: 20),
                     const StaggeredReveal(
-                      index: 4,
+                      index: 9,
                       child: WeekSalesChart(),
                     ),
                     const SizedBox(height: 16),

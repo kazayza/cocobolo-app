@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../../services/app_colors.dart';
+import '../../../../services/app_haptics.dart';
 import '../../../../services/permission_service.dart';
 import 'staggered_reveal.dart';
 
@@ -85,7 +85,7 @@ class HomeBottomNav extends StatelessWidget {
                       : PressScale(
                           child: GestureDetector(
                           onTap: () {
-                            HapticFeedback.mediumImpact();
+                            AppHaptics.tap();
                             onCreate!();
                           },
                           child: Container(
@@ -149,7 +149,7 @@ class _NavCell extends StatelessWidget {
     return Expanded(
       child: InkWell(
         onTap: () {
-          HapticFeedback.mediumImpact();
+          AppHaptics.tap();
           item.onTap();
         },
         child: Center(

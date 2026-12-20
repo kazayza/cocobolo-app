@@ -30,7 +30,7 @@ class _StaggeredRevealState extends State<StaggeredReveal>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 650),
+      duration: const Duration(milliseconds: 850),
     );
 
     final curved = CurvedAnimation(
@@ -40,14 +40,34 @@ class _StaggeredRevealState extends State<StaggeredReveal>
 
     _opacity = curved;
     _slide = Tween<Offset>(
-      begin: const Offset(0, 0.12),
+      begin: const Offset(0, 0.16),
       end: Offset.zero,
     ).animate(curved);
-    _scale = Tween<double>(begin: 0.96, end: 1).animate(curved);
+    _scale = Tween<double>(begin: 0.94, end: 1).animate(curved);
 
-    Future.delayed(Duration(milliseconds: widget.index * 110), () {
-      if (mounted) _controller.forward();
+    _scheduleStart();
+  }
+
+  bool _routeWasCurrent = false;
+
+  void _scheduleStart() {
+    final delay = widget.index * 90;
+    Future.delayed(Duration(milliseconds: delay > 450 ? 450 : delay), () {
+      if (mounted) _controller.forward(from: 0);
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // إعادة الحركة عند عودة الشاشة للواجهة بعد إغلاق شاشة فوقها،
+    // حتى لا تنتهي الحركة أثناء الانتقال أو خلف شاشة أخرى فلا تُرى.
+    final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    if (isCurrent && !_routeWasCurrent && _controller.isCompleted) {
+      _controller.reset();
+      _scheduleStart();
+    }
+    _routeWasCurrent = isCurrent;
   }
 
   @override
@@ -81,7 +101,7 @@ class PressScale extends StatefulWidget {
   const PressScale({
     super.key,
     required this.child,
-    this.pressedScale = 0.92,
+    this.pressedScale = 0.88,
   });
 
   @override
@@ -103,7 +123,7 @@ class _PressScaleState extends State<PressScale> {
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
         scale: _pressed ? widget.pressedScale : 1,
-        duration: const Duration(milliseconds: 120),
+        duration: const Duration(milliseconds: 160),
         curve: Curves.easeOut,
         child: widget.child,
       ),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../widgets/app_snackbar.dart';
 import 'dart:ui' as ui;
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -7,6 +6,7 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/app_colors.dart';
+import '../services/app_haptics.dart';
 import '../services/followups_service.dart';
 import '../services/icon_utils.dart';
 import '../services/leads_service.dart';
@@ -238,7 +238,7 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
     final itemId = item['itemId'] ?? item['ItemId'];
     final id = itemId is int ? itemId : int.tryParse('$itemId');
     if (id == null) return;
-    HapticFeedback.mediumImpact();
+    AppHaptics.tap();
     setState(() => _busy = true);
     final ok = await FollowUpsService.completeLeadFollowUp(id, widget.username);
     setState(() => _busy = false);
@@ -1339,7 +1339,7 @@ class _FollowUpCardPro extends StatelessWidget {
         onTap: onTap == null
             ? null
             : () {
-                HapticFeedback.mediumImpact();
+                AppHaptics.tap();
                 onTap!();
               },
         child: Container(

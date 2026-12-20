@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../services/app_colors.dart';
+import '../../../../services/app_haptics.dart';
 import '../providers/home_provider.dart';
 import 'staggered_reveal.dart';
 
@@ -265,7 +265,7 @@ class TopTaskCard extends StatelessWidget {
                   color: Colors.transparent,
                   child: InkWell(
                     onTap: () {
-                      HapticFeedback.mediumImpact();
+                      AppHaptics.tap();
                       onAction();
                     },
                     borderRadius: BorderRadius.circular(30),

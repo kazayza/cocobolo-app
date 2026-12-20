@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'app_snackbar.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,6 +8,7 @@ import '../features/home/providers/home_provider.dart';
 import '../features/home/services/home_service.dart';
 import '../services/notification_service.dart';
 import '../services/app_colors.dart';
+import '../services/app_haptics.dart';
 import '../features/home/widgets/profile_avatar.dart';
 import '../screens/login_screen.dart';
 import '../screens/settings_screen.dart';
@@ -827,7 +827,7 @@ class _AppDrawerState extends State<AppDrawer> {
           onTap: searching
               ? null
               : () {
-                  HapticFeedback.selectionClick();
+                  AppHaptics.selection();
                   setState(() {
                     if (!_expandedSections.remove(section.title)) {
                       _expandedSections.add(section.title);
@@ -921,7 +921,7 @@ class _AppDrawerState extends State<AppDrawer> {
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: () {
-              HapticFeedback.mediumImpact();
+              AppHaptics.tap();
               if (row.onTap != null) {
                 row.onTap!();
               } else if (row.formName != null) {
@@ -1027,7 +1027,7 @@ class _AppDrawerState extends State<AppDrawer> {
             child: InkWell(
               borderRadius: BorderRadius.circular(14),
               onTap: () {
-                HapticFeedback.mediumImpact();
+                AppHaptics.tap();
                 _showLogoutDialog();
               },
               child: Padding(

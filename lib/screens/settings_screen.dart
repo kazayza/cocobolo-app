@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../widgets/app_snackbar.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:image_picker/image_picker.dart';
@@ -13,6 +12,7 @@ import '../services/permission_service.dart';
 import '../core/auth/session_service.dart';
 import '../providers/auth_provider.dart';
 import '../services/app_colors.dart';
+import '../services/app_haptics.dart';
 import '../services/design_tokens.dart';
 import '../services/profile_avatar_service.dart';
 import '../services/theme_service.dart';
@@ -454,7 +454,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ),
-    ).animate().fadeIn(duration: 600.ms).slideY(begin: 0.08, end: 0, duration: 600.ms, curve: Curves.easeOutCubic).scale(begin: const Offset(0.97, 0.97), end: const Offset(1, 1), duration: 600.ms, curve: Curves.easeOutCubic);
+    ).animate().fadeIn(duration: 850.ms).slideY(begin: 0.12, end: 0, duration: 850.ms, curve: Curves.easeOutCubic).scale(begin: const Offset(0.95, 0.95), end: const Offset(1, 1), duration: 850.ms, curve: Curves.easeOutCubic);
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -526,7 +526,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
       ],
-    ).animate().fadeIn(duration: 650.ms, delay: 120.ms).slideY(begin: 0.08, end: 0, duration: 650.ms, delay: 120.ms, curve: Curves.easeOutCubic).scale(begin: const Offset(0.97, 0.97), end: const Offset(1, 1), duration: 650.ms, delay: 120.ms, curve: Curves.easeOutCubic);
+    ).animate().fadeIn(duration: 850.ms, delay: 150.ms).slideY(begin: 0.12, end: 0, duration: 850.ms, delay: 150.ms, curve: Curves.easeOutCubic).scale(begin: const Offset(0.95, 0.95), end: const Offset(1, 1), duration: 850.ms, delay: 150.ms, curve: Curves.easeOutCubic);
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -565,7 +565,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: InkWell(
                   borderRadius: AppRadius.all(AppRadius.md),
                   onTap: () async {
-                    HapticFeedback.selectionClick();
+                    AppHaptics.selection();
                     await ThemeService().setFontFamily(option.family);
                     if (mounted) setState(() {});
                   },
@@ -638,7 +638,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     return InkWell(
                       borderRadius: AppRadius.all(AppRadius.md),
                       onTap: () async {
-                        HapticFeedback.selectionClick();
+                        AppHaptics.selection();
                         await ThemeService().setFontScaleIndex(i);
                         if (mounted) setState(() {});
                       },
@@ -721,7 +721,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.light_mode_rounded,
                   selected: !_darkMode,
                   onTap: () {
-                    HapticFeedback.selectionClick();
+                    AppHaptics.selection();
                     setState(() => _darkMode = false);
                     ThemeService().setDarkMode(false);
                   },
@@ -734,7 +734,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.dark_mode_rounded,
                   selected: _darkMode,
                   onTap: () {
-                    HapticFeedback.selectionClick();
+                    AppHaptics.selection();
                     setState(() => _darkMode = true);
                     ThemeService().setDarkMode(true);
                   },
@@ -744,7 +744,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ),
-    ).animate().fadeIn(duration: 650.ms, delay: 240.ms).slideY(begin: 0.08, end: 0, duration: 650.ms, delay: 240.ms, curve: Curves.easeOutCubic).scale(begin: const Offset(0.97, 0.97), end: const Offset(1, 1), duration: 650.ms, delay: 240.ms, curve: Curves.easeOutCubic);
+    ).animate().fadeIn(duration: 850.ms, delay: 300.ms).slideY(begin: 0.12, end: 0, duration: 850.ms, delay: 300.ms, curve: Curves.easeOutCubic).scale(begin: const Offset(0.95, 0.95), end: const Offset(1, 1), duration: 850.ms, delay: 300.ms, curve: Curves.easeOutCubic);
   }
 
   Widget _buildThemeChoice({
@@ -800,7 +800,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return SwitchListTile(
       value: value,
       onChanged: (v) {
-        HapticFeedback.selectionClick();
+        AppHaptics.selection();
         onChanged(v);
       },
       activeTrackColor: color.withValues(alpha: 0.6),
@@ -838,7 +838,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return ListTile(
       onTap: () {
-        HapticFeedback.mediumImpact();
+        AppHaptics.tap();
         onTap();
       },
       leading: Container(
@@ -880,7 +880,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: () {
-          HapticFeedback.mediumImpact();
+          AppHaptics.tap();
           _showLogoutDialog();
         },
         borderRadius: BorderRadius.circular(16),
