@@ -82,6 +82,8 @@ class WeekSalesChart extends StatelessWidget {
     var maxY = values.reduce(math.max);
     if (maxY <= 0) maxY = 1;
     final peakIndex = values.indexOf(values.reduce(math.max));
+    final weekTotal = values.fold<double>(0, (a, b) => a + b);
+    final dailyAverage = values.isEmpty ? 0.0 : weekTotal / values.length;
 
     // شارة التغيّر عن الأسبوع الماضي
     String? changeBadge;
@@ -160,7 +162,16 @@ class WeekSalesChart extends StatelessWidget {
                         LineChartData(
                           minY: 0,
                           maxY: maxY * 1.12,
-                          gridData: const FlGridData(show: false),
+                          gridData: FlGridData(
+                            show: true,
+                            drawVerticalLine: false,
+                            horizontalInterval: maxY / 3,
+                            getDrawingHorizontalLine: (value) => FlLine(
+                              color: AppColors.classicBorder(isDark)
+                                  .withValues(alpha: 0.5),
+                              strokeWidth: 0.7,
+                            ),
+                          ),
                           titlesData: FlTitlesData(
                             leftTitles: const AxisTitles(
                               sideTitles: SideTitles(showTitles: false),
@@ -196,7 +207,22 @@ class WeekSalesChart extends StatelessWidget {
                             ),
                           ),
                           borderData: FlBorderData(show: false),
-                          lineTouchData: const LineTouchData(enabled: false),
+                          lineTouchData: LineTouchData(
+                            touchTooltipData: LineTouchTooltipData(
+                              getTooltipColor: (_) => AppColors.navy,
+                              getTooltipItems: (spots) => [
+                                for (final spot in spots)
+                                  LineTooltipItem(
+                                    '${_dayLabel(items[items.length - 1 - spot.x.toInt()], items.length - 1 - spot.x.toInt())}\n${_fmt.format(spot.y)} ج.م',
+                                    const TextStyle(
+                                      color: AppColors.lightBackground,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                           lineBarsData: [
                             LineChartBarData(
                               spots: spots,
@@ -273,10 +299,74 @@ class WeekSalesChart extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(height: 10),
+              // ملخص مالي من نفس بيانات الأسبوع الحقيقية
+              Row(
+                children: [
+                  _SummaryStat(
+                    label: 'إجمالي الأسبوع',
+                    value: '${_compact(weekTotal)} ج.م',
+                    isDark: isDark,
+                  ),
+                  _SummaryStat(
+                    label: 'المتوسط اليومي',
+                    value: '${_compact(dailyAverage)} ج.م',
+                    isDark: isDark,
+                  ),
+                  _SummaryStat(
+                    label: 'أعلى يوم',
+                    value:
+                        '${_dayLabel(items[peakIndex], peakIndex)} ${_compact(values[peakIndex])}',
+                    isDark: isDark,
+                  ),
+                ],
+              ),
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+class _SummaryStat extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool isDark;
+
+  const _SummaryStat({
+    required this.label,
+    required this.value,
+    required this.isDark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10.5,
+              color: AppColors.classicText2(isDark),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              color: AppColors.classicText(isDark),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

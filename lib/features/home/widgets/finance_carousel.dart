@@ -211,7 +211,7 @@ class _FinanceCard extends StatelessWidget {
         title = 'مصروفات اليوم';
         icon = Icons.account_balance_wallet_outlined;
         total = '${_num(summary['todayExpenses'])}−';
-        goldTotal = false;
+        goldTotal = true;
       case _FinanceCardKind.todayCollections:
         title = 'تحصيلات اليوم';
         icon = Icons.savings_outlined;
@@ -221,9 +221,9 @@ class _FinanceCard extends StatelessWidget {
         goldTotal = true;
     }
 
-    // بطاقة الخزينة الرئيسية كحلية كما في الصورة المرجعية،
-    // وباقي بطاقات المالية بيضاء/داكنة كما هي.
-    final onNavy = kind == _FinanceCardKind.mainCashbox && !isDark;
+    // كل كروت الكاروسيل بنفس تصميم الخزينة الكحلي بحد ذهبي
+    // (ملاحظة المالك) في الوضع الفاتح؛ والداكن كحلي أصلًا.
+    final onNavy = !isDark;
     final cardText =
         onNavy ? AppColors.lightBackground : AppColors.classicText(isDark);
     final cardText2 =
@@ -246,7 +246,7 @@ class _FinanceCard extends StatelessWidget {
           // العنوان + شريحة التاريخ
           Row(
             children: [
-              Icon(icon, size: 18, color: onNavy ? AppColors.goldLight : AppColors.classicText(isDark)),
+              Icon(icon, size: 18, color: AppColors.goldLight),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -344,7 +344,7 @@ class _FinanceCard extends StatelessWidget {
           ),
           const Spacer(),
           // تفاصيل كل بطاقة
-          _buildDetails(isDark, summary),
+          _buildDetails(isDark || onNavy, summary),
         ],
       ),
     );
@@ -355,7 +355,7 @@ class _FinanceCard extends StatelessWidget {
       case _FinanceCardKind.mainCashbox:
         // يفضّل حقول الملخص إن وفّرها الـ API، وإلا ما جلبه منحنى الخزينة
         final inToday = summary['cashboxTodayIn'] ?? todayIn;
-        final statDark = isDark || kind == _FinanceCardKind.mainCashbox;
+        final statDark = true;
         final outToday = summary['cashboxTodayOut'] ?? todayOut;
         return Row(
           children: [

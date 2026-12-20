@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../providers/auth_provider.dart';
@@ -29,9 +30,21 @@ class HomeTopBar extends StatelessWidget {
             ? auth.fullName!
             : (auth.username ?? 'المستخدم');
 
-    // هيدر كحلي كما في الصورة المرجعية: الشعار والاسم بالذهبي
-    // والأيقونات بالكريمي في الوضعين معًا.
+    // هيدر كحلي: اللوجو وبجواره ترحيب المستخدم وتحته التاريخ
+    // (ملاحظة المالك: حذف كلمة COCOBOLO وتكرار الصورة لتوفير مساحة).
     const logoColor = AppColors.goldLight;
+    const weekdays = [
+      'الاثنين',
+      'الثلاثاء',
+      'الأربعاء',
+      'الخميس',
+      'الجمعة',
+      'السبت',
+      'الأحد',
+    ];
+    final now = DateTime.now();
+    final dateText =
+        '${weekdays[now.weekday - 1]} ${DateFormat('d MMMM y', 'ar').format(now)}';
 
     return Container(
       decoration: const BoxDecoration(
@@ -63,17 +76,35 @@ class HomeTopBar extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          Text(
-            'COCOBOLO',
-            style: TextStyle(
-              fontSize: 13,
-              letterSpacing: 2.6,
-              fontWeight: FontWeight.w800,
-              color: logoColor,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'مرحباً $displayName',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.lightBackground,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  dateText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: logoColor,
+                  ),
+                ),
+              ],
             ),
           ),
-          const Spacer(),
           // جرس الإشعارات بعدّاد غير المقروء، ثم صورة المستخدم الفعلية
           Consumer<HomeProvider>(
             builder: (context, provider, _) {

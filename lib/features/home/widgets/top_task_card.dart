@@ -80,9 +80,9 @@ class TopTaskCard extends StatelessWidget {
     final anchorInner = AppColors.classicInner(true);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         decoration: BoxDecoration(
           color: anchorBg,
           borderRadius: BorderRadius.circular(20),
@@ -140,7 +140,7 @@ class TopTaskCard extends StatelessWidget {
                     child: Text(
                       '$totalDues',
                       style: TextStyle(
-                        fontSize: 32,
+                        fontSize: 27,
                         height: 1,
                         fontWeight: FontWeight.w900,
                         color: anchorText,
@@ -167,9 +167,11 @@ class TopTaskCard extends StatelessWidget {
                       color: anchorText2,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  // الزر الذهبي الوحيد المملوء في الشاشة — بتدرّج اللوحة v2
-                  Material(
+                  const SizedBox(height: 8),
+                  // زر «عرض التفاصيل» على اليسار كما طلب المالك
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Material(
                     color: Colors.transparent,
                     child: InkWell(
                       onTap: onAction,
@@ -206,6 +208,7 @@ class TopTaskCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                    ),
                   ),
                 ],
               ),
@@ -214,8 +217,8 @@ class TopTaskCard extends StatelessWidget {
               const SizedBox(width: 12),
               // زخرفة ذهبية هادئة تملأ جهة الكارت بدل الفراغ الميت
               Container(
-                width: 72,
-                height: 72,
+                width: 54,
+                height: 54,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
@@ -225,15 +228,15 @@ class TopTaskCard extends StatelessWidget {
                 ),
                 child: Center(
                   child: Container(
-                    width: 52,
-                    height: 52,
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: anchorGold.withValues(alpha: 0.12),
                     ),
                     child: Icon(
                       Icons.task_alt_rounded,
-                      size: 28,
+                      size: 22,
                       color: anchorGold,
                     ),
                   ),
