@@ -5,6 +5,7 @@ import '../../../services/app_colors.dart';
 import '../../../services/permission_service.dart';
 import '../models/home_quick_action.dart';
 import 'section_header.dart';
+import 'staggered_reveal.dart';
 
 /// إجراءات سريعة — تظهر حسب صلاحيات الإضافة لكل شاشة
 class QuickActionsRow extends StatelessWidget {
@@ -50,23 +51,27 @@ class QuickActionsRow extends StatelessWidget {
             for (var i = 0; i < actions.length; i++) ...[
               if (i > 0) const SizedBox(width: 10),
               Expanded(
-                child: _QuickActionTile(
+                child: PressScale(
+                  child: _QuickActionTile(
                   action: actions[i],
                   onTap: () {
                     HapticFeedback.mediumImpact();
                     onAction(actions[i]);
                   },
+                  ),
                 ),
               ),
             ],
             if (onMore != null) ...[
               const SizedBox(width: 10),
               Expanded(
-                child: _MoreTile(
+                child: PressScale(
+                  child: _MoreTile(
                   onTap: () {
                     HapticFeedback.mediumImpact();
                     onMore!();
                   },
+                  ),
                 ),
               ),
             ],

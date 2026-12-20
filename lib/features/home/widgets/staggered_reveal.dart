@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 /// حركة دخول متدرجة (Staggered Reveal):
-/// كل قسم يظهر بحركة fade + slide خفيفة بعد القسم اللي قبله.
+/// كل قسم يظهر بحركة fade + slide + scale واضحة بعد القسم اللي قبله.
+/// المدد والتدرج مقصودان محسوسين بالعين (طلب أحمد 2026-12-21:
+/// النسخة الخفيفة 420ms/انزلاق 5% لم تكن محسوسة أصلًا).
 class StaggeredReveal extends StatefulWidget {
   final Widget child;
   final int index;
@@ -21,13 +23,14 @@ class _StaggeredRevealState extends State<StaggeredReveal>
   late final AnimationController _controller;
   late final Animation<double> _opacity;
   late final Animation<Offset> _slide;
+  late final Animation<double> _scale;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 420),
+      duration: const Duration(milliseconds: 650),
     );
 
     final curved = CurvedAnimation(
@@ -37,11 +40,12 @@ class _StaggeredRevealState extends State<StaggeredReveal>
 
     _opacity = curved;
     _slide = Tween<Offset>(
-      begin: const Offset(0, 0.05),
+      begin: const Offset(0, 0.12),
       end: Offset.zero,
     ).animate(curved);
+    _scale = Tween<double>(begin: 0.96, end: 1).animate(curved);
 
-    Future.delayed(Duration(milliseconds: widget.index * 70), () {
+    Future.delayed(Duration(milliseconds: widget.index * 110), () {
       if (mounted) _controller.forward();
     });
   }
@@ -58,6 +62,49 @@ class _StaggeredRevealState extends State<StaggeredReveal>
       opacity: _opacity,
       child: SlideTransition(
         position: _slide,
+        child: ScaleTransition(
+          scale: _scale,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+/// حركة ضغط محسوسة: العنصر يصغر قليلًا أثناء اللمس ويرجع عند الرفع.
+/// Listener بدل GestureDetector حتى لا ينافس InkWell على الإيماءة —
+/// الضغطة والهابتيك يصلان للعنصر الأصلي كما هما.
+class PressScale extends StatefulWidget {
+  final Widget child;
+  final double pressedScale;
+
+  const PressScale({
+    super.key,
+    required this.child,
+    this.pressedScale = 0.92,
+  });
+
+  @override
+  State<PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<PressScale> {
+  bool _pressed = false;
+
+  void _set(bool v) {
+    if (_pressed != v) setState(() => _pressed = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (_) => _set(true),
+      onPointerUp: (_) => _set(false),
+      onPointerCancel: (_) => _set(false),
+      child: AnimatedScale(
+        scale: _pressed ? widget.pressedScale : 1,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
         child: widget.child,
       ),
     );

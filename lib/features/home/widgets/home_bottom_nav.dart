@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../services/app_colors.dart';
 import '../../../../services/permission_service.dart';
+import 'staggered_reveal.dart';
 
 /// عنصر وسيط في شريط التنقل السفلي
 class HomeNavItem {
@@ -81,7 +82,8 @@ class HomeBottomNav extends StatelessWidget {
                 child: Center(
                   child: onCreate == null
                       ? const SizedBox.shrink()
-                      : GestureDetector(
+                      : PressScale(
+                          child: GestureDetector(
                           onTap: () {
                             HapticFeedback.mediumImpact();
                             onCreate!();
@@ -111,6 +113,7 @@ class HomeBottomNav extends StatelessWidget {
                               color: AppColors.navy,
                               size: 28,
                             ),
+                          ),
                           ),
                         ),
                 ),
@@ -146,7 +149,7 @@ class _NavCell extends StatelessWidget {
     return Expanded(
       child: InkWell(
         onTap: () {
-          HapticFeedback.selectionClick();
+          HapticFeedback.mediumImpact();
           item.onTap();
         },
         child: Center(

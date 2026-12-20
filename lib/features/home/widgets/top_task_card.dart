@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../services/app_colors.dart';
 import '../providers/home_provider.dart';
+import 'staggered_reveal.dart';
 
 /// بطاقة «أهم مهمة اليوم» — أهم عنصر مستحق واحد فقط بترتيب الأولوية:
 /// المتابعات المتأخرة، ثم التكليفات، ثم الاعتمادات.
@@ -258,10 +260,14 @@ class TopTaskCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 10),
-                Material(
+                PressScale(
+                  child: Material(
                   color: Colors.transparent,
                   child: InkWell(
-                    onTap: onAction,
+                    onTap: () {
+                      HapticFeedback.mediumImpact();
+                      onAction();
+                    },
                     borderRadius: BorderRadius.circular(30),
                     child: Ink(
                       padding: const EdgeInsets.symmetric(
@@ -294,6 +300,7 @@ class TopTaskCard extends StatelessWidget {
                         ],
                       ),
                     ),
+                  ),
                   ),
                 ),
               ],

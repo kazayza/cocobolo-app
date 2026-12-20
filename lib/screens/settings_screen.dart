@@ -206,10 +206,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             actions: const [
               Padding(
                 padding: EdgeInsetsDirectional.only(end: 16),
-                child: Icon(Icons.settings_rounded, color: Colors.white),
+                child: Icon(Icons.settings_rounded, color: Colors.white, size: 20),
               ),
             ],
-            expandedHeight: 110,
+            expandedHeight: 72,
             pinned: true,
             backgroundColor: isDark ? AppColors.navy : Colors.white,
             foregroundColor: isDark ? Colors.white : HomeAccent.navy,
@@ -238,7 +238,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     'الإعدادات',
                     style: TextStyle(
                       color: Colors.white,
-                      fontSize: 22,
+                      fontSize: 18,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -454,7 +454,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ),
-    ).animate().fadeIn(duration: 400.ms);
+    ).animate().fadeIn(duration: 600.ms).slideY(begin: 0.08, end: 0, duration: 600.ms, curve: Curves.easeOutCubic).scale(begin: const Offset(0.97, 0.97), end: const Offset(1, 1), duration: 600.ms, curve: Curves.easeOutCubic);
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -526,7 +526,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
       ],
-    ).animate().fadeIn(duration: 450.ms, delay: 80.ms).slideY(begin: 0.04, end: 0, duration: 450.ms, delay: 80.ms, curve: Curves.easeOutCubic);
+    ).animate().fadeIn(duration: 650.ms, delay: 120.ms).slideY(begin: 0.08, end: 0, duration: 650.ms, delay: 120.ms, curve: Curves.easeOutCubic).scale(begin: const Offset(0.97, 0.97), end: const Offset(1, 1), duration: 650.ms, delay: 120.ms, curve: Curves.easeOutCubic);
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -744,7 +744,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ),
-    ).animate().fadeIn(duration: 450.ms, delay: 160.ms).slideY(begin: 0.04, end: 0, duration: 450.ms, delay: 160.ms, curve: Curves.easeOutCubic);
+    ).animate().fadeIn(duration: 650.ms, delay: 240.ms).slideY(begin: 0.08, end: 0, duration: 650.ms, delay: 240.ms, curve: Curves.easeOutCubic).scale(begin: const Offset(0.97, 0.97), end: const Offset(1, 1), duration: 650.ms, delay: 240.ms, curve: Curves.easeOutCubic);
   }
 
   Widget _buildThemeChoice({
@@ -838,7 +838,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return ListTile(
       onTap: () {
-        HapticFeedback.selectionClick();
+        HapticFeedback.mediumImpact();
         onTap();
       },
       leading: Container(

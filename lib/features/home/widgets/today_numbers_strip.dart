@@ -215,7 +215,7 @@ class _NumberCell extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     child: TweenAnimationBuilder<double>(
                       tween: Tween(begin: 0, end: target.toDouble()),
-                      duration: const Duration(milliseconds: 650),
+                      duration: const Duration(milliseconds: 1100),
                       curve: Curves.easeOutCubic,
                       builder: (context, v, _) => Text(
                         format(target is int ? v.round() : v),

@@ -921,7 +921,7 @@ class _AppDrawerState extends State<AppDrawer> {
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: () {
-              HapticFeedback.selectionClick();
+              HapticFeedback.mediumImpact();
               if (row.onTap != null) {
                 row.onTap!();
               } else if (row.formName != null) {
