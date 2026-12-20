@@ -42,7 +42,8 @@ class _FinanceCarouselState extends State<FinanceCarousel> {
   void initState() {
     super.initState();
     _loadTodayCashflow();
-    _startAutoPlay();
+    // لا تقليب تلقائي: الخزينة الرئيسية تبقى أول كارت ظاهر
+    // حتى يمرّر المستخدم بنفسه (كما في المرجع).
   }
 
   Future<void> _loadTodayCashflow() async {
@@ -271,7 +272,7 @@ class _FinanceCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.classicText2(isDark),
+                    color: cardText2,
                   ),
                 ),
               ),
@@ -363,7 +364,7 @@ class _FinanceCard extends StatelessWidget {
               value: inToday != null ? '${_num(inToday)}+' : '--',
               isDark: statDark,
               icon: Icons.arrow_downward_rounded,
-              valueColor: AppColors.classicSuccess(isDark),
+              valueColor: AppColors.classicSuccess(true),
             ),
             const SizedBox(width: 8),
             _MiniStat(
@@ -371,7 +372,7 @@ class _FinanceCard extends StatelessWidget {
               value: outToday != null ? '${_num(outToday)}-' : '--',
               isDark: statDark,
               icon: Icons.arrow_upward_rounded,
-              valueColor: AppColors.classicError(isDark),
+              valueColor: AppColors.classicError(true),
             ),
             const SizedBox(width: 8),
             _MiniStat(

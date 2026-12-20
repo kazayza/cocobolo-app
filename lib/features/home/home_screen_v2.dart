@@ -461,6 +461,7 @@ class _HomeViewState extends State<_HomeView>
                       index: 1,
                       child: QuickActionsRow(
                         onAction: _handleQuickAction,
+                        onMore: _openMenuPlaceholder,
                         employeeId: _employeeId,
                       ),
                     ),

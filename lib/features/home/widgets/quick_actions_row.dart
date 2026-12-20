@@ -9,11 +9,13 @@ import 'section_header.dart';
 /// إجراءات سريعة — تظهر حسب صلاحيات الإضافة لكل شاشة
 class QuickActionsRow extends StatelessWidget {
   final void Function(HomeQuickAction action) onAction;
+  final VoidCallback? onMore;
   final int? employeeId;
 
   const QuickActionsRow({
     super.key,
     required this.onAction,
+    this.onMore,
     this.employeeId,
   });
 
@@ -53,6 +55,17 @@ class QuickActionsRow extends StatelessWidget {
                   onTap: () {
                     HapticFeedback.mediumImpact();
                     onAction(actions[i]);
+                  },
+                ),
+              ),
+            ],
+            if (onMore != null) ...[
+              const SizedBox(width: 10),
+              Expanded(
+                child: _MoreTile(
+                  onTap: () {
+                    HapticFeedback.mediumImpact();
+                    onMore!();
                   },
                 ),
               ),
@@ -110,6 +123,59 @@ class _QuickActionTile extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 action.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 11.5,
+                  color: AppColors.classicText(isDark),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// «المزيد» — يفتح القائمة الجانبية (وجهة حقيقية قائمة في التطبيق).
+class _MoreTile extends StatelessWidget {
+  final VoidCallback onTap;
+  const _MoreTile({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.classicCard(isDark),
+                  border: Border.all(color: AppColors.classicBorder(isDark)),
+                ),
+                child: Icon(
+                  Icons.more_horiz_rounded,
+                  size: 23,
+                  color: AppColors.classicText(isDark),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'المزيد',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../../providers/auth_provider.dart';
 import '../../../../services/app_colors.dart';
 import '../providers/home_provider.dart';
+import 'profile_avatar.dart';
 
 /// سطر التاريخ + التحية باسم المستخدم + ملخص يُبنى من البيانات الفعلية
 /// (المتابعات المتأخرة + التكليفات الجديدة + طلبات الاعتماد المعلقة).
@@ -60,47 +61,65 @@ class HomeGreetingSection extends StatelessWidget {
     final summaryLine =
         parts.isEmpty ? 'لا مستحقات معلقة اليوم — يومك هادئ' : null;
 
+    // الدور الحقيقي من الجلسة (AuthProvider.role) — تسميات عربية
+    // للأدوار المعروفة فقط، ولا يُخترع دور عند غيابه.
+    final roleLabel = switch (auth.role?.toLowerCase()) {
+      'admin' => 'مدير النظام',
+      'salesmanager' => 'مدير المبيعات',
+      'accountmanager' || 'accountsmanager' => 'مدير الحسابات',
+      'sales' => 'مبيعات',
+      'account' || 'accountant' => 'محاسب',
+      _ => null,
+    };
+    final showRole = roleLabel != null && roleLabel != displayName.trim();
+    final initial =
+        displayName.trim().isNotEmpty ? displayName.trim()[0] : '؟';
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // سطر التاريخ بعلامتين ذهبيتين
-          Row(
-            children: [
-              Icon(Icons.diamond, size: 7, color: AppColors.classicGold(isDark)),
-              const SizedBox(width: 6),
-              Text(
-                dateText,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppColors.classicText2(isDark),
+          ProfileAvatar(initial: initial, size: 52, goldRing: true),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'مرحباً $displayName',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.classicText(isDark),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Icon(Icons.diamond, size: 7, color: AppColors.classicGold(isDark)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'مرحباً $displayName',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: AppColors.classicText(isDark),
+                const SizedBox(height: 2),
+                Text(
+                  showRole ? '$roleLabel · $dateText' : dateText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.classicText2(isDark),
+                  ),
+                ),
+                if (summaryLine != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    summaryLine,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.5,
+                      color: AppColors.classicText2(isDark),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
-          if (summaryLine != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              summaryLine,
-              style: TextStyle(
-                fontSize: 12.5,
-                height: 1.5,
-                color: AppColors.classicText2(isDark),
-              ),
-            ),
-          ],
         ],
       ),
     );

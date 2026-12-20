@@ -81,14 +81,6 @@ class TodayNumbersStrip extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(
-                'أرقام اليوم',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.classicText(isDark),
-                ),
-              ),
               const Spacer(),
               // مؤشر «مباشر»
               Container(
@@ -209,11 +201,11 @@ class _NumberCell extends StatelessWidget {
               children: [
                 if (trend.isNotEmpty)
                   Icon(
-                    trend.startsWith('-')
+                    (trend.startsWith('−') || trend.startsWith('-'))
                         ? Icons.arrow_downward_rounded
                         : Icons.arrow_upward_rounded,
                     size: 11,
-                    color: trend.startsWith('-')
+                    color: (trend.startsWith('−') || trend.startsWith('-'))
                         ? AppColors.classicError(isDark)
                         : AppColors.classicSuccess(isDark),
                   ),

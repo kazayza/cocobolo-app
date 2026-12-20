@@ -82,7 +82,7 @@ class TopTaskCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Container(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
         decoration: BoxDecoration(
           color: anchorBg,
           borderRadius: BorderRadius.circular(20),
@@ -132,7 +132,7 @@ class TopTaskCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 4),
                   // الرقم الكبير كما في المرجع: مجموع مستحقات اليوم الحقيقي
                   FittedBox(
                     fit: BoxFit.scaleDown,
@@ -140,7 +140,7 @@ class TopTaskCard extends StatelessWidget {
                     child: Text(
                       '$totalDues',
                       style: TextStyle(
-                        fontSize: 38,
+                        fontSize: 32,
                         height: 1,
                         fontWeight: FontWeight.w900,
                         color: anchorText,
@@ -167,7 +167,7 @@ class TopTaskCard extends StatelessWidget {
                       color: anchorText2,
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
                   // الزر الذهبي الوحيد المملوء في الشاشة — بتدرّج اللوحة v2
                   Material(
                     color: Colors.transparent,
@@ -176,8 +176,8 @@ class TopTaskCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(30),
                       child: Ink(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 22,
-                          vertical: 11,
+                          horizontal: 20,
+                          vertical: 9,
                         ),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
@@ -210,6 +210,36 @@ class TopTaskCard extends StatelessWidget {
                 ],
               ),
             ),
+            if (!hasRealPercent) ...[
+              const SizedBox(width: 12),
+              // زخرفة ذهبية هادئة تملأ جهة الكارت بدل الفراغ الميت
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: anchorGold.withValues(alpha: 0.35),
+                    width: 2,
+                  ),
+                ),
+                child: Center(
+                  child: Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: anchorGold.withValues(alpha: 0.12),
+                    ),
+                    child: Icon(
+                      Icons.task_alt_rounded,
+                      size: 28,
+                      color: anchorGold,
+                    ),
+                  ),
+                ),
+              ),
+            ],
             if (hasRealPercent) ...[
               const SizedBox(width: 14),
               Column(
