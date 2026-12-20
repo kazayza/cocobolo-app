@@ -422,21 +422,49 @@ class _HomeViewState extends State<_HomeView>
             slivers: [
               if (homeProvider.isOffline)
                 SliverToBoxAdapter(child: _OfflineBanner(onRetry: _refresh)),
+              // ترتيب الصورة المرجعية: هيدر كحلي، ترحيب، بحث،
+              // مهام اليوم، مؤشرات، تسليمات، إجراءات سريعة،
+              // مستحقات، خزينة، مبيعات الأسبوع.
               SliverToBoxAdapter(
                 child: HomeTopBar(
                   onNotificationPressed: _openNotificationsPlaceholder,
                   onAvatarTap: _openProfileSheet,
                 ),
               ),
+              const SliverToBoxAdapter(child: HomeGreetingSection()),
               SliverToBoxAdapter(
                 child: HomeSearchBar(onTap: _openSearchPlaceholder),
               ),
-              const SliverToBoxAdapter(child: HomeGreetingSection()),
               SliverToBoxAdapter(
                 child: TopTaskCard(
                   onOpenFollowUps: _openFollowUps,
                   onOpenTasks: _openTasks,
                   onOpenApprovals: _openApprovals,
+                ),
+              ),
+              const SliverToBoxAdapter(child: TodayNumbersStrip()),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  Responsive.horizontalPadding(context),
+                  4,
+                  Responsive.horizontalPadding(context),
+                  0,
+                ),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate([
+                    const StaggeredReveal(
+                      index: 0,
+                      child: UpcomingDeliveriesSection(),
+                    ),
+                    const SizedBox(height: 20),
+                    StaggeredReveal(
+                      index: 1,
+                      child: QuickActionsRow(
+                        onAction: _handleQuickAction,
+                        employeeId: _employeeId,
+                      ),
+                    ),
+                  ]),
                 ),
               ),
               SliverToBoxAdapter(
@@ -450,56 +478,22 @@ class _HomeViewState extends State<_HomeView>
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(
                   Responsive.horizontalPadding(context),
-                  16,
+                  20,
                   Responsive.horizontalPadding(context),
                   24,
                 ),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
-                    // ── التسليمات القادمة (القسم القائم) ──
-                    const StaggeredReveal(
-                      index: 0,
-                      child: UpcomingDeliveriesSection(),
-                    ),
-
-                    // ── إجراء سريع (٤ أزرار مصفّاة بالصلاحيات) ──
-                    StaggeredReveal(
-                      index: 1,
-                      child: QuickActionsRow(
-                        onAction: _handleQuickAction,
-                        employeeId: _employeeId,
-                      ),
-                    ),
-
-                    // ── أرقام اليوم ──
-                    const StaggeredReveal(
-                      index: 2,
-                      child: TodayNumbersStrip(),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    // ── كاروسيل المالية ──
                     const StaggeredReveal(
                       index: 3,
                       child: FinanceCarousel(),
                     ),
-
                     const SizedBox(height: 20),
-
-                    // ── مبيعات الأسبوع ──
                     const StaggeredReveal(
                       index: 4,
                       child: WeekSalesChart(),
                     ),
-
                     const SizedBox(height: 16),
-
-                    // شبكة «الأقسام» حُذفت من الرئيسية بقرار المالك:
-                    // تصلها من «المزيد» في الشريط السفلي أو القائمة
-                    // الجانبية — فلا يبقى في الشاشة إلا طريق تنقل رئيسي
-                    // واحد، وتنتهي الرئيسية عند مبيعات الأسبوع.
-
                     _LastUpdated(provider: homeProvider),
                   ]),
                 ),

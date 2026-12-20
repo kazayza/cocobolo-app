@@ -890,7 +890,7 @@ class MenuStructure {
       MenuItem(
         title: 'البيانات الأساسية',
         icon: Icons.domain,
-        color: AppColors.success,
+        color: AppColors.navy,
         children: [
           //SubMenuItem('بيانات الشركة', FormNames.companyInfo, Icons.business),
           //SubMenuItem('مجموعة المنتجات', FormNames.productGroups, Icons.category),
@@ -903,7 +903,7 @@ class MenuStructure {
       MenuItem(
         title: 'المخازن',
         icon: Icons.warehouse,
-        color: AppColors.warning,
+        color: AppColors.goldDark,
         children: [
           SubMenuItem(
               'المنتجات', FormNames.productsList, Icons.inventory_2_rounded),
@@ -1071,7 +1071,7 @@ class MenuStructure {
       MenuItem(
         title: 'الموارد البشرية',
         icon: Icons.people_alt,
-        color: AppColors.info,
+        color: AppColors.navyLight,
         children: [
           SubMenuItem('الموظفين', FormNames.employeesList, Icons.badge),
           SubMenuItem(
@@ -1148,7 +1148,7 @@ class MenuStructure {
       MenuItem(
         title: 'التقارير',
         icon: Icons.analytics,
-        color: AppColors.error,
+        color: AppColors.goldDark,
         children: [
           SubMenuItem(
             'لوحة القيادة التنفيذية',
@@ -1205,7 +1205,7 @@ class MenuStructure {
       MenuItem(
         title: 'إدارة العملاء (CRM)',
         icon: Icons.handshake,
-        color: AppColors.info,
+        color: AppColors.navy,
         children: [
           SubMenuItem('تواصل جديد', FormNames.newInteraction, Icons.add_call),
           SubMenuItem(
@@ -1278,7 +1278,7 @@ class MenuStructure {
       MenuItem(
         title: 'الإدارة والصلاحيات',
         icon: Icons.admin_panel_settings,
-        color: AppColors.neutral,
+        color: AppColors.navyLight,
         children: [
           SubMenuItem('إضافة مستخدم', FormNames.addUser, Icons.person_add),
           SubMenuItem('جميع المستخدمين', FormNames.allUsers, Icons.people),

@@ -24,18 +24,6 @@ class HomeGreetingSection extends StatelessWidget {
     'الأحد',
   ];
 
-  String _greeting(DateTime now) {
-    final hour = now.hour;
-    if (hour >= 5 && hour < 12) return 'صباح الخير';
-    if (hour >= 12 && hour < 17) return 'مساء النور';
-    return 'مساء الخير';
-  }
-
-  String _firstName(String fullName) {
-    final parts = fullName.trim().split(RegExp(r'\s+'));
-    return parts.isEmpty ? fullName : parts.first;
-  }
-
   int _asInt(dynamic v) {
     if (v is int) return v;
     if (v is num) return v.toInt();
@@ -95,7 +83,7 @@ class HomeGreetingSection extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '${_greeting(now)} يا ${_firstName(displayName)}',
+            'مرحباً $displayName',
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w800,

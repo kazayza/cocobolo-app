@@ -29,12 +29,20 @@ class HomeTopBar extends StatelessWidget {
             ? auth.fullName!
             : (auth.username ?? 'المستخدم');
 
-    // لون اللوجو حسب الوضع: ذهبي ليلًا، كحلي نهارًا (طلب المالك)
-    final logoColor =
-        isDark ? AppColors.classicGold(isDark) : AppColors.navy;
+    // هيدر كحلي كما في الصورة المرجعية: الشعار والاسم بالذهبي
+    // والأيقونات بالكريمي في الوضعين معًا.
+    const logoColor = AppColors.goldLight;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.centerStart,
+          end: AlignmentDirectional.centerEnd,
+          colors: [AppColors.navy, AppColors.navyLight],
+        ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(22)),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
       child: Row(
         children: [
           // لوجو البرنامج بلا إطار دائري + الاسم بالإنجليزية فقط — أقصى اليمين
@@ -83,7 +91,7 @@ class HomeTopBar extends StatelessWidget {
             icon: Icon(
               isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
               size: 22,
-              color: AppColors.classicText(isDark),
+              color: AppColors.lightBackground,
             ),
           ),
           GestureDetector(
@@ -127,12 +135,15 @@ class _BellButton extends StatelessWidget {
             height: 42,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: AppColors.classicBorder(isDark)),
+              color: Colors.white.withValues(alpha: 0.08),
+              border: Border.all(
+                color: AppColors.gold.withValues(alpha: 0.55),
+              ),
             ),
-            child: Icon(
+            child: const Icon(
               Icons.notifications_none_rounded,
               size: 21,
-              color: AppColors.classicText(isDark),
+              color: AppColors.lightBackground,
             ),
           ),
         ),

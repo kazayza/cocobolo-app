@@ -220,13 +220,24 @@ class _FinanceCard extends StatelessWidget {
         goldTotal = true;
     }
 
+    // بطاقة الخزينة الرئيسية كحلية كما في الصورة المرجعية،
+    // وباقي بطاقات المالية بيضاء/داكنة كما هي.
+    final onNavy = kind == _FinanceCardKind.mainCashbox && !isDark;
+    final cardText =
+        onNavy ? AppColors.lightBackground : AppColors.classicText(isDark);
+    final cardText2 =
+        onNavy ? AppColors.goldLight : AppColors.classicText2(isDark);
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 2),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.classicCard(isDark),
+        color: onNavy ? AppColors.navy : AppColors.classicCard(isDark),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.classicBorder(isDark)),
+        border: Border.all(
+          color: onNavy
+              ? AppColors.gold.withValues(alpha: 0.5)
+              : AppColors.classicBorder(isDark),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -234,7 +245,7 @@ class _FinanceCard extends StatelessWidget {
           // العنوان + شريحة التاريخ
           Row(
             children: [
-              Icon(icon, size: 18, color: AppColors.classicText(isDark)),
+              Icon(icon, size: 18, color: onNavy ? AppColors.goldLight : AppColors.classicText(isDark)),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -242,7 +253,7 @@ class _FinanceCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.classicText(isDark),
+                    color: cardText,
                   ),
                 ),
               ),
@@ -252,7 +263,7 @@ class _FinanceCard extends StatelessWidget {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.classicInner(isDark),
+                  color: onNavy ? Colors.white.withValues(alpha: 0.1) : AppColors.classicInner(isDark),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
@@ -313,7 +324,7 @@ class _FinanceCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.classicText2(isDark),
+                    color: cardText2,
                   ),
                 ),
               ),
@@ -343,13 +354,14 @@ class _FinanceCard extends StatelessWidget {
       case _FinanceCardKind.mainCashbox:
         // يفضّل حقول الملخص إن وفّرها الـ API، وإلا ما جلبه منحنى الخزينة
         final inToday = summary['cashboxTodayIn'] ?? todayIn;
+        final statDark = isDark || kind == _FinanceCardKind.mainCashbox;
         final outToday = summary['cashboxTodayOut'] ?? todayOut;
         return Row(
           children: [
             _MiniStat(
               label: 'وارد اليوم',
               value: inToday != null ? '${_num(inToday)}+' : '--',
-              isDark: isDark,
+              isDark: statDark,
               icon: Icons.arrow_downward_rounded,
               valueColor: AppColors.classicSuccess(isDark),
             ),
@@ -357,7 +369,7 @@ class _FinanceCard extends StatelessWidget {
             _MiniStat(
               label: 'صادر اليوم',
               value: outToday != null ? '${_num(outToday)}-' : '--',
-              isDark: isDark,
+              isDark: statDark,
               icon: Icons.arrow_upward_rounded,
               valueColor: AppColors.classicError(isDark),
             ),
@@ -367,7 +379,7 @@ class _FinanceCard extends StatelessWidget {
               value: summary['collectionsToday'] != null
                   ? '${_num(summary['collectionsToday'])}+'
                   : '--',
-              isDark: isDark,
+              isDark: statDark,
               icon: Icons.savings_outlined,
             ),
           ],

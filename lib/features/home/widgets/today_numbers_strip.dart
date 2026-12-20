@@ -110,50 +110,56 @@ class TodayNumbersStrip extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            decoration: BoxDecoration(
-              color: AppColors.classicCard(isDark),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.classicBorder(isDark)),
-            ),
-            child: Row(
-              children: [
-                _NumberCell(
-                  label: 'مبيعات',
-                  target: sales,
-                  format: (v) => _compact.format(v),
-                  trend: salesTrend,
-                  isDark: isDark,
-                  gold: true,
-                ),
-                _Divider(isDark: isDark),
-                _NumberCell(
-                  label: 'عملاء جدد',
-                  target: newClients,
-                  format: (v) => '${v.round()}',
-                  trend: clientsTrend,
-                  isDark: isDark,
-                ),
-                _Divider(isDark: isDark),
-                _NumberCell(
-                  label: 'فرص مفتوحة',
-                  target: openOpps,
-                  format: (v) => '${v.round()}',
-                  trend: '',
-                  isDark: isDark,
-                ),
-                _Divider(isDark: isDark),
-                _NumberCell(
-                  label: 'فواتير معلقة',
-                  target: pendingInvoices,
-                  format: (v) => '${v.round()}',
-                  trend: '',
-                  isDark: isDark,
-                  danger: pendingInvoices > 0,
-                ),
-              ],
-            ),
+          // أربعة كروت باستيل منفصلة كما في الصورة المرجعية،
+          // بنفس البيانات الحقيقية وترتيب المرجع.
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _NumberCell(
+                label: 'فواتير معلقة',
+                icon: Icons.receipt_long_rounded,
+                tint: const Color(0xFFF9E3E0),
+                iconColor: AppColors.error,
+                target: pendingInvoices,
+                format: (v) => '${v.round()}',
+                trend: '',
+                isDark: isDark,
+                danger: pendingInvoices > 0,
+              ),
+              const SizedBox(width: 8),
+              _NumberCell(
+                label: 'فرص مفتوحة',
+                icon: Icons.handshake_rounded,
+                tint: const Color(0xFFE4E9F5),
+                iconColor: AppColors.navy,
+                target: openOpps,
+                format: (v) => '${v.round()}',
+                trend: '',
+                isDark: isDark,
+              ),
+              const SizedBox(width: 8),
+              _NumberCell(
+                label: 'مبيعات اليوم',
+                icon: Icons.shopping_cart_rounded,
+                tint: const Color(0xFFDFF0E4),
+                iconColor: AppColors.success,
+                target: sales,
+                format: (v) => _compact.format(v),
+                trend: salesTrend,
+                isDark: isDark,
+              ),
+              const SizedBox(width: 8),
+              _NumberCell(
+                label: 'عملاء جدد',
+                icon: Icons.people_rounded,
+                tint: const Color(0xFFECE4F6),
+                iconColor: AppColors.navyLight,
+                target: newClients,
+                format: (v) => '${v.round()}',
+                trend: clientsTrend,
+                isDark: isDark,
+              ),
+            ],
           ),
         ],
       ),
@@ -161,94 +167,93 @@ class TodayNumbersStrip extends StatelessWidget {
   }
 }
 
-class _Divider extends StatelessWidget {
-  final bool isDark;
-  const _Divider({required this.isDark});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      height: 36,
-      color: AppColors.classicBorder(isDark),
-    );
-  }
-}
-
 class _NumberCell extends StatelessWidget {
   final String label;
+  final IconData icon;
+  final Color tint;
+  final Color iconColor;
   final num target;
   final String Function(num) format;
   final String trend;
   final bool isDark;
   final bool danger;
-  final bool gold;
 
   const _NumberCell({
     required this.label,
+    required this.icon,
+    required this.tint,
+    required this.iconColor,
     required this.target,
     required this.format,
     required this.trend,
     required this.isDark,
     this.danger = false,
-    this.gold = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: Column(
-        children: [
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 10.5,
-              color: AppColors.classicText2(isDark),
-            ),
-          ),
-          const SizedBox(height: 5),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (trend.isNotEmpty)
-                Icon(
-                  trend.startsWith('-')
-                      ? Icons.arrow_downward_rounded
-                      : Icons.arrow_upward_rounded,
-                  size: 11,
-                  color: trend.startsWith('-')
-                      ? AppColors.classicError(isDark)
-                      : AppColors.classicSuccess(isDark),
-                ),
-              if (trend.isNotEmpty) const SizedBox(width: 2),
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  // عدّاد تصاعدي سريع عند ظهور الأرقام (اقتراح مُعتمد)
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: target.toDouble()),
-                    duration: const Duration(milliseconds: 650),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, v, _) => Text(
-                      format(target is int ? v.round() : v),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: danger
-                            ? AppColors.classicError(isDark)
-                            : gold
-                                ? AppColors.classicGold(isDark)
-                                : AppColors.classicText(isDark),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.classicCard(true) : tint,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.classicBorder(isDark)),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, size: 22, color: iconColor),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (trend.isNotEmpty)
+                  Icon(
+                    trend.startsWith('-')
+                        ? Icons.arrow_downward_rounded
+                        : Icons.arrow_upward_rounded,
+                    size: 11,
+                    color: trend.startsWith('-')
+                        ? AppColors.classicError(isDark)
+                        : AppColors.classicSuccess(isDark),
+                  ),
+                if (trend.isNotEmpty) const SizedBox(width: 2),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: target.toDouble()),
+                      duration: const Duration(milliseconds: 650),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, v, _) => Text(
+                        format(target is int ? v.round() : v),
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          color: danger
+                              ? AppColors.classicError(isDark)
+                              : AppColors.classicText(isDark),
+                        ),
                       ),
                     ),
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.classicText2(isDark),
               ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -41,7 +41,7 @@ class QuickActionsRow extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(title: 'إجراء سريع'),
+        const SectionHeader(title: 'إجراءات سريعة'),
         const SizedBox(height: 12),
         Row(
           children: [
@@ -50,7 +50,6 @@ class QuickActionsRow extends StatelessWidget {
               Expanded(
                 child: _QuickActionTile(
                   action: actions[i],
-                  isPrimary: i == 0,
                   onTap: () {
                     HapticFeedback.mediumImpact();
                     onAction(actions[i]);
@@ -67,12 +66,10 @@ class QuickActionsRow extends StatelessWidget {
 
 class _QuickActionTile extends StatelessWidget {
   final HomeQuickAction action;
-  final bool isPrimary;
   final VoidCallback onTap;
 
   const _QuickActionTile({
     required this.action,
-    required this.isPrimary,
     required this.onTap,
   });
 
@@ -91,35 +88,23 @@ class _QuickActionTile extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 52,
+                height: 52,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   // الإجراء الأول مميّز: نهارًا تعبئة كحلية بأيقونة بيضاء،
                   // وليلًا سطح داخلي بحدّ شعري ذهبي وأيقونة ذهبية — فالدائرة
                   // الكحلية على الخلفية الكحلية الليلية كانت بلا تباين يُقرأ.
                   // الباقي دوائر فاتحة/مفرّغة بحدود رفيعة كما في التصميم.
-                  color: isPrimary
-                      ? (isDark
-                          ? AppColors.classicInner(true)
-                          : AppColors.navy)
-                      : (isDark
-                          ? Colors.transparent
-                          : AppColors.classicCard(false)),
-                  border: isPrimary
-                      ? (isDark
-                          ? Border.all(color: AppColors.classicBorder(true))
-                          : null)
-                      : Border.all(color: AppColors.classicBorder(isDark)),
+                  color: AppColors.navy,
+                  border: Border.all(
+                    color: AppColors.gold.withValues(alpha: 0.45),
+                  ),
                 ),
                 child: Icon(
                   action.icon,
-                  size: 20,
-                  color: isPrimary
-                      ? (isDark
-                          ? AppColors.classicGold(true)
-                          : Colors.white)
-                      : AppColors.classicText(isDark),
+                  size: 23,
+                  color: AppColors.goldLight,
                 ),
               ),
               const SizedBox(height: 8),

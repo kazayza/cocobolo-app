@@ -18,13 +18,13 @@ class HomeSearchBar extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(999),
           child: Container(
-            height: 46,
+            height: 48,
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
               color: AppColors.classicCard(isDark),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(999),
               border: Border.all(color: AppColors.classicBorder(isDark)),
             ),
             child: Row(
@@ -32,7 +32,7 @@ class HomeSearchBar extends StatelessWidget {
                 Icon(
                   Icons.search_rounded,
                   size: 20,
-                  color: AppColors.classicText2(isDark),
+                  color: AppColors.goldDark,
                 ),
                 const SizedBox(width: 8),
                 Expanded(

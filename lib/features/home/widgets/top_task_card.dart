@@ -43,17 +43,17 @@ class TopTaskCard extends StatelessWidget {
     if (overdue > 0) {
       title = '$overdue متابعات متأخرة';
       subtitle = 'متابعات تجاوزت موعدها وتحتاج تدخلك الآن';
-      buttonLabel = 'ابدأ المتابعات';
+      buttonLabel = 'عرض التفاصيل';
       onAction = onOpenFollowUps;
     } else if (tasksToday > 0) {
       title = '$tasksToday تكليفات لهذا اليوم';
       subtitle = 'تكليفات مسندة إليك تنتظر التنفيذ';
-      buttonLabel = 'ابدأ التكليفات';
+      buttonLabel = 'عرض التفاصيل';
       onAction = onOpenTasks;
     } else if (approvals > 0) {
       title = '$approvals طلبات تحتاج اعتمادك';
       subtitle = 'طلبات إغلاق بالانتظار من مدير المبيعات';
-      buttonLabel = 'راجع الاعتمادات';
+      buttonLabel = 'عرض التفاصيل';
       onAction = onOpenApprovals;
     } else {
       return const SizedBox.shrink();
@@ -72,8 +72,7 @@ class TopTaskCard extends StatelessWidget {
 
     // البطاقة مرساة الهوية: كحلية في الوضعين معًا (نصوص وذهبي بدرجات
     // الوضع الداكن دائمًا) — لا تتحول إلى بطاقة بيضاء في الوضع الفاتح.
-    final anchorBg =
-        isDark ? AppColors.classicCard(isDark) : AppColors.classicInk;
+    final anchorBg = isDark ? AppColors.classicCard(isDark) : AppColors.navy;
     final anchorBorder = AppColors.classicBorder(true);
     final anchorText = AppColors.classicText(true);
     final anchorText2 = AppColors.classicText2(true);
@@ -106,29 +105,53 @@ class TopTaskCard extends StatelessWidget {
                   Row(
                     children: [
                       Container(
-                        width: 3,
-                        height: 14,
+                        width: 34,
+                        height: 34,
                         decoration: BoxDecoration(
                           color: anchorGold,
-                          borderRadius: BorderRadius.circular(2),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.check_rounded,
+                          size: 20,
+                          color: AppColors.navy,
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'أهم مهمة اليوم',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: anchorGold,
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'مهام اليوم',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: anchorGold,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
+                  // الرقم الكبير كما في المرجع: مجموع مستحقات اليوم الحقيقي
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      '$totalDues',
+                      style: TextStyle(
+                        fontSize: 38,
+                        height: 1,
+                        fontWeight: FontWeight.w900,
+                        color: anchorText,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
                   Text(
                     title,
                     style: TextStyle(
-                      fontSize: 16.5,
+                      fontSize: 14.5,
                       fontWeight: FontWeight.w800,
                       color: anchorText,
                     ),
@@ -187,12 +210,10 @@ class TopTaskCard extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 14),
-            // يسار البطاقة: حلقة النسبة الحقيقية إن وُجدت، وإلا دائرة
-            // بحدّ ذهبي تحمل مجموع المستحقات — رقم حقيقي لا تقدير.
-            Column(
-              children: [
-                if (hasRealPercent) ...[
+            if (hasRealPercent) ...[
+              const SizedBox(width: 14),
+              Column(
+                children: [
                   SizedBox(
                     width: 74,
                     height: 74,
@@ -226,36 +247,9 @@ class TopTaskCard extends StatelessWidget {
                       color: anchorText2,
                     ),
                   ),
-                ] else ...[
-                  Container(
-                    width: 74,
-                    height: 74,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: anchorInner,
-                      border: Border.all(color: anchorGold, width: 1.2),
-                    ),
-                    child: Text(
-                      '$totalDues',
-                      style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        color: anchorText,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'مستحق اليوم',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: anchorText2,
-                    ),
-                  ),
                 ],
-              ],
-            ),
+              ),
+            ],
           ],
         ),
       ),

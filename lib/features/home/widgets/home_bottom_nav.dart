@@ -71,7 +71,7 @@ class HomeBottomNav extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 60,
+          height: 64,
           child: Row(
             children: [
               for (final item in before)
@@ -87,24 +87,29 @@ class HomeBottomNav extends StatelessWidget {
                             onCreate!();
                           },
                           child: Container(
-                            width: 46,
-                            height: 46,
+                            width: 52,
+                            height: 52,
                             decoration: BoxDecoration(
-                              // ليس مملوءًا بالذهبي: العنصر الذهبي المملوء
-                              // الوحيد في الشاشة هو زر بطاقة «أهم مهمة
-                              // اليوم». هذا الزر سطح داخلي بحدّ شعري ذهبي
-                              // وأيقونة ذهبية — يبقى بارزًا دون كسر القاعدة.
-                              color: AppColors.classicInner(isDark),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: AppColors.classicGold(isDark),
-                                width: 1.2,
+                              // زر إضافة ذهبي مملوء في المنتصف كما في
+                              // الصورة المرجعية، بأيقونة كحلية.
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: AppColors.classicGoldGradient(isDark),
                               ),
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.gold.withValues(alpha: 0.4),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
                             ),
-                            child: Icon(
+                            child: const Icon(
                               Icons.add_rounded,
-                              color: AppColors.classicGold(isDark),
-                              size: 26,
+                              color: AppColors.navy,
+                              size: 28,
                             ),
                           ),
                         ),
