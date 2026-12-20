@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../widgets/app_snackbar.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:image_picker/image_picker.dart';
@@ -100,21 +101,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Color _getRoleColor() {
-    final role = PermissionService().role?.toLowerCase();
-    switch (role) {
-      case 'admin':
-        return HomeAccent.gold;
-      case 'salesmanager':
-        return AppPalette.green500;
-      case 'sales':
-        return AppPalette.blue500;
-      case 'accountmanager':
-        return AppPalette.purple500;
-      default:
-        return AppPalette.blueGrey500;
-    }
-  }
+  Color _getRoleColor() => HomeAccent.goldDark;
 
   void _showLogoutDialog() {
     final scheme = Theme.of(context).colorScheme;
@@ -216,6 +203,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         slivers: [
           // ── الترويسة المتدرجة ──────────────────────────
           SliverAppBar( leading: const AppDrawerMenuButton(),
+            actions: const [
+              Padding(
+                padding: EdgeInsetsDirectional.only(end: 16),
+                child: Icon(Icons.settings_rounded, color: Colors.white),
+              ),
+            ],
             expandedHeight: 110,
             pinned: true,
             backgroundColor: isDark ? AppColors.navy : Colors.white,
@@ -268,12 +261,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _buildSection(
                     title: 'إعدادات التطبيق',
                     icon: Icons.settings_rounded,
-                    color: HomeAccent.indigo,
+                    color: HomeAccent.navy,
                     children: [
                       _buildNavigationTile(
                         icon: Icons.person_rounded,
                         title: 'الصورة الشخصية',
-                        color: HomeAccent.indigo,
+                        color: HomeAccent.navy,
                         onTap: _showAvatarSheet,
                       ),
                       _buildSwitchTile(
@@ -281,7 +274,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         title: 'الإشعارات',
                         subtitle: 'تفعيل/إيقاف الإشعارات',
                         value: _notificationsEnabled,
-                        color: HomeAccent.cyan,
+                        color: HomeAccent.goldDark,
                         onChanged: (value) =>
                             setState(() => _notificationsEnabled = value),
                       ),
@@ -290,7 +283,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         title: 'الوضع الليلي',
                         subtitle: 'تبديل بين الوضع الليلي والنهاري',
                         value: _darkMode,
-                        color: HomeAccent.purple,
+                        color: HomeAccent.navy,
                         onChanged: (value) {
                           setState(() => _darkMode = value);
                           ThemeService().setDarkMode(value);
@@ -299,7 +292,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       _buildNavigationTile(
                         icon: Icons.lock_rounded,
                         title: 'تغيير كلمة المرور',
-                        color: HomeAccent.amber,
+                        color: HomeAccent.goldDark,
                         onTap: () {
                           Navigator.push(
                             context,
@@ -324,32 +317,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                   // ── معلومات ─────────────────────────────
                   _buildSection(
-                    title: 'معلومات',
+                    title: 'معلومات التطبيق',
                     icon: Icons.info_rounded,
-                    color: HomeAccent.teal,
+                    color: HomeAccent.navy,
                     children: [
                       _buildNavigationTile(
                         icon: Icons.description_rounded,
                         title: 'سياسة الخصوصية',
-                        color: HomeAccent.blueGrey,
+                        color: HomeAccent.navy,
                         onTap: () => _showPrivacyPolicyDialog(),
                       ),
                       _buildNavigationTile(
                         icon: Icons.help_rounded,
                         title: 'المساعدة والدعم',
-                        color: HomeAccent.cyan,
+                        color: HomeAccent.goldDark,
                         onTap: () => _showHelpDialog(),
                       ),
                       _buildNavigationTile(
                         icon: Icons.info_rounded,
                         title: 'عن التطبيق',
-                        color: AppPalette.green600,
+                        color: HomeAccent.goldDark,
                         onTap: () => _showAboutDialog(),
                       ),
                       _buildNavigationTile(
                         icon: Icons.system_update_rounded,
                         title: 'التحقق من التحديثات',
-                        color: AppPalette.blue500Tw,
+                        color: HomeAccent.navy,
                         onTap: _checkForUpdates,
                       ),
                     ],
@@ -533,7 +526,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
       ],
-    );
+    ).animate().fadeIn(duration: 450.ms, delay: 80.ms).slideY(begin: 0.04, end: 0, duration: 450.ms, delay: 80.ms, curve: Curves.easeOutCubic);
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -555,8 +548,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const AppSectionHeader(
-            title: 'الخط',
-            subtitle: 'نوع الخط وحجمه في التطبيق كله',
+            title: 'تخصيص المظهر',
+            subtitle: 'الخط والحجم والوضع الفاتح أو الداكن',
             icon: Icons.text_fields_rounded,
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -572,6 +565,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: InkWell(
                   borderRadius: AppRadius.all(AppRadius.md),
                   onTap: () async {
+                    HapticFeedback.selectionClick();
                     await ThemeService().setFontFamily(option.family);
                     if (mounted) setState(() {});
                   },
@@ -644,6 +638,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     return InkWell(
                       borderRadius: AppRadius.all(AppRadius.md),
                       onTap: () async {
+                        HapticFeedback.selectionClick();
                         await ThemeService().setFontScaleIndex(i);
                         if (mounted) setState(() {});
                       },
@@ -676,7 +671,118 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ],
           ),
+
+          const SizedBox(height: AppSpacing.lg),
+
+          // ── معاينة حية للخط المختار كما في المرجع ──
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            decoration: BoxDecoration(
+              color: AppColors.gold.withValues(alpha: 0.10),
+              borderRadius: AppRadius.all(AppRadius.md),
+              border: Border.all(
+                color: AppColors.gold.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  'معاينة الخط',
+                  style: AppTextTheme.style(
+                    themeService.fontFamily,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'هذا هو النص التجريبي لتوضيح شكل الخط المختار',
+                  textAlign: TextAlign.center,
+                  style: AppTextTheme.style(
+                    themeService.fontFamily,
+                    fontSize: 13 * themeService.fontScale,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: AppSpacing.lg),
+
+          // ── اختيار فاتح / داكن كما في المرجع ──
+          Text('المظهر', style: theme.textTheme.titleSmall),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              Expanded(
+                child: _buildThemeChoice(
+                  label: 'فاتح',
+                  icon: Icons.light_mode_rounded,
+                  selected: !_darkMode,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _darkMode = false);
+                    ThemeService().setDarkMode(false);
+                  },
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: _buildThemeChoice(
+                  label: 'داكن',
+                  icon: Icons.dark_mode_rounded,
+                  selected: _darkMode,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _darkMode = true);
+                    ThemeService().setDarkMode(true);
+                  },
+                ),
+              ),
+            ],
+          ),
         ],
+      ),
+    ).animate().fadeIn(duration: 450.ms, delay: 160.ms).slideY(begin: 0.04, end: 0, duration: 450.ms, delay: 160.ms, curve: Curves.easeOutCubic);
+  }
+
+  Widget _buildThemeChoice({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final outline =
+        Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.5);
+    return InkWell(
+      borderRadius: AppRadius.all(AppRadius.md),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+        decoration: BoxDecoration(
+          borderRadius: AppRadius.all(AppRadius.md),
+          border: Border.all(
+            color: selected ? AppColors.gold : outline,
+            width: selected ? 2 : 1,
+          ),
+          color: selected ? AppColors.gold.withValues(alpha: 0.16) : null,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 18, color: selected ? HomeAccent.goldDark : null),
+            const SizedBox(width: AppSpacing.sm),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -693,7 +799,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return SwitchListTile(
       value: value,
-      onChanged: onChanged,
+      onChanged: (v) {
+        HapticFeedback.selectionClick();
+        onChanged(v);
+      },
       activeTrackColor: color.withValues(alpha: 0.6),
       secondary: Container(
         width: 40,
@@ -728,7 +837,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final scheme = Theme.of(context).colorScheme;
 
     return ListTile(
-      onTap: onTap,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
       leading: Container(
         width: 40,
         height: 40,
@@ -767,7 +879,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       color: Colors.red.withValues(alpha: 0.10),
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
-        onTap: _showLogoutDialog,
+        onTap: () {
+          HapticFeedback.mediumImpact();
+          _showLogoutDialog();
+        },
         borderRadius: BorderRadius.circular(16),
         child: Container(
           width: double.infinity,
@@ -910,7 +1025,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: _AvatarAction(
                       icon: Icons.photo_library_rounded,
                       label: 'من المعرض',
-                      color: HomeAccent.indigo,
+                      color: HomeAccent.navy,
                       onTap: () {
                         Navigator.pop(context);
                         _pickAndSave(avatarService, ImageSource.gallery);
@@ -923,7 +1038,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: _AvatarAction(
                       icon: Icons.photo_camera_rounded,
                       label: 'كاميرا',
-                      color: HomeAccent.teal,
+                      color: HomeAccent.navy,
                       onTap: () {
                         Navigator.pop(context);
                         _pickAndSave(avatarService, ImageSource.camera);
@@ -995,12 +1110,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: HomeAccent.blueGrey.withValues(alpha: 0.15),
+                color: HomeAccent.navy.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: const Icon(
                 Icons.privacy_tip_rounded,
-                color: HomeAccent.blueGrey,
+                color: HomeAccent.navy,
                 size: 24,
               ),
             ),
@@ -1099,12 +1214,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: HomeAccent.cyan.withValues(alpha: 0.15),
+                color: HomeAccent.goldDark.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: const Icon(
                 Icons.support_agent_rounded,
-                color: HomeAccent.cyan,
+                color: HomeAccent.goldDark,
                 size: 24,
               ),
             ),
@@ -1133,7 +1248,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               icon: Icons.help_outline_rounded,
               title: 'الأسئلة الشائعة',
               subtitle: 'إجابات سريعة لأكثر الأسئلة تكراراً',
-              color: HomeAccent.indigo,
+              color: HomeAccent.navy,
               onTap: () {
                 Navigator.pop(context);
                 _showFaqDialog();
@@ -1145,7 +1260,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               icon: Icons.headset_mic_rounded,
               title: 'تواصل مع الدعم الفني',
               subtitle: 'أرسل استفسارك وسنرد عليك في أقرب وقت',
-              color: HomeAccent.teal,
+              color: HomeAccent.navy,
               onTap: () {
                 Navigator.pop(context);
                 _showContactSupportDialog();
@@ -1252,21 +1367,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
               icon: Icons.email_rounded,
               label: 'البريد الإلكتروني',
               value: 'support@cocobolo.com',
-              color: HomeAccent.indigo,
+              color: HomeAccent.navy,
             ),
             const SizedBox(height: 12),
             _ContactRow(
               icon: Icons.phone_rounded,
               label: 'الهاتف',
               value: '02-12345678',
-              color: HomeAccent.teal,
+              color: HomeAccent.navy,
             ),
             const SizedBox(height: 12),
             _ContactRow(
               icon: Icons.access_time_rounded,
               label: 'ساعات العمل',
               value: 'الأحد - الخميس، 9ص - 5م',
-              color: HomeAccent.amber,
+              color: HomeAccent.goldDark,
             ),
           ],
         ),
@@ -1492,12 +1607,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: AppPalette.green600.withValues(alpha: 0.12),
+                color: HomeAccent.goldDark.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: const Icon(
                 Icons.check_circle_rounded,
-                color: AppPalette.green600,
+                color: HomeAccent.goldDark,
                 size: 30,
               ),
             ),
@@ -1571,7 +1686,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w900,
-                          color: AppPalette.green600,
+                          color: HomeAccent.goldDark,
                         ),
                       ),
                     ],

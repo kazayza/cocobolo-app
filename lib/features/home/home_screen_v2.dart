@@ -436,13 +436,18 @@ class _HomeViewState extends State<_HomeView>
                 child: HomeSearchBar(onTap: _openSearchPlaceholder),
               ),
               SliverToBoxAdapter(
-                child: TopTaskCard(
+                child: StaggeredReveal(
+                  index: 0,
+                  child: TopTaskCard(
                   onOpenFollowUps: _openFollowUps,
                   onOpenTasks: _openTasks,
                   onOpenApprovals: _openApprovals,
+                  ),
                 ),
               ),
-              const SliverToBoxAdapter(child: TodayNumbersStrip()),
+              const SliverToBoxAdapter(
+                child: StaggeredReveal(index: 1, child: TodayNumbersStrip()),
+              ),
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(
                   Responsive.horizontalPadding(context),
@@ -469,11 +474,14 @@ class _HomeViewState extends State<_HomeView>
                 ),
               ),
               SliverToBoxAdapter(
-                child: DueListSection(
+                child: StaggeredReveal(
+                  index: 2,
+                  child: DueListSection(
                   onOpenApprovals: _openApprovals,
                   onOpenTasks: _openTasks,
                   onOpenAttendance: _openAttendance,
                   showAttendance: _showAttendance,
+                  ),
                 ),
               ),
               SliverPadding(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../widgets/app_snackbar.dart';
 import 'dart:ui' as ui;
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -16,6 +17,7 @@ import 'opportunity_detail_screen.dart';
 
 import '../widgets/app_drawer.dart';
 import '../widgets/design_kit.dart';
+import '../features/home/widgets/staggered_reveal.dart';
 /// متابعاتي — احترافي مطابق بلازور MyCalendar.razor + TaskService
 /// يدمج: متابعات الليدز + مهام العملاء/الفرص بدون تكرار
 /// تصميم: Premium header + Achievement tracker + Smart toggle + Agenda grouped by date
@@ -236,6 +238,7 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
     final itemId = item['itemId'] ?? item['ItemId'];
     final id = itemId is int ? itemId : int.tryParse('$itemId');
     if (id == null) return;
+    HapticFeedback.mediumImpact();
     setState(() => _busy = true);
     final ok = await FollowUpsService.completeLeadFollowUp(id, widget.username);
     setState(() => _busy = false);
@@ -885,18 +888,21 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
                 ),
               ]),
             ),
-            ...items.map((item) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+            for (var ci = 0; ci < items.length; ci++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: StaggeredReveal(
+                  index: ci > 6 ? 6 : ci,
                   child: _FollowUpCardPro(
-                    item: item,
+                    item: items[ci],
                     isDark: _isDark,
-                    onOpen: () => _open(item),
+                    onOpen: () => _open(items[ci]),
                     onCall: () =>
-                        _call('${item['phone'] ?? item['Phone'] ?? ''}'),
-                    onWa: () => _wa('${item['phone'] ?? item['Phone'] ?? ''}'),
-                    onCompleteLead: (item['isLeadTask'] == true ||
-                            '${item['itemType']}' == 'lead')
-                        ? () => _completeLead(item)
+                        _call('${items[ci]['phone'] ?? items[ci]['Phone'] ?? ''}'),
+                    onWa: () => _wa('${items[ci]['phone'] ?? items[ci]['Phone'] ?? ''}'),
+                    onCompleteLead: (items[ci]['isLeadTask'] == true ||
+                            '${items[ci]['itemType']}' == 'lead')
+                        ? () => _completeLead(items[ci])
                         : null,
                   ),
                 )),

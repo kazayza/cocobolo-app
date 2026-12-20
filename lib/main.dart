@@ -29,6 +29,13 @@ import 'providers/auth_provider.dart';
 import 'core/auth/session_service.dart';
 import 'core/network/api_client.dart';
 
+const _pageTransitions = PageTransitionsTheme(
+  builders: {
+    TargetPlatform.android: ZoomPageTransitionsBuilder(),
+    TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+  },
+);
+
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
 
@@ -267,18 +274,22 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           // ── الثيمات: نهاري + ليلي + وضع تلقائي حسب الاختيار ──
           // عائلة الخط من اختيار المستخدم (ThemeService.fontFamily)
           theme: themeService.lightTheme.copyWith(
+            pageTransitionsTheme: _pageTransitions,
             textTheme: AppTextTheme.textThemeFor(
               themeService.fontFamily,
               themeService.lightTheme.textTheme,
             ),
           ),
           darkTheme: themeService.darkTheme.copyWith(
+            pageTransitionsTheme: _pageTransitions,
             textTheme: AppTextTheme.textThemeFor(
               themeService.fontFamily,
               themeService.darkTheme.textTheme,
             ),
           ),
           themeMode: themeService.isDarkMode ? ThemeMode.dark : ThemeMode.light,
+          // ── انتقالات شاشات ناعمة موحدة ──
+          // (تُطبق على الثيمين عبر copyWith أدناه في theme/darkTheme)
           // ── حجم الخط من اختيار المستخدم: معامل قياس على التطبيق كله ──
           builder: (context, child) {
             final mediaQuery = MediaQuery.of(context);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'app_snackbar.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -826,6 +827,7 @@ class _AppDrawerState extends State<AppDrawer> {
           onTap: searching
               ? null
               : () {
+                  HapticFeedback.selectionClick();
                   setState(() {
                     if (!_expandedSections.remove(section.title)) {
                       _expandedSections.add(section.title);
@@ -919,6 +921,7 @@ class _AppDrawerState extends State<AppDrawer> {
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: () {
+              HapticFeedback.selectionClick();
               if (row.onTap != null) {
                 row.onTap!();
               } else if (row.formName != null) {
@@ -1023,7 +1026,10 @@ class _AppDrawerState extends State<AppDrawer> {
             borderRadius: BorderRadius.circular(14),
             child: InkWell(
               borderRadius: BorderRadius.circular(14),
-              onTap: _showLogoutDialog,
+              onTap: () {
+                HapticFeedback.mediumImpact();
+                _showLogoutDialog();
+              },
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Row(
