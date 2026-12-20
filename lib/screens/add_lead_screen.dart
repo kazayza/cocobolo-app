@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import '../widgets/app_snackbar.dart';
 import '../services/app_colors.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../features/home/widgets/home_accent.dart';
+import '../features/home/widgets/staggered_reveal.dart';
+import '../services/app_haptics.dart';
 import '../services/design_tokens.dart';
 import '../services/leads_service.dart';
 import '../widgets/design_kit.dart';
@@ -150,7 +149,10 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
   // ═══════════════ الحفظ ═══════════════
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      AppHaptics.selection();
+      return;
+    }
     if (_saving) return;
 
     // ── تحقق إجباري: المصدر وتاريخ المتابعة مطلوب ──
@@ -163,6 +165,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       return;
     }
 
+    AppHaptics.tap();
     setState(() => _saving = true);
     try {
       final result = await LeadsService.createLead(
@@ -215,16 +218,18 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    _groupIndex = 0;
 
     return Scaffold(
-      backgroundColor: isDark ? AppColors.navyDark : AppColors.lightInputFill,
+      backgroundColor: isDark ? AppColors.navyDark : const Color(0xFFF7F1E5),
+      resizeToAvoidBottomInset: true,
       appBar: AppBar(
-        title: Text(
+        title: const Text(
           'إضافة Lead يدوي',
-          style: GoogleFonts.cairo(fontWeight: FontWeight.w900, fontSize: 17),
+          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
         ),
         backgroundColor: AppColors.navy,
-        foregroundColor: Colors.white,
+        foregroundColor: const Color(0xFFF1EDE2),
         elevation: 0,
         actions: [
           IconButton(
@@ -241,12 +246,15 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
           ),
         ],
       ),
+      bottomNavigationBar: _buildActionBar(isDark),
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 30),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: EdgeInsets.fromLTRB(
+              16, 12, 16, 24 + MediaQuery.of(context).viewInsets.bottom),
           children: [
-            _buildHeroCard(isDark),
+            StaggeredReveal(index: 0, child: _buildHeroCard(isDark)),
 
             const SizedBox(height: 16),
 
@@ -255,7 +263,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
               isDark,
               icon: Icons.badge_rounded,
               title: 'بيانات العميل',
-              color: HomeAccent.indigo,
+              color: AppColors.gold,
               children: [
                 _field(
                   isDark,
@@ -305,7 +313,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
               isDark,
               icon: Icons.location_on_rounded,
               title: 'الموقع',
-              color: HomeAccent.teal,
+              color: AppColors.gold,
               children: [
                 // المدينة — قائمة من المدن المسجلة + إضافة جديدة
                 _suggestField(
@@ -351,7 +359,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
               isDark,
               icon: Icons.contact_phone_rounded,
               title: 'مصدر التواصل',
-              color: HomeAccent.purple,
+              color: AppColors.gold,
               children: [
                 _sourceDropdown(isDark),
                 const SizedBox(height: 12),
@@ -368,7 +376,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
               isDark,
               icon: Icons.shopping_bag_rounded,
               title: 'بيانات المشروع',
-              color: AppColors.info,
+              color: AppColors.gold,
               children: [
                 // نوع المشروع — قائمة منسدلة + كتابة + إضافة جديدة
                 _suggestField(
@@ -416,7 +424,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
               isDark,
               icon: Icons.event_available_rounded,
               title: 'المتابعة',
-              color: HomeAccent.amber,
+              color: AppColors.gold,
               children: [
                 // الإجراء التالي — سطر كامل + قائمة من المسجل
                 _suggestField(
@@ -460,7 +468,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
               isDark,
               icon: Icons.person_rounded,
               title: 'الموظف المسؤول',
-              color: HomeAccent.green,
+              color: AppColors.gold,
               children: [
                 _employeeDropdown(isDark),
               ],
@@ -473,7 +481,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
               isDark,
               icon: Icons.notes_rounded,
               title: 'ملاحظات',
-              color: HomeAccent.orange,
+              color: AppColors.gold,
               children: [
                 SpeechTextField(
                   controller: _notesCtrl,
@@ -485,35 +493,6 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
               ],
             ),
 
-            const SizedBox(height: 20),
-
-            // ═══ زر الحفظ ═══
-            SizedBox(
-              height: 50,
-              child: FilledButton.icon(
-                onPressed: _saving ? null : _submit,
-                style: FilledButton.styleFrom(
-                  backgroundColor: HomeAccent.gold,
-                  foregroundColor: AppColors.navyDark,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                icon: _saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: AppColors.navyDark),
-                      )
-                    : const Icon(Icons.save_rounded, size: 20),
-                label: Text(
-                  _saving ? 'جاري الحفظ...' : 'حفظ الـ Lead',
-                  style: GoogleFonts.cairo(
-                      fontWeight: FontWeight.w800, fontSize: 15),
-                ),
-              ),
-            ).animate().fadeIn(duration: 300.ms),
           ],
         ),
       ),
@@ -522,6 +501,94 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
 
   // ═══════════════ مكونات مساعدة ═══════════════
 
+  /// شريط إجراءات ثابت أسفل الشاشة: حفظ واضح + إلغاء هادئ.
+  /// يبقى فوق الكيبورد (Scaffold يرفعه مع resizeToAvoidBottomInset).
+  Widget _buildActionBar(bool isDark) {
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.navyDark : const Color(0xFFF7F1E5),
+          border: Border(
+            top: BorderSide(
+              color: AppColors.gold.withValues(alpha: 0.35),
+            ),
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 2,
+              child: SizedBox(
+                height: 52,
+                child: FilledButton.icon(
+                  onPressed: _saving ? null : _submit,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.navy,
+                    foregroundColor: AppColors.goldLight,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: const BorderSide(color: AppColors.gold),
+                    ),
+                  ),
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: AppColors.goldLight),
+                        )
+                      : const Icon(Icons.save_rounded, size: 20),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _saving ? 'جاري الحفظ...' : 'حفظ الـ Lead',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 15),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: SizedBox(
+                height: 52,
+                child: OutlinedButton(
+                  onPressed: _saving
+                      ? null
+                      : () {
+                          AppHaptics.selection();
+                          Navigator.pop(context);
+                        },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor:
+                        isDark ? AppColors.goldLight : AppColors.navy,
+                    side: BorderSide(
+                      color: isDark
+                          ? AppColors.gold.withValues(alpha: 0.5)
+                          : AppColors.navy.withValues(alpha: 0.35),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('إلغاء',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 15)),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildHeroCard(bool isDark) {
     return Container(
       padding: const EdgeInsets.all(18),
@@ -529,13 +596,13 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
         gradient: const LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
-          colors: [HomeAccent.navyDark, HomeAccent.navyLight],
+          colors: [AppColors.navyDark, AppColors.navyLight],
         ),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: HomeAccent.gold.withValues(alpha: 0.3)),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.3)),
         boxShadow: [
           BoxShadow(
-            color: HomeAccent.gold.withValues(alpha: 0.18),
+            color: AppColors.gold.withValues(alpha: 0.18),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -551,7 +618,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
               borderRadius: BorderRadius.circular(14),
             ),
             child: const Icon(Icons.person_add_alt_1_rounded,
-                color: Colors.white, size: 24),
+                color: AppColors.goldLight, size: 24),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -560,17 +627,17 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
               children: [
                 Text(
                   'إضافة عميل محتمل يدوياً',
-                  style: GoogleFonts.cairo(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: Color(0xFFF1EDE2),
                     fontWeight: FontWeight.w900,
                     fontSize: 15,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'أدخل بيانات العميل المحتمل — الحقول المطلوبة: الاسم والهاتف',
-                  style: GoogleFonts.cairo(
-                    color: Colors.white70,
+                  'الحقول المطلوبة: الاسم والهاتف ومصدر التواصل وتاريخ المتابعة',
+                  style: TextStyle(
+                    color: Color(0xFFD8DEE9),
                     fontSize: 11.5,
                   ),
                 ),
@@ -582,6 +649,8 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     );
   }
 
+  int _groupIndex = 0;
+
   Widget _buildGroup(
     bool isDark, {
     required IconData icon,
@@ -589,7 +658,9 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     required Color color,
     required List<Widget> children,
   }) {
-    return AppCard(
+    return StaggeredReveal(
+      index: ++_groupIndex,
+      child: AppCard(
       padding: const EdgeInsets.all(14),
       radius: AppRadius.lg,
       child: Column(
@@ -599,6 +670,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
           const SizedBox(height: AppSpacing.md),
           ...children,
         ],
+      ),
       ),
     );
   }
@@ -617,7 +689,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     return TextFormField(
       controller: controller,
       keyboardType: keyboard,
-      style: GoogleFonts.cairo(fontSize: 14),
+      style: TextStyle(fontSize: 14),
       validator: validator,
       decoration: _inputDecoration(isDark, icon: icon, label: label, hint: hint),
     );
@@ -635,7 +707,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     return TextFormField(
       controller: controller,
       keyboardType: TextInputType.phone,
-      style: GoogleFonts.cairo(fontSize: 14),
+      style: TextStyle(fontSize: 14),
       validator: validator,
       decoration: _inputDecoration(isDark, icon: icon, label: label, hint: hint)
           .copyWith(
@@ -687,14 +759,14 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
   }) {
     return TextFormField(
       controller: controller,
-      style: GoogleFonts.cairo(fontSize: 14),
+      style: TextStyle(fontSize: 14),
       validator: validator,
       decoration: _inputDecoration(isDark, icon: icon, label: label, hint: hint)
           .copyWith(
         suffixIcon: IconButton(
           tooltip: 'اختر من القائمة',
           icon: const Icon(Icons.arrow_drop_down_circle_rounded),
-          color: HomeAccent.accent,
+          color: AppColors.goldDark,
           onPressed: () => _showSuggestPicker(
             title: label,
             icon: icon,
@@ -740,12 +812,12 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  Icon(icon, size: 20, color: HomeAccent.gold),
+                  Icon(icon, size: 20, color: AppColors.gold),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'اختر $title',
-                      style: GoogleFonts.cairo(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
                       ),
@@ -761,8 +833,8 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
                 children: [
                   for (final s in suggestions)
                     ListTile(
-                      leading: Icon(icon, size: 20, color: HomeAccent.accent),
-                      title: Text(s, style: GoogleFonts.cairo(fontSize: 13.5)),
+                      leading: Icon(icon, size: 20, color: AppColors.goldDark),
+                      title: Text(s, style: TextStyle(fontSize: 13.5)),
                       onTap: () => Navigator.pop(context, s),
                     ),
                   if (suggestions.isEmpty)
@@ -770,7 +842,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
                       padding: const EdgeInsets.all(20),
                       child: Text(
                         'لا توجد قيم مسجلة بعد — أضف أول قيمة من الزر تحت 👇',
-                        style: GoogleFonts.cairo(
+                        style: TextStyle(
                           fontSize: 12.5,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -783,7 +855,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
                         size: 20, color: AppColors.success),
                     title: Text(
                       'إضافة قيمة جديدة',
-                      style: GoogleFonts.cairo(
+                      style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                         color: AppColors.success,
@@ -814,12 +886,12 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: Row(
           children: [
-            Icon(icon, size: 20, color: HomeAccent.gold),
+            Icon(icon, size: 20, color: AppColors.gold),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 'إضافة $label جديد',
-                style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.w800),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
               ),
             ),
           ],
@@ -827,10 +899,10 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
         content: TextField(
           controller: ctrl,
           autofocus: true,
-          style: GoogleFonts.cairo(fontSize: 14),
+          style: TextStyle(fontSize: 14),
           decoration: InputDecoration(
             hintText: 'اكتب القيمة...',
-            hintStyle: GoogleFonts.cairo(fontSize: 12.5),
+            hintStyle: TextStyle(fontSize: 12.5),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
             ),
@@ -840,15 +912,15 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: Text('إلغاء',
-                style: GoogleFonts.cairo(color: theme.colorScheme.onSurfaceVariant)),
+                style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, ctrl.text),
             style: FilledButton.styleFrom(
-              backgroundColor: HomeAccent.gold,
+              backgroundColor: AppColors.gold,
               foregroundColor: AppColors.navyDark,
             ),
-            child: Text('إضافة', style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+            child: Text('إضافة', style: TextStyle(fontWeight: FontWeight.w800)),
           ),
         ],
       ),
@@ -869,16 +941,17 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      hintStyle: GoogleFonts.cairo(
+      hintStyle: TextStyle(
         fontSize: 12,
         color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
       ),
-      labelStyle: GoogleFonts.cairo(
+      labelStyle: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w700,
         color: theme.colorScheme.onSurfaceVariant,
       ),
-      prefixIcon: Icon(icon, size: 20, color: theme.colorScheme.onSurfaceVariant),
+      prefixIcon: Icon(icon, size: 20,
+          color: isDark ? AppColors.goldLight : AppColors.navy),
       filled: true,
       fillColor: isDark
           ? theme.colorScheme.surfaceContainerHighest
@@ -897,7 +970,20 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: HomeAccent.gold, width: 1.6),
+        borderSide: BorderSide(color: AppColors.gold, width: 1.6),
+      ),
+      errorStyle: const TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w700,
+        color: AppColors.error,
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.error, width: 1.2),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.error, width: 1.6),
       ),
     );
   }
@@ -913,9 +999,10 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       decoration: _inputDecoration(
         isDark,
         icon: Icons.contact_phone_rounded,
+        label: 'مصدر التواصل *',
         hint: _sources.isEmpty
             ? 'جاري تحميل المصادر...'
-            : 'اختر مصدر التواصل (اختياري)',
+            : 'اختر مصدر التواصل',
       ),
       items: [
         const DropdownMenuItem<Map<String, dynamic>?>(
@@ -943,12 +1030,12 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       ],
       onChanged: _saving
           ? null
-          : (v) => setState(() {
+          : (v) { AppHaptics.selection(); setState(() {
                 _selectedSource = v;
                 // لو المصدر اتغير → نفضي الحملة (كل حملة ليها مصدرها)
                 _selectedAdType = null;
-              }),
-      style: GoogleFonts.cairo(fontSize: 13.5),
+              }); },
+      style: TextStyle(fontSize: 13.5),
       dropdownColor: theme.colorScheme.surfaceContainerHigh,
       borderRadius: BorderRadius.circular(14),
     );
@@ -985,8 +1072,8 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       ],
       onChanged: _saving
           ? null
-          : (v) => setState(() => _selectedAdType = v),
-      style: GoogleFonts.cairo(fontSize: 13.5),
+          : (v) { AppHaptics.selection(); setState(() => _selectedAdType = v); },
+      style: TextStyle(fontSize: 13.5),
       dropdownColor: theme.colorScheme.surfaceContainerHigh,
       borderRadius: BorderRadius.circular(14),
     );
@@ -998,29 +1085,35 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     final hasDate = _nextFollowUp != null;
     return InkWell(
       onTap: _saving ? null : _pickFollowUpDate,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
         decoration: BoxDecoration(
           color: isDark
               ? theme.colorScheme.surfaceContainerHighest
               : Colors.white,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: hasDate
+                ? AppColors.gold
+                : theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+            width: hasDate ? 1.4 : 1,
+          ),
         ),
         child: Row(
           children: [
             Icon(Icons.event_available_rounded,
                 size: 18,
                 color: hasDate
-                    ? HomeAccent.accent
+                    ? AppColors.goldDark
                     : theme.colorScheme.onSurfaceVariant),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 hasDate
                     ? 'المتابعة القادمة: ${DateFormat('yyyy/MM/dd').format(_nextFollowUp!)}'
-                    : 'تاريخ المتابعة القادمة (اختياري)',
-                style: GoogleFonts.cairo(
+                    : 'تاريخ المتابعة القادمة *',
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: hasDate ? FontWeight.w800 : FontWeight.w500,
                   color: hasDate
@@ -1090,8 +1183,8 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       ],
       onChanged: _saving
           ? null
-          : (v) => setState(() => _assignedEmployeeId = v),
-      style: GoogleFonts.cairo(fontSize: 13.5),
+          : (v) { AppHaptics.selection(); setState(() => _assignedEmployeeId = v); },
+      style: TextStyle(fontSize: 13.5),
       dropdownColor: theme.colorScheme.surfaceContainerHigh,
       borderRadius: BorderRadius.circular(14),
     );

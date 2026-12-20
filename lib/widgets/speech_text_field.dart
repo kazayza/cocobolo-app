@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../services/app_colors.dart';
@@ -79,7 +78,7 @@ class _SpeechTextFieldState extends State<SpeechTextField> {
               Expanded(
                 child: Text(
                   'الإدخال الصوتي غير متاح. تأكد من منح صلاحية الميكروفون.',
-                  style: GoogleFonts.cairo(),
+                  style: TextStyle(),
                 ),
               ),
             ],
@@ -133,7 +132,7 @@ class _SpeechTextFieldState extends State<SpeechTextField> {
         : AppColors.divider(isDark);
 
     final OutlineInputBorder border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(13),
+      borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(color: borderColor),
     );
 
@@ -149,15 +148,15 @@ class _SpeechTextFieldState extends State<SpeechTextField> {
         textInputAction: widget.maxLines > 1
             ? TextInputAction.newline
             : TextInputAction.next,
-        style: GoogleFonts.cairo(color: textColor, fontSize: 13),
+        style: TextStyle(color: textColor, fontSize: 13),
         decoration: InputDecoration(
           labelText: widget.label,
           hintText: _isListening ? 'جاري الاستماع...' : widget.hint,
-          labelStyle: GoogleFonts.cairo(
+          labelStyle: TextStyle(
             color: secondaryColor,
             fontSize: 12,
           ),
-          hintStyle: GoogleFonts.cairo(
+          hintStyle: TextStyle(
             color: _isListening ? Colors.red.shade400 : AppColors.textHint(isDark),
             fontSize: 11.5,
           ),
@@ -165,7 +164,7 @@ class _SpeechTextFieldState extends State<SpeechTextField> {
             padding: const EdgeInsets.all(12),
             child: compatIcon(
               widget.icon,
-              color: AppColors.goldDark,
+              color: isDark ? AppColors.goldLight : AppColors.navy,
               size: 19,
             ),
           ),
@@ -177,8 +176,8 @@ class _SpeechTextFieldState extends State<SpeechTextField> {
                   padding: const EdgeInsets.only(right: 7),
                   child: Text(
                     widget.suffixText!,
-                    style: GoogleFonts.cairo(
-                      color: AppColors.goldDark,
+                    style: TextStyle(
+                      color: isDark ? AppColors.goldLight : AppColors.navy,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -194,7 +193,7 @@ class _SpeechTextFieldState extends State<SpeechTextField> {
                     child: Icon(
                       _isListening ? Icons.stop_rounded : Icons.mic_rounded,
                       key: ValueKey<bool>(_isListening),
-                      color: _isListening ? Colors.red : AppColors.goldDark,
+                      color: _isListening ? Colors.red : (isDark ? AppColors.goldLight : AppColors.navy),
                       size: 21,
                     ),
                   ),
@@ -204,7 +203,12 @@ class _SpeechTextFieldState extends State<SpeechTextField> {
           ),
           filled: true,
           fillColor: fillColor,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 14),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+          errorStyle: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.error,
+          ),
           border: border,
           enabledBorder: border,
           focusedBorder: border.copyWith(
