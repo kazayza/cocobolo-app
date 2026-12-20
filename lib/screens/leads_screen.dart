@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import '../widgets/app_snackbar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -2179,13 +2181,47 @@ class _LeadsScreenState extends State<LeadsScreen> {
   // ══════════════════════════════════════════════
   // LEAD CARD — كارت منظم: شبكة موسومة + إجراءات مسمّاة
   // ══════════════════════════════════════════════
+
+  /// تاريخ الليد بصيغة عربية مقروءة في سطر واحد
+  /// (مثال: 21 ديسمبر 2026 • 1:49 ص) بدل الصيغة الخام من الخادم.
+  String _fmtLeadDate(dynamic v) {
+    if (v == null || '$v'.trim().isEmpty) return '';
+    final raw = '$v'.trim();
+    DateTime? dt = DateTime.tryParse(raw);
+    if (dt == null) {
+      for (final pattern in const [
+        'M/d/yyyy h:mm:ss a',
+        'M/d/yyyy h:mm a',
+        'yyyy/MM/dd HH:mm:ss',
+        'yyyy/MM/dd HH:mm',
+        'd/M/yyyy HH:mm',
+        'yyyy-MM-dd',
+      ]) {
+        try {
+          dt = DateFormat(pattern).parseStrict(raw);
+          break;
+        } catch (_) {}
+      }
+    }
+    if (dt == null) return raw;
+    final local = dt.toLocal();
+    const months = [
+      'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+      'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+    ];
+    final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final minute = local.minute.toString().padLeft(2, '0');
+    final period = local.hour < 12 ? 'ص' : 'م';
+    return '${local.day} ${months[local.month - 1]} ${local.year} • $hour12:$minute $period';
+  }
+
   Widget _buildLeadCard(dynamic lead, bool isDark) {
     final status = '${lead['LeadStatus'] ?? 'جديد'}';
     final statusColor = _getStatusColor(status);
     final name = '${lead['FullName'] ?? 'بدون اسم'}';
     final phone = '${lead['Phone'] ?? ''}';
     final phone2 = '${lead['Phone2'] ?? ''}';
-    final date = '${lead['LeadDate'] ?? lead['CreatedAt'] ?? ''}';
+    final date = _fmtLeadDate(lead['LeadDate'] ?? lead['CreatedAt']);
     final campaign =
         '${lead['CampaignName'] ?? lead['AdName'] ?? 'إعلان عام'}';
     final assigned =
@@ -2217,8 +2253,6 @@ class _LeadsScreenState extends State<LeadsScreen> {
         ),
       if (v(lead['Budget']).isNotEmpty)
         (Icons.account_balance_wallet_outlined, 'الميزانية', v(lead['Budget'])),
-      if (date.isNotEmpty)
-        (Icons.calendar_today_outlined, 'التاريخ', date),
     ];
 
     final canManage = _canEditLead &&
@@ -2391,6 +2425,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                                 const SizedBox(width: 6),
                                 _leadAction(
                                   icon: Icons.chat_rounded,
+                                  faIcon: FontAwesomeIcons.whatsapp,
                                   label: 'واتساب',
                                   color: AppColors.classicSuccess(isDark),
                                   isDark: isDark,
@@ -2540,6 +2575,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
 
   Widget _leadAction({
     required IconData icon,
+    FaIconData? faIcon,
     required String label,
     required Color color,
     required bool isDark,
@@ -2563,7 +2599,10 @@ class _LeadsScreenState extends State<LeadsScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 19, color: color),
+              if (faIcon != null)
+                FaIcon(faIcon, size: 19, color: color)
+              else
+                Icon(icon, size: 19, color: color),
               const SizedBox(height: 4),
               FittedBox(
                 fit: BoxFit.scaleDown,
