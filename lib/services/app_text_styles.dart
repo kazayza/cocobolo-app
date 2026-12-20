@@ -1,21 +1,20 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 
-/// مقياس طباعة موحد للتطبيق باستخدام خط Cairo.
-/// كل الشاشات يجب أن تستخدم هذه الأنماط بدلاً من TextStyle مباشرة.
+/// مقياس طباعة موحد للتطبيق — بلا عائلة خط مفروضة: الأنماط ترث
+/// خط إعدادات المستخدم من الثيم (AppTextTheme في design_tokens).
 class AppTextStyles {
   AppTextStyles._();
 
   // ── عناوين الصفحات (Page Titles) ──
-  static TextStyle displayLarge(bool isDark) => GoogleFonts.cairo(
+  static TextStyle displayLarge(bool isDark) => TextStyle(
         fontSize: 28,
         fontWeight: FontWeight.w900,
         color: AppColors.text(isDark),
         height: 1.2,
       );
 
-  static TextStyle displayMedium(bool isDark) => GoogleFonts.cairo(
+  static TextStyle displayMedium(bool isDark) => TextStyle(
         fontSize: 24,
         fontWeight: FontWeight.w800,
         color: AppColors.text(isDark),
@@ -23,21 +22,21 @@ class AppTextStyles {
       );
 
   // ── عناوين الأقسام (Section Titles) ──
-  static TextStyle headlineLarge(bool isDark) => GoogleFonts.cairo(
+  static TextStyle headlineLarge(bool isDark) => TextStyle(
         fontSize: 20,
         fontWeight: FontWeight.w800,
         color: AppColors.text(isDark),
         height: 1.3,
       );
 
-  static TextStyle headlineMedium(bool isDark) => GoogleFonts.cairo(
+  static TextStyle headlineMedium(bool isDark) => TextStyle(
         fontSize: 18,
         fontWeight: FontWeight.w700,
         color: AppColors.text(isDark),
         height: 1.3,
       );
 
-  static TextStyle headlineSmall(bool isDark) => GoogleFonts.cairo(
+  static TextStyle headlineSmall(bool isDark) => TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.w700,
         color: AppColors.text(isDark),
@@ -45,21 +44,21 @@ class AppTextStyles {
       );
 
   // ── عناوين البطاقات (Card Titles) ──
-  static TextStyle titleLarge(bool isDark) => GoogleFonts.cairo(
+  static TextStyle titleLarge(bool isDark) => TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.w700,
         color: AppColors.text(isDark),
         height: 1.3,
       );
 
-  static TextStyle titleMedium(bool isDark) => GoogleFonts.cairo(
+  static TextStyle titleMedium(bool isDark) => TextStyle(
         fontSize: 14,
         fontWeight: FontWeight.w600,
         color: AppColors.text(isDark),
         height: 1.3,
       );
 
-  static TextStyle titleSmall(bool isDark) => GoogleFonts.cairo(
+  static TextStyle titleSmall(bool isDark) => TextStyle(
         fontSize: 12,
         fontWeight: FontWeight.w600,
         color: AppColors.textSecondary(isDark),
@@ -67,21 +66,21 @@ class AppTextStyles {
       );
 
   // ── النص الأساسي (Body) ──
-  static TextStyle bodyLarge(bool isDark) => GoogleFonts.cairo(
+  static TextStyle bodyLarge(bool isDark) => TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.w500,
         color: AppColors.text(isDark),
         height: 1.5,
       );
 
-  static TextStyle bodyMedium(bool isDark) => GoogleFonts.cairo(
+  static TextStyle bodyMedium(bool isDark) => TextStyle(
         fontSize: 14,
         fontWeight: FontWeight.w500,
         color: AppColors.text(isDark),
         height: 1.5,
       );
 
-  static TextStyle bodySmall(bool isDark) => GoogleFonts.cairo(
+  static TextStyle bodySmall(bool isDark) => TextStyle(
         fontSize: 12,
         fontWeight: FontWeight.w500,
         color: AppColors.textSecondary(isDark),
@@ -89,21 +88,21 @@ class AppTextStyles {
       );
 
   // ── تسميات الأزرار والحقول (Labels) ──
-  static TextStyle labelLarge(bool isDark) => GoogleFonts.cairo(
+  static TextStyle labelLarge(bool isDark) => TextStyle(
         fontSize: 14,
         fontWeight: FontWeight.w600,
         color: AppColors.text(isDark),
         height: 1.3,
       );
 
-  static TextStyle labelMedium(bool isDark) => GoogleFonts.cairo(
+  static TextStyle labelMedium(bool isDark) => TextStyle(
         fontSize: 12,
         fontWeight: FontWeight.w600,
         color: AppColors.textSecondary(isDark),
         height: 1.3,
       );
 
-  static TextStyle labelSmall(bool isDark) => GoogleFonts.cairo(
+  static TextStyle labelSmall(bool isDark) => TextStyle(
         fontSize: 10,
         fontWeight: FontWeight.w600,
         color: AppColors.textSecondary(isDark),
@@ -111,21 +110,21 @@ class AppTextStyles {
       );
 
   // ── تلميحات ونص ثانوي (Hints & Captions) ──
-  static TextStyle hintLarge(bool isDark) => GoogleFonts.cairo(
+  static TextStyle hintLarge(bool isDark) => TextStyle(
         fontSize: 14,
         fontWeight: FontWeight.w500,
         color: AppColors.textHint(isDark),
         height: 1.4,
       );
 
-  static TextStyle hintMedium(bool isDark) => GoogleFonts.cairo(
+  static TextStyle hintMedium(bool isDark) => TextStyle(
         fontSize: 12,
         fontWeight: FontWeight.w500,
         color: AppColors.textHint(isDark),
         height: 1.4,
       );
 
-  static TextStyle hintSmall(bool isDark) => GoogleFonts.cairo(
+  static TextStyle hintSmall(bool isDark) => TextStyle(
         fontSize: 10,
         fontWeight: FontWeight.w500,
         color: AppColors.textHint(isDark),
@@ -133,28 +132,28 @@ class AppTextStyles {
       );
 
   // ── نص الحالات (Status Text) ──
-  static TextStyle statusSuccess(bool isDark) => GoogleFonts.cairo(
+  static TextStyle statusSuccess(bool isDark) => TextStyle(
         fontSize: 10,
         fontWeight: FontWeight.w700,
         color: AppColors.success,
         height: 1.3,
       );
 
-  static TextStyle statusError(bool isDark) => GoogleFonts.cairo(
+  static TextStyle statusError(bool isDark) => TextStyle(
         fontSize: 10,
         fontWeight: FontWeight.w700,
         color: AppColors.error,
         height: 1.3,
       );
 
-  static TextStyle statusWarning(bool isDark) => GoogleFonts.cairo(
+  static TextStyle statusWarning(bool isDark) => TextStyle(
         fontSize: 10,
         fontWeight: FontWeight.w700,
         color: AppColors.warning,
         height: 1.3,
       );
 
-  static TextStyle statusInfo(bool isDark) => GoogleFonts.cairo(
+  static TextStyle statusInfo(bool isDark) => TextStyle(
         fontSize: 10,
         fontWeight: FontWeight.w700,
         color: AppColors.info,

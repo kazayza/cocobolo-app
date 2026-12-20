@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../services/app_colors.dart';
 import '../services/app_text_styles.dart';
@@ -853,7 +852,7 @@ class AppBusyOverlay extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 text,
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                style: TextStyle(fontWeight: FontWeight.bold),
               ),
             ],
           ),
@@ -918,7 +917,7 @@ class AppSectionCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
                     color: AppColors.text(dark),
@@ -1036,7 +1035,7 @@ class PremiumHero extends StatelessWidget {
                           children: [
                             Text(
                               subtitle,
-                              style: GoogleFonts.cairo(
+                              style: TextStyle(
                                 color: AppColors.goldLight,
                                 fontSize: 10,
                                 fontWeight: FontWeight.w800,
@@ -1045,7 +1044,7 @@ class PremiumHero extends StatelessWidget {
                             ),
                             Text(
                               title,
-                              style: GoogleFonts.cairo(
+                              style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 19,
                                 fontWeight: FontWeight.w900,
@@ -1162,7 +1161,7 @@ class InventoryHero extends StatelessWidget {
                           title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.cairo(
+                          style: TextStyle(
                             color: Colors.white,
                             fontSize: 17,
                             fontWeight: FontWeight.w900,
@@ -1172,7 +1171,7 @@ class InventoryHero extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(
                           subtitle,
-                          style: GoogleFonts.cairo(
+                          style: TextStyle(
                             color: Colors.white70,
                             fontSize: 11,
                             height: 1.45,
@@ -1243,7 +1242,7 @@ class _HeroStatCard extends StatelessWidget {
             children: [
               Text(
                 stat.value,
-                style: GoogleFonts.cairo(
+                style: TextStyle(
                   color: Colors.white,
                   fontSize: 13,
                   fontWeight: FontWeight.w900,
@@ -1251,7 +1250,7 @@ class _HeroStatCard extends StatelessWidget {
               ),
               Text(
                 stat.label,
-                style: GoogleFonts.cairo(
+                style: TextStyle(
                   color: Colors.white60,
                   fontSize: 9.5,
                 ),
@@ -1323,7 +1322,7 @@ class InventorySection extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: GoogleFonts.cairo(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
                         color: AppColors.text(dark),
@@ -1332,7 +1331,7 @@ class InventorySection extends StatelessWidget {
                     if (subtitle != null)
                       Text(
                         subtitle!,
-                        style: GoogleFonts.cairo(
+                        style: TextStyle(
                           fontSize: 10.5,
                           color: AppColors.textSecondary(dark),
                         ),
@@ -1396,7 +1395,7 @@ class InventoryMetricCard extends StatelessWidget {
                   alignment: Alignment.centerRight,
                   child: Text(
                     value,
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                       fontSize: 19,
                       fontWeight: FontWeight.w900,
                       color: color,
@@ -1407,7 +1406,7 @@ class InventoryMetricCard extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                     fontSize: 10.5,
                     color: AppColors.textSecondary(dark),
                   ),
@@ -1431,8 +1430,8 @@ InputDecoration inventoryInputDecoration(
   return InputDecoration(
     labelText: label,
     hintText: hint,
-    labelStyle: GoogleFonts.cairo(fontSize: 11.5),
-    hintStyle: GoogleFonts.cairo(
+    labelStyle: TextStyle(fontSize: 11.5),
+    hintStyle: TextStyle(
       fontSize: 11,
       color: AppColors.textSecondary(dark),
     ),

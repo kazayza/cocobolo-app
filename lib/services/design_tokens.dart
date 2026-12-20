@@ -8,7 +8,7 @@ import 'app_colors.dart';
 ///  المصدر الوحيد لقيم التصميم: مسافات، أنصاف أقطار، ألوان حالات،
 ///  وتدرجات الهوية. قيم الألوان الأساسية نفسها تعيش في
 ///  [AppColors] (الهوية الرسمية «الكلاسي الهادئ»: كحلي منتصف
-///  الليل #081426 × ذهبي شمبين #E3C878)
+///  الليل #0B192B × ذهبي #C8A95E، وليليًا #E1C477)
 ///  وهذا الملف يبني فوقها دون تكرار أي قيمة.
 /// ═══════════════════════════════════════════════════════════
 
@@ -57,7 +57,7 @@ class AppStatus {
   static const Color open = AppColors.info; // مفتوحة — أزرق
 
   /// متأخرة — برتقالي عميق (للنصوص والتنبيهات فوق الخلفيات الفاتحة)
-  static const Color overdue = Color(0xFFF57C00);
+  static const Color overdue = AppColors.warning;
 
   /// طلبات التعديل — بنفسجي (هوية مميزة لطلبات التعديل في القائمة والتفاصيل)
   static const Color editPending = Color(0xFF9C27B0);
@@ -85,7 +85,7 @@ class AppGradients {
   AppGradients._();
 
   /// تدرج الترويسات بهوية «الكلاسي الهادئ»: كحلي منتصف الليل
-  /// #081426 ← #16293F، ويُختم بخط فاصل ذهبي في مواضع الاستخدام
+  /// #0B192B ← #1B3252، ويُختم بخط فاصل ذهبي في مواضع الاستخدام
   static const List<Color> identityHeader = [
     AppColors.navyDark,
     AppColors.navyLight,

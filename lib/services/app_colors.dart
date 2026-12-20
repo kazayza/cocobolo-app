@@ -13,46 +13,46 @@ class AppColors {
   // ===================================
   /// الذهبي الشمبين — نصوص وحدود وشارات مفرّغة فوق الداكن، وملء
   /// الإجراء الرئيس وحده
-  static const Color gold = Color(0xFFE3C878);
+  static const Color gold = Color(0xFFC8A95E);
 
   /// شمبين أفتح — طرف تدرّج الزر الذهبي ولمسات فوق الداكن
-  static const Color goldLight = Color(0xFFF2DFA6);
+  static const Color goldLight = Color(0xFFE1C477);
 
   /// الذهبي الغامق — نصوص وشارات ذهبية فوق الأسطح الفاتحة
   static const Color goldDark = Color(0xFF85600F);
 
   /// حبر الهوية — النص الأساسي نهارًا وهيكل الترويسات
-  static const Color navy = Color(0xFF14243C);
+  static const Color navy = Color(0xFF102139);
 
   /// طرف تدرّج الترويسة الفاتح (نهاية تدرّج #081426 ← #16293F)
-  static const Color navyLight = Color(0xFF16293F);
+  static const Color navyLight = Color(0xFF1B3252);
 
   /// كحلي منتصف الليل — خلفية الوضع الليلي وبداية تدرّج الترويسة
-  static const Color navyDark = Color(0xFF081426);
+  static const Color navyDark = Color(0xFF0B192B);
 
   // ===================================
   // 🌙 Dark Theme Colors
   // ===================================
-  static const Color darkBackground = Color(0xFF0A1B31); // رُفعت درجة: كانت #060F1E شبه سوداء
-  static const Color darkSurface = Color(0xFF0D1B30);
-  static const Color darkCard = Color(0xFF14263F);
-  static const Color darkText = Color(0xFFF5F1E6);
-  static const Color darkTextSecondary = Color(0xFFB4C2D8);
+  static const Color darkBackground = Color(0xFF0B192B);
+  static const Color darkSurface = Color(0xFF172B49);
+  static const Color darkCard = Color(0xFF223A5D);
+  static const Color darkText = Color(0xFFF5F5F5);
+  static const Color darkTextSecondary = Color(0xFFB5C0D0);
   static const Color darkTextHint = Color(0xFF8197B0);
-  static const Color darkDivider = Color(0xFF2B456A);
-  static const Color darkInputFill = Color(0xFF14263F);
+  static const Color darkDivider = Color(0xFF354761);
+  static const Color darkInputFill = Color(0xFF223A5D);
 
   // ===================================
   // ☀️ Light Theme Colors
   // ===================================
-  static const Color lightBackground = Color(0xFFF8F2E4);
+  static const Color lightBackground = Color(0xFFF7F1E5);
   static const Color lightSurface = Colors.white;
   static const Color lightCard = Colors.white;
-  static const Color lightText = Color(0xFF0E1C33);
-  static const Color lightTextSecondary = Color(0xFF4F493C);
+  static const Color lightText = Color(0xFF172536);
+  static const Color lightTextSecondary = Color(0xFF6B7280);
   static const Color lightTextHint = Color(0xFF756C5B);
-  static const Color lightDivider = Color(0xFFE6D9B8);
-  static const Color lightInputFill = Color(0xFFF3EDDD);
+  static const Color lightDivider = Color(0xFFE6E0D2);
+  static const Color lightInputFill = Color(0xFFF2EBDD);
 
   // ===================================
   // 🎯 Helper Methods
@@ -79,7 +79,7 @@ class AppColors {
   /// حدّ البطاقة الشعري بهوية «الكلاسي الهادئ»: ذهبي بشفافية ~35%
   /// ليلًا، وبيج ذهبي خفيف نهارًا — الحدّ جزء من الهوية لا زخرفة.
   static Color cardBorder(bool isDark) =>
-      isDark ? const Color(0x59E3C878) : lightDivider;
+      isDark ? const Color(0x59E1C477) : lightDivider;
 
   /// لون السعر بالذهبي دائمًا: الشمبين فوق الداكن والغامق فوق الفاتح
   /// (الأحمر محفوظ للخطأ والعروض فقط بقرار الهوية).
@@ -88,13 +88,13 @@ class AppColors {
   // ===================================
   // 🚦 ألوان الحالات (Semantic Status Colors)
   // ===================================
-  static const Color success = Color(0xFF2E7D5B);
+  static const Color success = Color(0xFF23845A);
   static const Color successLight = Color(0xFF4E9B77);
-  static const Color error = Color(0xFFB3402A);
+  static const Color error = Color(0xFFC94F4F);
   static const Color errorLight = Color(0xFFD96A52);
-  static const Color warning = Color(0xFFC77F1A);
+  static const Color warning = Color(0xFFD69A35);
   static const Color warningLight = Color(0xFFE09E3A);
-  static const Color info = Color(0xFF3D6E9E);
+  static const Color info = Color(0xFF3979B8);
   static const Color infoLight = Color(0xFF6B97BC);
   static const Color neutral = Color(0xFF71695A);
   static const Color neutralLight = Color(0xFFA8A091);
@@ -118,13 +118,13 @@ class AppColors {
   // ===================================
   // 🌟 Premium Dark/Light Layer
   // ===================================
-  static const Color premiumBackgroundDark = Color(0xFF0A1B31);
-  static const Color premiumBackgroundLight = Color(0xFFF8F2E4);
-  static const Color premiumSurfaceDark = Color(0xFF0D1B30);
+  static const Color premiumBackgroundDark = Color(0xFF0B192B);
+  static const Color premiumBackgroundLight = Color(0xFFF7F1E5);
+  static const Color premiumSurfaceDark = Color(0xFF172B49);
   static const Color premiumSurfaceLight = Color(0xFFFFFFFF);
-  static const Color premiumStrokeDark = Color(0x59E3C878);
-  static const Color premiumStrokeLight = Color(0xFFE5D9BE);
-  static const Color premiumGlow = Color(0x1AE3C878);
+  static const Color premiumStrokeDark = Color(0x59E1C477);
+  static const Color premiumStrokeLight = Color(0xFFE6E0D2);
+  static const Color premiumGlow = Color(0x1AC8A95E);
 
   static Color primary(bool isDark) => gold;
 
@@ -177,32 +177,32 @@ class AppColors {
   // أعمق بطبقات أوضح ليلًا، وذهبي بتدرّج، وألوان حالات أفتح ليلًا
   // للقراءة فوق الداكن.
   // ===================================
-  static const Color classicLightBg = Color(0xFFF8F2E4);
+  static const Color classicLightBg = Color(0xFFF7F1E5);
   static const Color classicLightCard = Color(0xFFFFFFFF);
-  static const Color classicLightBorder = Color(0xFFE6D9B8);
-  static const Color classicLightInner = Color(0xFFF3EDDD);
-  static const Color classicInk = Color(0xFF0E1C33);
+  static const Color classicLightBorder = Color(0xFFE6E0D2);
+  static const Color classicLightInner = Color(0xFFF2EBDD);
+  static const Color classicInk = Color(0xFF172536);
   static const Color classicGoldDeep = Color(0xFF85600F);
   // سُلّم داكن مرفوع درجة واحدة بقرار المالك («الليلي غامق أوي»):
   // الخلفية كانت شبه سوداء #060F1E فابتلعت البطاقات؛ القيم الجديدة
   // تبقي الهوية الكحلية وتفصل الطبقات بوضوح يُقرأ.
-  static const Color classicDarkBg = Color(0xFF0A1B31);
-  static const Color classicDarkCard = Color(0xFF1B3050);
-  static const Color classicDarkInner = Color(0xFF243A5E);
-  static const Color classicDarkDivider = Color(0xFF38537E);
-  static const Color classicDarkText2 = Color(0xFFB4C2D8);
+  static const Color classicDarkBg = Color(0xFF0B192B);
+  static const Color classicDarkCard = Color(0xFF172B49);
+  static const Color classicDarkInner = Color(0xFF223A5D);
+  static const Color classicDarkDivider = Color(0xFF354761);
+  static const Color classicDarkText2 = Color(0xFFB5C0D0);
   static const Color classicDarkHint = Color(0xFF8197B0);
   static const Color classicLightHint = Color(0xFF756C5B);
-  static const Color classicGoldChampagne = Color(0xFFE3C878);
+  static const Color classicGoldChampagne = Color(0xFFE1C477);
 
   /// ألوان الحالات نهارًا (الأصلية) وليلًا (أفتح للقراءة فوق الداكن)
-  static const Color _successDay = Color(0xFF2E7D5B);
+  static const Color _successDay = Color(0xFF23845A);
   static const Color _successNight = Color(0xFF4E9B77);
-  static const Color _warningDay = Color(0xFFC77F1A);
+  static const Color _warningDay = Color(0xFFD69A35);
   static const Color _warningNight = Color(0xFFE09E3A);
-  static const Color _errorDay = Color(0xFFB3402A);
+  static const Color _errorDay = Color(0xFFC94F4F);
   static const Color _errorNight = Color(0xFFD96A52);
-  static const Color _infoDay = Color(0xFF3D6E9E);
+  static const Color _infoDay = Color(0xFF3979B8);
   static const Color _infoNight = Color(0xFF6B97BC);
 
   static Color classicSuccess(bool isDark) =>
@@ -229,10 +229,10 @@ class AppColors {
       isDark ? classicGoldChampagne.withValues(alpha: 0.35) : classicLightBorder;
 
   static Color classicText(bool isDark) =>
-      isDark ? const Color(0xFFF5F1E6) : classicInk;
+      isDark ? const Color(0xFFF5F5F5) : classicInk;
 
   static Color classicText2(bool isDark) =>
-      isDark ? classicDarkText2 : const Color(0xFF4F493C);
+      isDark ? classicDarkText2 : const Color(0xFF6B7280);
 
   static Color classicHint(bool isDark) =>
       isDark ? classicDarkHint : classicLightHint;
@@ -243,8 +243,8 @@ class AppColors {
 
   /// تدرّج الذهبي المعتمد (v2): للإجراء الرئيس والأرقام الكبيرة
   static List<Color> classicGoldGradient(bool isDark) => isDark
-      ? const [Color(0xFFF2DFA6), Color(0xFFC9A24D)]
-      : const [Color(0xFFE8CF86), Color(0xFFB98F33)];
+      ? const [Color(0xFFE1C477), Color(0xFFC8A95E)]
+      : const [Color(0xFFE1C477), Color(0xFFC8A95E)];
 }
 
 /// ═══════════════════════════════════════════════════════════
@@ -257,12 +257,12 @@ class AppCharts {
 
   /// ترتيب ثابت: أزرق ← ذهبي ← أخضر ← برتقالي ← بنفسجي ← أحمر ← فيروزي ← محايد
   static const List<Color> palette = [
-    Color(0xFF3D6E9E), // بيانات أساسية — info
-    Color(0xFFC9A24D), // ذهبي الهوية
-    Color(0xFF2E7D5B), // نمو/إيجابي — success
-    Color(0xFFC77F1A), // تنبيه/سلبي جزئي — warning
+    Color(0xFF3979B8), // بيانات أساسية — info
+    Color(0xFFC8A95E), // ذهبي الهوية
+    Color(0xFF23845A), // نمو/إيجابي — success
+    Color(0xFFD69A35), // تنبيه/سلبي جزئي — warning
     Color(0xFF9C27B0), // ترتيب خامس
-    Color(0xFFB3402A), // بيانات سلبية — error
+    Color(0xFFC94F4F), // بيانات سلبية — error
     Color(0xFF3D8B8B), // فيروزي محايد
     Color(0xFF71695A), // رمادي دافئ — neutral
   ];
@@ -356,7 +356,7 @@ class AppPalette {
   // ===== بني / ذهبي =====
   static const Color brown400 = Color(0xFF8D6E63);
   static const Color brown500 = Color(0xFF795548);
-  static const Color goldMetal = Color(0xFFC9A24D);
+  static const Color goldMetal = Color(0xFFC8A95E);
   static const Color goldSand = Color(0xFFDBBF74);
 
   // ===== كحلي (تدرجات داكنة) =====
@@ -371,7 +371,7 @@ class AppPalette {
   static const Color ink950 = Color(0xFF0F0F0F);
   static const Color grey50 = Color(0xFFFAFAFA);
   static const Color cream = Color(0xFFFAF6E8);
-  static const Color creamLight = Color(0xFFFBF8F1);
+  static const Color creamLight = Color(0xFFF2EBDD);
   static const Color white40 = Color(0x66FFFFFF);
   static const Color white70 = Color(0xB3FFFFFF);
 

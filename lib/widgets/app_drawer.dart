@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'app_snackbar.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
@@ -1163,7 +1162,7 @@ class _AppDrawerState extends State<AppDrawer> {
             const SizedBox(width: 12),
             Text(
               'تسجيل الخروج',
-              style: GoogleFonts.cairo(
+              style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurface,
                 fontWeight: FontWeight.bold,
                 fontSize: 16,
@@ -1173,7 +1172,7 @@ class _AppDrawerState extends State<AppDrawer> {
         ),
         content: Text(
           'هل أنت متأكد من تسجيل الخروج؟',
-          style: GoogleFonts.cairo(
+          style: TextStyle(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
             fontSize: 14,
           ),
@@ -1183,7 +1182,7 @@ class _AppDrawerState extends State<AppDrawer> {
             onPressed: () => Navigator.pop(context),
             child: Text(
               'إلغاء',
-              style: GoogleFonts.cairo(
+              style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
@@ -1202,7 +1201,7 @@ class _AppDrawerState extends State<AppDrawer> {
             ),
             child: Text(
               'خروج',
-              style: GoogleFonts.cairo(
+              style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
               ),
@@ -1751,7 +1750,7 @@ class _AppDrawerState extends State<AppDrawer> {
               const SizedBox(width: 8),
               Text(
                 'هذه الشاشة قيد التطوير',
-                style: GoogleFonts.cairo(fontSize: 13),
+                style: TextStyle(fontSize: 13),
               ),
             ],
           ),

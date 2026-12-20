@@ -67,16 +67,13 @@ class ThemeService extends ChangeNotifier {
   ];
 
   // ── الألوان المتاحة ─────────────────────────────────────
+  // هوية ذهبية محدودة (قرار المالك 2026-12-20): لا خيارات accent
+  // ملونة؛ أي قيمة محفوظة قديمة تُحصَر عند التحميل وترجع للذهبي.
   static const List<ThemeAccentOption> accentOptions = [
     ThemeAccentOption(name: 'ذهبي', color: AppColors.gold),
-    ThemeAccentOption(name: 'كحلي', color: AppColors.navy),
-    ThemeAccentOption(name: 'تركوازي', color: AppPalette.teal400),
-    ThemeAccentOption(name: 'نيلي', color: AppPalette.indigo400),
-    ThemeAccentOption(name: 'زمردي', color: AppPalette.green600),
-    ThemeAccentOption(name: 'وردي', color: AppPalette.pink400),
   ];
 
-  bool _isDarkMode = true;
+  bool _isDarkMode = false;
   int _accentIndex = 0;
   String _fontFamily = AppTextTheme.familyCairo;
   int _fontScaleIndex = 1;
@@ -96,13 +93,14 @@ class ThemeService extends ChangeNotifier {
   int get fontScaleIndex => _fontScaleIndex;
 
   /// اللون المختار
-  Color get accentColor => accentOptions[_accentIndex].color;
+  Color get accentColor =>
+      _isDarkMode ? AppColors.classicGoldChampagne : AppColors.gold;
 
   int get accentIndex => _accentIndex;
 
   Future<void> loadTheme() async {
     final prefs = await SharedPreferences.getInstance();
-    _isDarkMode = prefs.getBool(_themeKey) ?? true;
+    _isDarkMode = prefs.getBool(_themeKey) ?? false;
     _accentIndex = (prefs.getInt(_accentKey) ?? 0).clamp(
       0,
       accentOptions.length - 1,
