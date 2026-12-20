@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../widgets/app_snackbar.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:url_launcher/url_launcher.dart';
 import '../services/app_colors.dart';
@@ -13,6 +12,8 @@ import '../services/permission_service.dart';
 import 'opportunity_detail_screen.dart';
 import '../widgets/design_kit.dart';
 import '../services/design_tokens.dart';
+import '../services/app_haptics.dart';
+import '../features/home/widgets/staggered_reveal.dart';
 
 /// Lead details — Blazor LeadDetailsV2 workflow parity
 class LeadDetailScreen extends StatefulWidget {
@@ -239,10 +240,10 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                     const SizedBox(height: 12),
                     Text('تسجيل تواصل',
                         textAlign: TextAlign.center,
-                        style: GoogleFonts.cairo(
+                        style: TextStyle(
                             fontSize: 18, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 16),
-                    Text('نوع التواصل', style: GoogleFonts.cairo(fontWeight: FontWeight.w700)),
+                    Text('نوع التواصل', style: TextStyle(fontWeight: FontWeight.w700)),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
@@ -252,7 +253,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                           .map((t) {
                         final sel = type == t;
                         return ChoiceChip(
-                          label: Text(t, style: GoogleFonts.cairo(fontSize: 12)),
+                          label: Text(t, style: TextStyle(fontSize: 12)),
                           selected: sel,
                           onSelected: (_) => setModal(() => type = t),
                           selectedColor: AppColors.gold.withValues(alpha: 0.35),
@@ -263,14 +264,14 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                     TextField(
                       controller: summaryCtrl,
                       decoration: _inputDeco('ملخص سريع'),
-                      style: GoogleFonts.cairo(),
+                      style: TextStyle(),
                     ),
                     const SizedBox(height: 10),
                     TextField(
                       controller: notesCtrl,
                       maxLines: 3,
                       decoration: _inputDeco('تفاصيل / ملاحظات'),
-                      style: GoogleFonts.cairo(),
+                      style: TextStyle(),
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String?>(
@@ -280,15 +281,15 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                         DropdownMenuItem(
                             value: null,
                             child: Text('تلقائي حسب نوع التواصل',
-                                style: GoogleFonts.cairo(fontSize: 13))),
+                                style: TextStyle(fontSize: 13))),
                         DropdownMenuItem(
                             value: LeadsService.statusContacted,
                             child: Text(LeadsService.statusContacted,
-                                style: GoogleFonts.cairo())),
+                                style: TextStyle())),
                         DropdownMenuItem(
                             value: LeadsService.statusRejected,
                             child: Text(LeadsService.statusRejected,
-                                style: GoogleFonts.cairo())),
+                                style: TextStyle())),
                       ],
                       onChanged: (v) => setModal(() => newStatus = v),
                     ),
@@ -297,7 +298,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                       TextField(
                         controller: rejectCtrl,
                         decoration: _inputDeco('سبب الرفض *'),
-                        style: GoogleFonts.cairo(),
+                        style: TextStyle(),
                       ),
                     ],
                     const SizedBox(height: 10),
@@ -307,8 +308,8 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                       title: Text(
                         followUp == null
                             ? 'موعد متابعة (اختياري)'
-                            : DateFormat('yyyy/MM/dd HH:mm').format(followUp!),
-                        style: GoogleFonts.cairo(fontSize: 13),
+                            : _fmtDate(followUp),
+                        style: TextStyle(fontSize: 13),
                       ),
                       trailing: followUp != null
                           ? IconButton(
@@ -342,7 +343,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                     const SizedBox(height: 8),
                     Text(
                       'لو لم تُختر حالة: الاتصال / واتساب / متابعة / ملاحظة يحوّلون الحالة إلى «تم التواصل» تلقائيًا.',
-                      style: GoogleFonts.cairo(
+                      style: TextStyle(
                           fontSize: 11,
                           color: AppColors.textSecondary(_isDark)),
                     ),
@@ -352,7 +353,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                         Expanded(
                           child: OutlinedButton(
                             onPressed: () => Navigator.pop(ctx, false),
-                            child: Text('إلغاء', style: GoogleFonts.cairo()),
+                            child: Text('إلغاء', style: TextStyle()),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -369,7 +370,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                               }
                               Navigator.pop(ctx, true);
                             },
-                            child: Text('حفظ', style: GoogleFonts.cairo()),
+                            child: Text('حفظ', style: TextStyle()),
                           ),
                         ),
                       ],
@@ -424,7 +425,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text('إسناد الموظف المسؤول',
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                         fontSize: 17, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 12),
                 SizedBox(
@@ -439,10 +440,10 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                       return RadioListTile<int>(
                         value: idInt ?? -1,
                         groupValue: selected,
-                        title: Text(name, style: GoogleFonts.cairo()),
+                        title: Text(name, style: TextStyle()),
                         subtitle: e['Department'] != null
                             ? Text('${e['Department']}',
-                                style: GoogleFonts.cairo(fontSize: 11))
+                                style: TextStyle(fontSize: 11))
                             : null,
                         onChanged: (v) => setModal(() => selected = v),
                       );
@@ -454,7 +455,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => Navigator.pop(ctx, false),
-                        child: Text('إلغاء', style: GoogleFonts.cairo()),
+                        child: Text('إلغاء', style: TextStyle()),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -467,7 +468,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                         onPressed: selected == null
                             ? null
                             : () => Navigator.pop(ctx, true),
-                        child: Text('حفظ الإسناد', style: GoogleFonts.cairo()),
+                        child: Text('حفظ الإسناد', style: TextStyle()),
                       ),
                     ),
                   ],
@@ -574,12 +575,12 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                 children: [
                   Text('تحويل Lead → عميل + فرصة',
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.cairo(
+                      style: TextStyle(
                           fontSize: 17, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 6),
                   Text(
                     'حدد الموظف والمصدر والفئة ونوع المهمة والقيمة المتوقعة',
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                         fontSize: 12,
                         color: AppColors.textSecondary(_isDark)),
                     textAlign: TextAlign.center,
@@ -595,7 +596,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                       return DropdownMenuItem(
                         value: id ?? 0,
                         child: Text('${m['FullName']}',
-                            style: GoogleFonts.cairo(fontSize: 13),
+                            style: TextStyle(fontSize: 13),
                             overflow: TextOverflow.ellipsis),
                       );
                     }).toList(),
@@ -614,7 +615,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                           return DropdownMenuItem(
                             value: id,
                             child: Text(_nameOf(e),
-                                style: GoogleFonts.cairo(fontSize: 13),
+                                style: TextStyle(fontSize: 13),
                                 overflow: TextOverflow.ellipsis),
                           );
                         }),
@@ -634,7 +635,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                           return DropdownMenuItem(
                             value: id,
                             child: Text(_nameOf(e),
-                                style: GoogleFonts.cairo(fontSize: 13),
+                                style: TextStyle(fontSize: 13),
                                 overflow: TextOverflow.ellipsis),
                           );
                         }),
@@ -654,7 +655,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                           return DropdownMenuItem(
                             value: id,
                             child: Text(_nameOf(e),
-                                style: GoogleFonts.cairo(fontSize: 13),
+                                style: TextStyle(fontSize: 13),
                                 overflow: TextOverflow.ellipsis),
                           );
                         }),
@@ -674,7 +675,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                           return DropdownMenuItem(
                             value: id,
                             child: Text(_nameOf(e),
-                                style: GoogleFonts.cairo(fontSize: 13),
+                                style: TextStyle(fontSize: 13),
                                 overflow: TextOverflow.ellipsis),
                           );
                         }),
@@ -687,14 +688,14 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     decoration: _inputDeco('القيمة المتوقعة (ج.م)'),
-                    style: GoogleFonts.cairo(),
+                    style: TextStyle(),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: notesCtrl,
                     maxLines: 3,
                     decoration: _inputDeco('ملاحظات'),
-                    style: GoogleFonts.cairo(),
+                    style: TextStyle(),
                   ),
                   const SizedBox(height: 16),
                   Row(
@@ -702,7 +703,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                       Expanded(
                         child: OutlinedButton(
                           onPressed: () => Navigator.pop(ctx, false),
-                          child: Text('إلغاء', style: GoogleFonts.cairo()),
+                          child: Text('إلغاء', style: TextStyle()),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -716,7 +717,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                               ? null
                               : () => Navigator.pop(ctx, true),
                           child:
-                              Text('تأكيد التحويل', style: GoogleFonts.cairo()),
+                              Text('تأكيد التحويل', style: TextStyle()),
                         ),
                       ),
                     ],
@@ -761,16 +762,16 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
             context: context,
             builder: (c) => AlertDialog(
               title: Text('تم التحويل',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                  style: TextStyle(fontWeight: FontWeight.bold)),
               content: Text('هل تريد فتح فرصة البيع #$id؟',
-                  style: GoogleFonts.cairo()),
+                  style: TextStyle()),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(c, false),
-                    child: Text('لاحقاً', style: GoogleFonts.cairo())),
+                    child: Text('لاحقاً', style: TextStyle())),
                 ElevatedButton(
                     onPressed: () => Navigator.pop(c, true),
-                    child: Text('فتح الفرصة', style: GoogleFonts.cairo())),
+                    child: Text('فتح الفرصة', style: TextStyle())),
               ],
             ),
           );
@@ -801,16 +802,16 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
         title: Row(children: [
           Container(padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: AppColors.error.withValues(alpha: 0.12), shape: BoxShape.circle), child: const Icon(Icons.block_rounded, color: AppColors.error, size: 20)),
           const SizedBox(width: 10),
-          Text('رفض الـ Lead مباشر', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+          Text('رفض الـ Lead مباشر', style: TextStyle(fontWeight: FontWeight.bold)),
         ]),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: AppColors.neutral.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(10)), child: Text('سيتم رفض الـ Lead مباشرة بدون إرسال طلب للمدير العام. الخسارة الحقيقية تكون في العملاء الفعليين بعد التحويل.', style: GoogleFonts.cairo(fontSize: 11, color: AppColors.neutral))),
+          Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: AppColors.neutral.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(10)), child: Text('سيتم رفض الـ Lead مباشرة بدون إرسال طلب للمدير العام. الخسارة الحقيقية تكون في العملاء الفعليين بعد التحويل.', style: TextStyle(fontSize: 11, color: AppColors.neutral))),
           const SizedBox(height: 12),
-          TextField(controller: ctrl, decoration: _inputDeco('سبب الرفض *'), style: GoogleFonts.cairo(), maxLines: 3),
+          TextField(controller: ctrl, decoration: _inputDeco('سبب الرفض *'), style: TextStyle(), maxLines: 3),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('إلغاء', style: GoogleFonts.cairo())),
-          ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))), onPressed: () => Navigator.pop(c, true), child: Text('رفض مباشر', style: GoogleFonts.cairo(color: Colors.white, fontWeight: FontWeight.bold))),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('إلغاء', style: TextStyle())),
+          ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))), onPressed: () => Navigator.pop(c, true), child: Text('رفض مباشر', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
         ],
       ),
     );
@@ -828,20 +829,20 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('الملاحظات', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+        title: Text('الملاحظات', style: TextStyle(fontWeight: FontWeight.bold)),
         content: TextField(
           controller: ctrl,
           maxLines: 5,
-          style: GoogleFonts.cairo(),
+          style: TextStyle(),
           decoration: _inputDeco('اكتب ملاحظاتك'),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(c, false),
-              child: Text('إلغاء', style: GoogleFonts.cairo())),
+              child: Text('إلغاء', style: TextStyle())),
           ElevatedButton(
               onPressed: () => Navigator.pop(c, true),
-              child: Text('حفظ', style: GoogleFonts.cairo())),
+              child: Text('حفظ', style: TextStyle())),
         ],
       ),
     );
@@ -851,7 +852,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
   InputDecoration _inputDeco(String label) {
     return InputDecoration(
       labelText: label,
-      labelStyle: GoogleFonts.cairo(fontSize: 13),
+      labelStyle: TextStyle(fontSize: 13),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     );
@@ -867,11 +868,17 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
       child: Scaffold(
         backgroundColor: AppColors.background(_isDark),
         appBar: AppBar(
-          title: Text('تفاصيل Lead',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 18)),
+          title: const Text('تفاصيل العميل المحتمل',
+              style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 17,
+                  color: Color(0xFFF1EDE2))),
           backgroundColor: AppColors.navy,
-          foregroundColor: Colors.white,
+          foregroundColor: const Color(0xFFF1EDE2),
           elevation: 0,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(bottom: Radius.circular(18)),
+          ),
           actions: [
             if (!_loading)
               IconButton(
@@ -892,7 +899,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                         child: ListView(
                           padding: const EdgeInsets.fromLTRB(14, 14, 14, 100),
                           children: [
-                            _buildHeaderCard(),
+                            StaggeredReveal(index: 0, child: _buildHeaderCard()),
                             const SizedBox(height: 12),
                             if (_canEdit && !_locked) _buildActionsRow(),
                             if (_canEdit && !_locked) const SizedBox(height: 12),
@@ -933,9 +940,9 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                               ],
                             ),
                             const SizedBox(height: 12),
-                            _buildAssignmentCard(),
+                            StaggeredReveal(index: 1, child: _buildAssignmentCard()),
                             const SizedBox(height: 12),
-                            _buildNotesCard(),
+                            StaggeredReveal(index: 2, child: _buildNotesCard()),
                             const SizedBox(height: 12),
                             if (_lead!['IsConverted'] == true ||
                                 _lead!['IsConverted'] == 1)
@@ -943,7 +950,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                             if (_lead!['IsConverted'] == true ||
                                 _lead!['IsConverted'] == 1)
                               const SizedBox(height: 12),
-                            _buildTimeline(),
+                            StaggeredReveal(index: 3, child: _buildTimeline()),
                           ],
                         ),
                       ),
@@ -979,16 +986,16 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Stack(children: [
-                Container(width: 64, height: 64, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), shape: BoxShape.circle, border: Border.all(color: Colors.white.withValues(alpha: 0.20), width: 1.5)), child: Center(child: Text(initials, style: GoogleFonts.cairo(fontSize: 26, fontWeight: FontWeight.w900, color: Colors.white)))),
+                Container(width: 64, height: 64, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), shape: BoxShape.circle, border: Border.all(color: Colors.white.withValues(alpha: 0.20), width: 1.5)), child: Center(child: Text(initials, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Colors.white)))),
                 Positioned(bottom: 0, right: 0, child: Container(padding: const EdgeInsets.all(5), decoration: BoxDecoration(color: color, shape: BoxShape.circle, border: Border.all(color: AppColors.navy, width: 2.5)), child: Icon(_statusIcon(s), size: 12, color: Colors.white))),
               ]),
               const SizedBox(width: 16),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.cairo(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white, height: 1.2)),
+                Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white, height: 1.2)),
                 const SizedBox(height: 8),
                 Wrap(spacing: 8, runSpacing: 6, children: [
                   StatusBadge(label: s, color: color, icon: _statusIcon(s), filled: true),
-                  Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white.withValues(alpha: 0.15))), child: Text('#${_lead!['LeadId']}', style: GoogleFonts.cairo(fontSize: 11, color: Colors.white70, fontWeight: FontWeight.w700))),
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white.withValues(alpha: 0.15))), child: Text('#${_lead!['LeadId']}', style: TextStyle(fontSize: 11, color: Colors.white70, fontWeight: FontWeight.w700))),
                 ]),
               ])),
             ]),
@@ -1023,7 +1030,10 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
       color: c.withValues(alpha: 0.12),
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        onTap: onTap,
+        onTap: () {
+          AppHaptics.tap();
+          onTap();
+        },
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1032,7 +1042,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
               Icon(icon, color: c, size: 20),
               const SizedBox(height: 4),
               Text(label,
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                       fontSize: 11, fontWeight: FontWeight.w700, color: c)),
             ],
           ),
@@ -1047,7 +1057,10 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
       color: c.withValues(alpha: 0.12),
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        onTap: onTap,
+        onTap: () {
+          AppHaptics.tap();
+          onTap();
+        },
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1056,7 +1069,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
               FaIcon(icon, color: c, size: 20),
               const SizedBox(height: 4),
               Text(label,
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                       fontSize: 11, fontWeight: FontWeight.w700, color: c)),
             ],
           ),
@@ -1069,17 +1082,17 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.inputFill(_isDark),
+        color: Colors.white.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: AppColors.textSecondary(_isDark)),
+          Icon(icon, size: 13, color: AppColors.goldLight),
           const SizedBox(width: 4),
           Text(text,
-              style: GoogleFonts.cairo(
-                  fontSize: 11, color: AppColors.textSecondary(_isDark))),
+              style: TextStyle(
+                  fontSize: 11, color: const Color(0xFFF1EDE2))),
         ],
       ),
     );
@@ -1103,9 +1116,9 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
         Row(children: [
           Container(padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: AppColors.gold.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)), child: Icon(Icons.bolt_rounded, size: 16, color: AppColors.gold)),
           const SizedBox(width: 8),
-          Text('إجراءات سريعة', style: GoogleFonts.cairo(fontWeight: FontWeight.w900, fontSize: 14)),
+          Text('إجراءات سريعة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
           const Spacer(),
-          Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: AppColors.success.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)), child: Text('بدون موافقة مدير - مباشر', style: GoogleFonts.cairo(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.success))),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: AppColors.success.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)), child: Text('بدون موافقة مدير - مباشر', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.success))),
         ]),
         const SizedBox(height: 12),
         Wrap(spacing: 10, runSpacing: 10, children: [
@@ -1134,7 +1147,12 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: _busy ? null : onTap,
+        onTap: _busy
+            ? null
+            : () {
+                AppHaptics.tap();
+                onTap();
+              },
         borderRadius: BorderRadius.circular(24),
         child: Container(
           padding: EdgeInsets.symmetric(horizontal: isPrimary ? 18 : 12, vertical: isPrimary ? 11 : 8),
@@ -1147,7 +1165,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(icon, size: 16, color: isPrimary ? Colors.white : c),
             const SizedBox(width: 6),
-            Text(label, style: GoogleFonts.cairo(fontSize: 12.5, fontWeight: FontWeight.w900, color: isPrimary ? Colors.white : c, height: 1.1)),
+            Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: isPrimary ? Colors.white : c, height: 1.1)),
           ]),
         ),
       ),
@@ -1155,19 +1173,39 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
   }
 
   Widget _buildSection(String title, IconData icon, List<Widget> children) {
-    final visible = children.whereType<Widget>().toList();
+    // خلايا فارغة مخفية، والباقي شبكة موسومة عمودين
+    final visible = children.where((w) => w is! SizedBox).toList();
+    final rows = <Widget>[];
+    for (var i = 0; i < visible.length; i += 2) {
+      final pair = visible.skip(i).take(2).toList();
+      rows.add(Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: pair[0]),
+          if (pair.length == 2) ...[
+            const SizedBox(width: 16),
+            Expanded(child: pair[1]),
+          ] else
+            const Spacer(),
+        ],
+      ));
+    }
     return SizedBox(
       width: double.infinity,
       child: AppCard(
-      padding: EdgeInsets.zero,
-      radius: AppRadius.xxl,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
-          child: AppSectionHeader(title: title, icon: icon),
-        ),
-        Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: visible)),
-      ]),
+        padding: EdgeInsets.zero,
+        radius: AppRadius.xxl,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
+            child: AppSectionHeader(title: title, icon: icon),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start, children: rows),
+          ),
+        ]),
       ),
     );
   }
@@ -1177,27 +1215,26 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
       return const SizedBox.shrink();
     }
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            width: 110,
-            child: Text(label,
-                style: GoogleFonts.cairo(
-                    fontSize: 12,
-                    color: AppColors.textSecondary(_isDark),
-                    fontWeight: FontWeight.w700)),
-          ),
-          Expanded(
-            child: Text(
-              '$value',
-              textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
-              style: GoogleFonts.cairo(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.text(_isDark)),
-            ),
+          Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 11,
+                  color: AppColors.textSecondary(_isDark),
+                  fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text(
+            '$value',
+            textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
+            style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.text(_isDark)),
           ),
         ],
       ),
@@ -1221,11 +1258,11 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('الموظف المسؤول',
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                         fontSize: 11,
                         color: AppColors.textSecondary(_isDark))),
                 Text(name,
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                         fontWeight: FontWeight.w900, fontSize: 14)),
               ],
             ),
@@ -1234,7 +1271,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
             TextButton.icon(
               onPressed: _openAssignSheet,
               icon: const Icon(Icons.edit, size: 16),
-              label: Text('تغيير', style: GoogleFonts.cairo(fontSize: 12)),
+              label: Text('تغيير', style: TextStyle(fontSize: 12)),
             ),
         ],
       ),
@@ -1257,7 +1294,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text('ملاحظات',
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.w900)),
+                    style: TextStyle(fontWeight: FontWeight.w900)),
               ),
               if (_canEdit && !_locked)
                 IconButton(
@@ -1268,7 +1305,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
           ),
           Text(
             notes.isEmpty ? 'لا توجد ملاحظات' : notes,
-            style: GoogleFonts.cairo(
+            style: TextStyle(
               fontSize: 13,
               color: notes.isEmpty
                   ? AppColors.textSecondary(_isDark)
@@ -1279,21 +1316,21 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
           if (feedback.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text('فيدباك',
-                style: GoogleFonts.cairo(
+                style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                     color: AppColors.textSecondary(_isDark))),
-            Text(feedback, style: GoogleFonts.cairo(fontSize: 13)),
+            Text(feedback, style: TextStyle(fontSize: 13)),
           ],
           if (rejected.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text('سبب الرفض',
-                style: GoogleFonts.cairo(
+                style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                     color: AppColors.error)),
             Text(rejected,
-                style: GoogleFonts.cairo(fontSize: 13, color: AppColors.error)),
+                style: TextStyle(fontSize: 13, color: AppColors.error)),
           ],
         ],
       ),
@@ -1314,11 +1351,11 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('تم التحويل',
-              style: GoogleFonts.cairo(
+              style: TextStyle(
                   fontWeight: FontWeight.w900, color: AppColors.success)),
           if (_lead?['ConvertedDate'] != null)
             Text('بتاريخ ${_fmtDate(_lead!['ConvertedDate'])} بواسطة ${_lead!['ConvertedBy'] ?? ''}',
-                style: GoogleFonts.cairo(fontSize: 12)),
+                style: TextStyle(fontSize: 12)),
           const SizedBox(height: 8),
           if (oppId != null)
             TextButton.icon(
@@ -1337,11 +1374,11 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                 );
               },
               icon: const Icon(Icons.trending_up),
-              label: Text('فتح الفرصة #$oppId', style: GoogleFonts.cairo()),
+              label: Text('فتح الفرصة #$oppId', style: TextStyle()),
             ),
           if (partyId != null)
             Text('معرف العميل: #$partyId',
-                style: GoogleFonts.cairo(fontSize: 12)),
+                style: TextStyle(fontSize: 12)),
         ],
       ),
     );
@@ -1360,7 +1397,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text('سجل التواصل',
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.w900)),
+                    style: TextStyle(fontWeight: FontWeight.w900)),
               ),
               Container(
                 padding:
@@ -1370,7 +1407,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text('${_interactions.length}',
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                         fontWeight: FontWeight.bold, fontSize: 12)),
               ),
               if (_canEdit && !_locked) ...[
@@ -1388,7 +1425,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Center(
                 child: Text('لا يوجد تواصلات بعد',
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                         color: AppColors.textSecondary(_isDark))),
               ),
             )
@@ -1422,7 +1459,9 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
               color: color.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(_interactionIcon(type), color: color, size: 20),
+              child: type == LeadsService.typeWhatsApp
+                  ? FaIcon(FontAwesomeIcons.whatsapp, color: color, size: 20)
+                  : Icon(_interactionIcon(type), color: color, size: 20),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -1442,13 +1481,13 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                     children: [
                       Expanded(
                         child: Text(type,
-                            style: GoogleFonts.cairo(
+                            style: TextStyle(
                                 fontWeight: FontWeight.w900,
                                 color: color,
                                 fontSize: 13)),
                       ),
                       Text(_fmtDate(date),
-                          style: GoogleFonts.cairo(
+                          style: TextStyle(
                               fontSize: 10,
                               color: AppColors.textSecondary(_isDark))),
                     ],
@@ -1457,20 +1496,20 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(summary,
-                          style: GoogleFonts.cairo(
+                          style: TextStyle(
                               fontSize: 13, fontWeight: FontWeight.w700)),
                     ),
                   if (notes.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(notes,
-                          style: GoogleFonts.cairo(fontSize: 12, height: 1.4)),
+                          style: TextStyle(fontSize: 12, height: 1.4)),
                     ),
                   if (emp.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(emp,
-                          style: GoogleFonts.cairo(
+                          style: TextStyle(
                               fontSize: 11,
                               color: AppColors.textSecondary(_isDark))),
                     ),
@@ -1479,7 +1518,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
                         'الحالة: ${oldS ?? '—'} ← ${newS ?? '—'}',
-                        style: GoogleFonts.cairo(
+                        style: TextStyle(
                             fontSize: 11, fontWeight: FontWeight.w700),
                       ),
                     ),
@@ -1530,14 +1569,36 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
     }
   }
 
+  /// تاريخ بصيغة عربية مقروءة في سطر واحد
+  /// (مثال: 21 ديسمبر 2026 • 1:49 ص) بدل الصيغة الخام من الخادم.
   String _fmtDate(dynamic v) {
-    if (v == null) return '—';
-    try {
-      final dt = v is DateTime ? v : DateTime.tryParse(v.toString());
-      if (dt == null) return '$v';
-      return DateFormat('yyyy/MM/dd HH:mm').format(dt.toLocal());
-    } catch (_) {
-      return '$v';
+    if (v == null || '$v'.trim().isEmpty) return '—';
+    final raw = '$v'.trim();
+    DateTime? dt = v is DateTime ? v : DateTime.tryParse(raw);
+    if (dt == null) {
+      for (final pattern in const [
+        'M/d/yyyy h:mm:ss a',
+        'M/d/yyyy h:mm a',
+        'yyyy/MM/dd HH:mm:ss',
+        'yyyy/MM/dd HH:mm',
+        'd/M/yyyy HH:mm',
+        'yyyy-MM-dd',
+      ]) {
+        try {
+          dt = DateFormat(pattern).parseStrict(raw);
+          break;
+        } catch (_) {}
+      }
     }
+    if (dt == null) return raw;
+    final local = dt.toLocal();
+    const months = [
+      'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+      'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+    ];
+    final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final minute = local.minute.toString().padLeft(2, '0');
+    final period = local.hour < 12 ? 'ص' : 'م';
+    return '${local.day} ${months[local.month - 1]} ${local.year} • $hour12:$minute $period';
   }
 }
