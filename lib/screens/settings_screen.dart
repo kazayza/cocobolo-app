@@ -289,6 +289,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ThemeService().setDarkMode(value);
                         },
                       ),
+                      _buildSwitchTile(
+                        icon: Icons.vibration_rounded,
+                        title: 'الاهتزاز عند اللمس',
+                        subtitle: 'اهتزاز خفيف عند الضغط على الأزرار',
+                        value: AppHaptics.enabled,
+                        color: HomeAccent.goldDark,
+                        onChanged: (value) {
+                          AppHaptics.setEnabled(value);
+                          setState(() {});
+                        },
+                      ),
                       _buildNavigationTile(
                         icon: Icons.lock_rounded,
                         title: 'تغيير كلمة المرور',

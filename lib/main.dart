@@ -15,6 +15,7 @@ import 'services/notification_service.dart';
 import 'services/profile_avatar_service.dart';
 import 'services/theme_service.dart';
 import 'services/app_colors.dart';
+import 'services/app_haptics.dart';
 import 'services/design_tokens.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'screens/add_expense_screen.dart';
@@ -88,6 +89,7 @@ Future<void> _registerDeviceToken() async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ThemeService().loadTheme();
+  await AppHaptics.load();
   await ProfileAvatarService().load();
   await SessionService.instance.initialize();
 
