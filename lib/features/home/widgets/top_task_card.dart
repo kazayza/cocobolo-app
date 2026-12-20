@@ -157,28 +157,33 @@ class TopTaskCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.5,
-                      color: anchorText2,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  // زر «عرض التفاصيل» على اليسار كما طلب المالك
-                  Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: Material(
+                  // الوصف وزر «عرض التفاصيل» في صف واحد توفيرًا للارتفاع:
+                  // الوصف مرن يلف/يتقص، والزر ثابت على اليسار (نهاية
+                  // الاتجاه في RTL) كما طلب المالك
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          subtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.5,
+                            color: anchorText2,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Material(
                     color: Colors.transparent,
                     child: InkWell(
                       onTap: onAction,
                       borderRadius: BorderRadius.circular(30),
                       child: Ink(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
+                          horizontal: 14,
                           vertical: 9,
                         ),
                         decoration: BoxDecoration(
@@ -208,7 +213,8 @@ class TopTaskCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    ),
+                      ),
+                    ],
                   ),
                 ],
               ),
