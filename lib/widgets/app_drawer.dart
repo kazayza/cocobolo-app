@@ -491,22 +491,35 @@ class _AppDrawerState extends State<AppDrawer> {
     );
   }
 
-  // ── الترويسة: صورة المستخدم الفعلية + اسمه + دوره + خط ذهبي رفيع ──
+  // ── الترويسة: رأس كحلي متدرج كما في المرجع — صورة المستخدم
+  // بحلقة ذهبية + اسمه بالكريمي + دوره الحقيقي بالذهبي الفاتح ──
   Widget _buildClassicHeader(bool isDark) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
-      decoration: BoxDecoration(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            AppColors.navyLight,
+            AppColors.navy,
+            AppColors.navyDark,
+          ],
+        ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
         border: Border(
-          bottom: BorderSide(
-            color: AppColors.classicGold(isDark).withValues(alpha: 0.45),
-            width: 0.7,
-          ),
+          bottom: BorderSide(color: AppColors.gold, width: 1.2),
         ),
       ),
       child: Row(
         children: [
-          ProfileAvatar(initial: _getInitials(), size: 52, circle: true),
+          ProfileAvatar(
+            initial: _getInitials(),
+            size: 54,
+            circle: true,
+            goldRing: true,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -516,19 +529,21 @@ class _AppDrawerState extends State<AppDrawer> {
                   widget.fullName ?? widget.username,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 16.5,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.classicText(isDark),
+                    color: Color(0xFFF7F1E5),
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   _getRoleTitle(),
-                  style: TextStyle(
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.classicGold(isDark),
+                    color: AppColors.goldLight,
                   ),
                 ),
               ],
@@ -610,10 +625,10 @@ class _AppDrawerState extends State<AppDrawer> {
   // ── حقل بحث القائمة: يرشّح الصفوف بعناوينها أثناء الكتابة ──
   Widget _buildClassicSearchField(bool isDark) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(14, 10, 14, 2),
+      margin: const EdgeInsets.fromLTRB(14, 14, 14, 2),
       decoration: BoxDecoration(
-        color: AppColors.classicInner(isDark),
-        borderRadius: BorderRadius.circular(12),
+        color: AppColors.classicCard(isDark),
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(color: AppColors.classicBorder(isDark)),
       ),
       child: TextField(
@@ -790,47 +805,66 @@ class _AppDrawerState extends State<AppDrawer> {
     required bool expanded,
     required bool searching,
   }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: searching
-            ? null
-            : () {
-                setState(() {
-                  if (!_expandedSections.remove(section.title)) {
-                    _expandedSections.add(section.title);
-                  }
-                });
-              },
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-          child: Row(
-            children: [
-              Icon(
-                section.icon,
-                size: 16,
-                color: AppColors.classicGold(isDark),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  section.title,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.classicGold(isDark),
+    // القسم المفتوح أو الذي يحتوي الشاشة الحالية يأخذ خلفية ذهبية
+    // فاتحة ونصًا كحليًا كما في المرجع (العمليات الرئيسية/إعدادات النظام)
+    final highlighted = expanded ||
+        section.children.any(
+          (sub) => !sub.isHeader && sub.formName == widget.currentRoute,
+        );
+    final titleColor = highlighted
+        ? (isDark ? AppColors.goldLight : AppColors.navy)
+        : AppColors.classicGold(isDark);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 2),
+      child: Material(
+        color: highlighted
+            ? AppColors.gold.withValues(alpha: isDark ? 0.18 : 0.28)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: searching
+              ? null
+              : () {
+                  setState(() {
+                    if (!_expandedSections.remove(section.title)) {
+                      _expandedSections.add(section.title);
+                    }
+                  });
+                },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Icon(
+                  section.icon,
+                  size: 19,
+                  color: highlighted
+                      ? (isDark ? AppColors.goldLight : AppColors.navy)
+                      : AppColors.classicGold(isDark),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    section.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: titleColor,
+                    ),
                   ),
                 ),
-              ),
-              Icon(
-                expanded
-                    ? Icons.expand_less_rounded
-                    : Icons.expand_more_rounded,
-                size: 18,
-                color: AppColors.classicText2(isDark),
-              ),
-            ],
+                Icon(
+                  expanded
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  size: 18,
+                  color: AppColors.classicText2(isDark),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -872,11 +906,18 @@ class _AppDrawerState extends State<AppDrawer> {
       builder: (context) {
         final badgeCount =
             row.badge != null ? _badgeCount(context, row.badge!) : 0;
+        // العنصر النشط: شاشة الدرج الحالية — خلفية ذهبية فاتحة
+        // ونص كحلي كما في المرجع
+        final isActive =
+            row.formName != null && row.formName == widget.currentRoute;
 
         return Material(
-          color: Colors.transparent,
+          color: isActive
+              ? AppColors.gold.withValues(alpha: isDark ? 0.18 : 0.28)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
           child: InkWell(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
             onTap: () {
               if (row.onTap != null) {
                 row.onTap!();
@@ -888,33 +929,38 @@ class _AppDrawerState extends State<AppDrawer> {
             },
             child: Padding(
               padding:
-                  const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+                  const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
               child: Row(
                 children: [
-                  // أيقونة في صندوق ناعم بلون داخلي — بلا تعبئة ذهبية
+                  // أيقونة كحلية (ذهبية فاتحة ليلًا) في صندوق ناعم
                   Container(
                     width: 36,
                     height: 36,
                     decoration: BoxDecoration(
-                      color: AppColors.classicInner(isDark),
+                      color: isActive
+                          ? AppColors.gold.withValues(alpha: 0.35)
+                          : AppColors.classicInner(isDark),
                       borderRadius: BorderRadius.circular(11),
                     ),
                     child: Icon(
                       row.icon,
                       size: 20,
-                      color: isDark
-                          ? AppColors.classicText2(true)
-                          : AppColors.classicText(false),
+                      color: isDark ? AppColors.goldLight : AppColors.navy,
                     ),
                   ),
                   const SizedBox(width: 13),
                   Expanded(
                     child: Text(
                       row.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 14.5,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.classicText(isDark),
+                        fontWeight:
+                            isActive ? FontWeight.w800 : FontWeight.w500,
+                        color: isActive && !isDark
+                            ? AppColors.navy
+                            : AppColors.classicText(isDark),
                       ),
                     ),
                   ),
@@ -954,8 +1000,9 @@ class _AppDrawerState extends State<AppDrawer> {
 
   // ── التذييل: تسجيل الخروج + رقم الإصدار من pubspec ──
   Widget _buildClassicFooter(bool isDark) {
-    final versionText =
-        'الإصدار ${_appVersion.isEmpty ? '' : _appVersion}';
+    final versionText = _appVersion.isEmpty
+        ? 'COCOBOLO ERP'
+        : 'COCOBOLO ERP v$_appVersion';
 
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
@@ -967,46 +1014,52 @@ class _AppDrawerState extends State<AppDrawer> {
       child: Column(
         children: [
           _buildUpdateCheckTile(isDark),
-          const SizedBox(height: 6),
-          InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: _showLogoutDialog,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-              child: Row(
-                children: [
-                  const Spacer(),
-                  Text(
-                    'تسجيل الخروج',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.classicError(isDark),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: AppColors.classicInner(isDark),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
+          const SizedBox(height: 8),
+          // تسجيل الخروج: زر وردي هادئ بعرض التذييل كما في المرجع،
+          // بنفس حوار التأكيد وإجراء الخروج الحاليين
+          Material(
+            color: AppColors.classicError(isDark)
+                .withValues(alpha: isDark ? 0.16 : 0.10),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: _showLogoutDialog,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
                       Icons.logout_rounded,
-                      size: 18,
+                      size: 19,
                       color: AppColors.classicError(isDark),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'تسجيل الخروج',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.classicError(isDark),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 8),
           Text(
             versionText,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 11,
+              fontWeight: FontWeight.w600,
               color: AppColors.classicText2(isDark),
             ),
           ),

@@ -138,9 +138,10 @@ class _NavCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // النشط ذهبي على حبة ذهبية فاتحة، وغير النشط كحلي كما في المرجع
     final color = active
         ? AppColors.classicGold(isDark)
-        : AppColors.classicText2(isDark);
+        : (isDark ? AppColors.classicText2(true) : AppColors.navy);
 
     return Expanded(
       child: InkWell(
@@ -148,22 +149,34 @@ class _NavCell extends StatelessWidget {
           HapticFeedback.selectionClick();
           item.onTap();
         },
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(item.icon, size: 22, color: color),
-            const SizedBox(height: 3),
-            Text(
-              item.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                color: color,
-              ),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: BoxDecoration(
+              color: active
+                  ? AppColors.gold.withValues(alpha: isDark ? 0.18 : 0.25)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
             ),
-          ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(item.icon, size: 22, color: color),
+                const SizedBox(height: 3),
+                Text(
+                  item.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+                    color: color,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
