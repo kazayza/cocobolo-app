@@ -1,13 +1,14 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../widgets/app_snackbar.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/app_colors.dart';
 import '../services/theme_service.dart';
 import '../services/leads_service.dart';
 import '../services/permission_service.dart';
+import '../services/app_haptics.dart';
+import '../features/home/widgets/staggered_reveal.dart';
 import 'lead_detail_screen.dart';
 import 'add_lead_screen.dart';
 import 'dart:async';
@@ -40,6 +41,7 @@ class LeadsScreen extends StatefulWidget {
 
 class _LeadsScreenState extends State<LeadsScreen> {
   bool _isLoading = true;
+  bool _loadError = false;
   bool _actionBusy = false;
   bool _filtersReady = false;
   List<dynamic> _allLeads = [];
@@ -322,14 +324,14 @@ class _LeadsScreenState extends State<LeadsScreen> {
                 children: [
                   Text(
                     'إسناد Lead',
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
                   Text(
                     lead['FullName'] ?? '',
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                       fontSize: 13,
                       color: Theme.of(ctx).colorScheme.onSurfaceVariant,
                     ),
@@ -348,7 +350,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                           groupValue: selected,
                           title: Text(
                             '${e['FullName']}',
-                            style: GoogleFonts.cairo(fontSize: 13),
+                            style: TextStyle(fontSize: 13),
                           ),
                           onChanged: (v) => setModal(() => selected = v),
                         );
@@ -360,7 +362,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                       Expanded(
                         child: OutlinedButton(
                           onPressed: () => Navigator.pop(ctx, false),
-                          child: Text('إلغاء', style: GoogleFonts.cairo()),
+                          child: Text('إلغاء', style: TextStyle()),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -369,7 +371,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                           onPressed: selected == null
                               ? null
                               : () => Navigator.pop(ctx, true),
-                          child: Text('حفظ', style: GoogleFonts.cairo()),
+                          child: Text('حفظ', style: TextStyle()),
                         ),
                       ),
                     ],
@@ -432,7 +434,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                 children: [
                   Text(
                     'تحويل سريع لفرصة',
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                       fontWeight: FontWeight.w900,
                       fontSize: 16,
                     ),
@@ -442,7 +444,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                     value: empId,
                     decoration: InputDecoration(
                       labelText: 'الموظف *',
-                      labelStyle: GoogleFonts.cairo(),
+                      labelStyle: TextStyle(),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -455,7 +457,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                         value: idInt,
                         child: Text(
                           '${m['FullName']}',
-                          style: GoogleFonts.cairo(fontSize: 13),
+                          style: TextStyle(fontSize: 13),
                         ),
                       );
                     }).toList(),
@@ -468,12 +470,12 @@ class _LeadsScreenState extends State<LeadsScreen> {
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     decoration: InputDecoration(
                       labelText: 'القيمة المتوقعة',
-                      labelStyle: GoogleFonts.cairo(),
+                      labelStyle: TextStyle(),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    style: GoogleFonts.cairo(),
+                    style: TextStyle(),
                   ),
                   const SizedBox(height: 14),
                   Row(
@@ -481,7 +483,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                       Expanded(
                         child: OutlinedButton(
                           onPressed: () => Navigator.pop(ctx, false),
-                          child: Text('إلغاء', style: GoogleFonts.cairo()),
+                          child: Text('إلغاء', style: TextStyle()),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -494,7 +496,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                           onPressed: empId == null
                               ? null
                               : () => Navigator.pop(ctx, true),
-                          child: Text('تحويل', style: GoogleFonts.cairo()),
+                          child: Text('تحويل', style: TextStyle()),
                         ),
                       ),
                     ],
@@ -540,7 +542,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
       builder: (c) => AlertDialog(
         title: Text(
           _perms.canRejectLeadDirectly ? 'رفض Lead' : 'طلب رفض Lead',
-          style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -550,7 +552,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Text(
                   'سيتم إرسال طلب للمدير العام (GeneralManager) للموافقة على الرفض.',
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                     fontSize: 12,
                     color: AppStatus.overdue,
                   ),
@@ -559,10 +561,10 @@ class _LeadsScreenState extends State<LeadsScreen> {
             TextField(
               controller: reasonCtrl,
               maxLines: 3,
-              style: GoogleFonts.cairo(),
+              style: TextStyle(),
               decoration: InputDecoration(
                 labelText: 'سبب الرفض *',
-                labelStyle: GoogleFonts.cairo(),
+                labelStyle: TextStyle(),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -573,14 +575,14 @@ class _LeadsScreenState extends State<LeadsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: Text('إلغاء', style: GoogleFonts.cairo()),
+            child: Text('إلغاء', style: TextStyle()),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
             onPressed: () => Navigator.pop(c, true),
             child: Text(
               _perms.canRejectLeadDirectly ? 'رفض' : 'إرسال الطلب',
-              style: GoogleFonts.cairo(color: Colors.white),
+              style: TextStyle(color: Colors.white),
             ),
           ),
         ],
@@ -710,7 +712,10 @@ class _LeadsScreenState extends State<LeadsScreen> {
 
   Future<void> _fetchLeads() async {
     if (!mounted) return;
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _loadError = false;
+    });
     await _persistFilters();
 
     String? dateFrom;
@@ -740,7 +745,9 @@ class _LeadsScreenState extends State<LeadsScreen> {
     final search = _searchController.text.trim();
 
     // KPIs without status filter (but with other filters) + filtered list
-    final results = await Future.wait([
+    List<dynamic> results;
+    try {
+      results = await Future.wait([
       LeadsService.getLeads(
         search: search,
         employeeId: empId,
@@ -787,6 +794,13 @@ class _LeadsScreenState extends State<LeadsScreen> {
       _sortLeads();
       _isLoading = false;
     });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = true;
+      });
+    }
   }
 
   int _kpiCount(String label) {
@@ -995,7 +1009,9 @@ class _LeadsScreenState extends State<LeadsScreen> {
   }
 
   // ══════════════════════════════════════════════
-  // BUILD
+  // BUILD — تصميم معتمد 2026-12-21 (صورة أحمد):
+  // هيدر كحلي مدمج بالملخص، بحث حبة بيضاء، شرائح فلاتر،
+  // كروت منظمة بشبكة موسومة وصف إجراءات مسمّى.
   // ══════════════════════════════════════════════
   @override
   Widget build(BuildContext context) {
@@ -1003,95 +1019,9 @@ class _LeadsScreenState extends State<LeadsScreen> {
 
     return Scaffold(
       drawer: buildAppDrawer(currentRoute: 'frm_MyLeads'),
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar( leading: const AppDrawerMenuButton(),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: AppColors.gold.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                Icons.people_alt_rounded,
-                color: AppColors.gold,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _screenTitle,
-                  style: GoogleFonts.cairo(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                  ),
-                ),
-                if (_isMyLeads)
-                  Text(
-                    _perms.fullName?.isNotEmpty == true
-                        ? 'المسندة إليك — ${_perms.fullName}'
-                        : 'Leads المسندة لك للمتابعة اليومية',
-                    style: GoogleFonts.cairo(
-                      fontSize: 10,
-                      color: Colors.white70,
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-        backgroundColor: AppColors.navy,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        actions: [
-          if (_isMyLeads)
-            IconButton(
-              tooltip: 'كل الـ Leads',
-              icon: const Icon(Icons.list_alt_rounded),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => LeadsScreen(
-                      userId: widget.userId,
-                      username: widget.username,
-                      myLeadsOnly: false,
-                      title: 'كل الـ Leads',
-                    ),
-                  ),
-                );
-              },
-            ),
-          // ➕ إضافة Lead يدوي
-          IconButton(
-            tooltip: 'إضافة Lead يدوي',
-            icon: const Icon(Icons.person_add_alt_1_rounded),
-            onPressed: _openAddLead,
-          ),
-          if (_isLoading)
-            const Padding(
-              padding: EdgeInsets.all(14),
-              child: SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white70,
-                ),
-              ),
-            )
-          else
-            IconButton(
-              icon: const Icon(Icons.refresh_rounded),
-              onPressed: _fetchLeads,
-            ),
-        ],
-      ),
+      backgroundColor: AppColors.classicBg(isDark),
       body: SafeArea(
+        top: false,
         child: RefreshIndicator(
           onRefresh: _fetchLeads,
           color: AppColors.gold,
@@ -1100,14 +1030,34 @@ class _LeadsScreenState extends State<LeadsScreen> {
               parent: BouncingScrollPhysics(),
             ),
             slivers: [
-              SliverToBoxAdapter(child: _buildHeroSummary(isDark)),
-              SliverToBoxAdapter(child: _buildFilterSection(isDark)),
+              SliverToBoxAdapter(
+                child: StaggeredReveal(
+                  index: 0,
+                  child: _buildHeader(isDark),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: StaggeredReveal(
+                  index: 1,
+                  child: _buildFilterSection(isDark),
+                ),
+              ),
               SliverToBoxAdapter(child: _buildResultsBar(isDark)),
-
               if (_isLoading)
                 const SliverFillRemaining(
                   hasScrollBody: false,
                   child: AppLoading(),
+                )
+              else if (_loadError)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: AppEmpty(
+                    icon: Icons.cloud_off_rounded,
+                    message: 'تعذر تحميل العملاء المحتملين',
+                    hint: 'تحقق من الاتصال ثم حاول مرة أخرى.',
+                    onRefresh: _fetchLeads,
+                    refreshLabel: 'إعادة المحاولة',
+                  ),
                 )
               else if (_leads.isEmpty)
                 SliverFillRemaining(
@@ -1119,7 +1069,10 @@ class _LeadsScreenState extends State<LeadsScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   sliver: SliverList(
                     delegate: SliverChildBuilderDelegate(
-                      (context, index) => _buildLeadCard(_leads[index], isDark),
+                      (context, index) => StaggeredReveal(
+                        index: index + 2,
+                        child: _buildLeadCard(_leads[index], isDark),
+                      ),
                       childCount: _leads.length,
                     ),
                   ),
@@ -1131,199 +1084,311 @@ class _LeadsScreenState extends State<LeadsScreen> {
     );
   }
 
-  // ══════════════════════════════════════════════
-  // HERO SUMMARY (Clickable)
-  // ══════════════════════════════════════════════
-  Widget _buildHeroSummary(bool isDark) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: Container(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: AppGradients.identityHeader,
-            begin: Alignment.topRight,
-            end: Alignment.bottomLeft,
-          ),
-          borderRadius: BorderRadius.circular(AppRadius.xxl),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.navy.withValues(alpha: 0.25),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-            ),
-          ],
+  // ── الهيدر الكحلي المدمج: عنوان + إجمالي + بلاطات حالة ──
+  Widget _buildHeader(bool isDark) {
+    final topPad = MediaQuery.of(context).padding.top;
+    final statusItems =
+        _statuses.where((s) => s['label'] != 'الكل').toList();
+    return Container(
+      padding: EdgeInsets.fromLTRB(16, topPad + 10, 16, 18),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: AppGradients.identityHeader,
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
         ),
-        child: Column(
-          children: [
-            // Total — clickable
-            GestureDetector(
-              onTap: () {
-                setState(() => _selectedStatus = 'الكل');
-                _fetchLeads();
-              },
-              child: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: _selectedStatus == 'الكل'
-                      ? Colors.white.withValues(alpha: 0.15)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  border: _selectedStatus == 'الكل'
-                      ? Border.all(
-                          color: AppColors.gold.withValues(alpha: 0.5),
-                        )
-                      : null,
-                ),
-                child: Row(
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const AppDrawerMenuButton(),
+              Expanded(
+                child: Column(
                   children: [
+                    Text(
+                      _screenTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
                     Container(
-                      width: 44,
-                      height: 44,
+                      width: 34,
+                      height: 3,
+                      margin: const EdgeInsets.only(top: 4),
                       decoration: BoxDecoration(
-                        color: AppColors.gold.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: Border.all(
-                          color: AppColors.gold.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: Icon(
-                        Icons.people_alt_rounded,
                         color: AppColors.gold,
-                        size: 22,
+                        borderRadius: BorderRadius.circular(99),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'إجمالي العملاء المحتملين',
-                            style: GoogleFonts.cairo(
-                              color: Colors.white70,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            '${_kpiCount('الكل')}',
-                            style: GoogleFonts.cairo(
-                              color: Colors.white,
-                              fontSize: 28,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (_selectedStatus == 'الكل')
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.gold,
-                          borderRadius: BorderRadius.circular(AppRadius.xs),
-                        ),
+                    if (_isMyLeads)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
                         child: Text(
-                          'مفعّل',
-                          style: GoogleFonts.cairo(
-                            color: AppColors.navy,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
+                          _perms.fullName?.isNotEmpty == true
+                              ? 'المسندة إليك — ${_perms.fullName}'
+                              : 'Leads المسندة لك للمتابعة اليومية',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 11,
                           ),
                         ),
                       ),
                   ],
                 ),
               ),
-            ),
-
-            const SizedBox(height: 12),
-
-            // Status mini cards — clickable
-            SizedBox(
-              height: 70,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _statuses.where((s) => s['label'] != 'الكل').length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final filtered = _statuses
-                      .where((s) => s['label'] != 'الكل')
-                      .toList();
-                  final item = filtered[index];
-                  final label = item['label'] as String;
-                  final color = item['color'] as Color;
-                  final icon = item['icon'] as IconData;
-                  final count = _kpiCount(label);
-                  final isSelected = _selectedStatus == label;
-
-                  return GestureDetector(
-                    onTap: () {
-                      setState(
-                        () => _selectedStatus = isSelected ? 'الكل' : label,
-                      );
-                      _fetchLeads();
-                    },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
+              if (_isMyLeads)
+                _headerCircleButton(
+                  icon: Icons.list_alt_rounded,
+                  tooltip: 'كل الـ Leads',
+                  onTap: () {
+                    AppHaptics.tap();
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => LeadsScreen(
+                          userId: widget.userId,
+                          username: widget.username,
+                          myLeadsOnly: false,
+                          title: 'كل الـ Leads',
+                        ),
                       ),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? Colors.white.withValues(alpha: 0.18)
-                            : Colors.white.withValues(alpha: 0.06),
-                        borderRadius: BorderRadius.circular(AppRadius.lg),
-                        border: isSelected
-                            ? Border.all(
-                                color: color.withValues(alpha: 0.6),
-                                width: 1.5,
-                              )
-                            : Border.all(color: Colors.transparent),
+                    );
+                  },
+                ),
+              const SizedBox(width: 8),
+              if (_isLoading)
+                const SizedBox(
+                  width: 42,
+                  height: 42,
+                  child: Padding(
+                    padding: EdgeInsets.all(11),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.goldLight,
+                    ),
+                  ),
+                )
+              else
+                _headerCircleButton(
+                  icon: Icons.refresh_rounded,
+                  tooltip: 'تحديث',
+                  onTap: () {
+                    AppHaptics.tap();
+                    _fetchLeads();
+                  },
+                ),
+              const SizedBox(width: 8),
+              _headerCircleButton(
+                icon: Icons.person_add_alt_1_rounded,
+                tooltip: 'إضافة Lead يدوي',
+                onTap: () {
+                  AppHaptics.tap();
+                  _openAddLead();
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          // الإجمالي — قابل للضغط (كل الحالات)
+          GestureDetector(
+            onTap: () {
+              AppHaptics.selection();
+              setState(() => _selectedStatus = 'الكل');
+              _fetchLeads();
+            },
+            child: Row(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: AppColors.gold.withValues(alpha: 0.65),
+                      width: 1.4,
+                    ),
+                    color: AppColors.gold.withValues(alpha: 0.12),
+                  ),
+                  child: const Icon(
+                    Icons.people_alt_rounded,
+                    color: AppColors.goldLight,
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  width: 1.4,
+                  height: 46,
+                  color: AppColors.gold.withValues(alpha: 0.55),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'إجمالي العملاء',
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                icon,
-                                size: 13,
-                                color: isSelected ? color : Colors.white54,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '$count',
-                                style: GoogleFonts.cairo(
-                                  color: Colors.white,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                            ],
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          '${_kpiCount('الكل')}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 32,
+                            fontWeight: FontWeight.w900,
+                            height: 1.1,
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            label,
-                            style: GoogleFonts.cairo(
-                              color: isSelected ? Colors.white : Colors.white54,
-                              fontSize: 10,
-                              fontWeight: isSelected
-                                  ? FontWeight.w800
-                                  : FontWeight.w600,
-                            ),
-                          ),
-                        ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_selectedStatus == 'الكل')
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.gold,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: const Text(
+                      'الكل',
+                      style: TextStyle(
+                        color: AppColors.navy,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
-                  );
-                },
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          // بلاطات الحالة الخمس — هي فلتر الحالة نفسه، بلا تكرار
+          Row(
+            children: [
+              for (var i = 0; i < statusItems.length; i++) ...[
+                if (i > 0) const SizedBox(width: 7),
+                Expanded(child: _buildStatusTile(statusItems[i])),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _headerCircleButton({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+            color: Colors.white.withValues(alpha: 0.06),
+          ),
+          child: Icon(icon, color: Colors.white, size: 20),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusTile(Map<String, dynamic> item) {
+    final label = item['label'] as String;
+    final color = item['color'] as Color;
+    final count = _kpiCount(label);
+    final isSelected = _selectedStatus == label;
+    return GestureDetector(
+      onTap: () {
+        AppHaptics.selection();
+        setState(() => _selectedStatus = isSelected ? 'الكل' : label);
+        _fetchLeads();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? AppColors.gold.withValues(alpha: 0.16)
+              : Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isSelected
+                ? AppColors.gold
+                : Colors.white.withValues(alpha: 0.14),
+            width: isSelected ? 1.5 : 1,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: isSelected ? Colors.white : Colors.white70,
+                        fontSize: 11,
+                        fontWeight:
+                            isSelected ? FontWeight.w900 : FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '$count',
+                style: TextStyle(
+                  color: isSelected ? AppColors.goldLight : Colors.white,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
+                  height: 1.1,
+                ),
               ),
             ),
           ],
@@ -1333,338 +1398,288 @@ class _LeadsScreenState extends State<LeadsScreen> {
   }
 
   // ══════════════════════════════════════════════
-  // FILTER SECTION
+  // FILTER SECTION — بحث حبة بيضاء + ترتيب/فلاتر + شرائح
   // ══════════════════════════════════════════════
   Widget _buildFilterSection(bool isDark) {
-    final scheme = Theme.of(context).colorScheme;
-    final chipAccent = isDark ? AppColors.gold : AppColors.navy;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-      child: AppCard(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        radius: AppRadius.xl,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppSectionHeader(
-              title: 'البحث والفلاتر',
-              icon: Icons.tune_rounded,
-              accent: AppColors.gold,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            // Search row
-            Row(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: AppColors.classicCard(isDark),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: AppColors.classicBorder(isDark),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.navy.withValues(alpha: 0.06),
+                        blurRadius: 14,
+                        offset: const Offset(0, 5),
+                      ),
+                    ],
+                  ),
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (_) {
+                      setState(() {});
+                      _onSearchChanged();
+                    },
+                    onSubmitted: (_) => _fetchLeads(),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: AppColors.classicText(isDark),
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'ابحث بالاسم أو رقم الهاتف...',
+                      hintStyle: TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.classicHint(isDark),
+                      ),
+                      prefixIcon: Icon(
+                        Icons.search_rounded,
+                        color: AppColors.classicGold(isDark),
+                        size: 21,
+                      ),
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? IconButton(
+                              icon: Icon(
+                                Icons.close_rounded,
+                                size: 18,
+                                color: AppColors.classicText2(isDark),
+                              ),
+                              onPressed: () {
+                                AppHaptics.selection();
+                                _searchController.clear();
+                                setState(() {});
+                                _fetchLeads();
+                              },
+                            )
+                          : null,
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: 15,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _buildActionIcon(
+                icon: Icons.tune_rounded,
+                isDark: isDark,
+                badge: _hasActiveFilters,
+                onTap: () {
+                  AppHaptics.tap();
+                  _showAdvancedFilters(isDark);
+                },
+              ),
+              const SizedBox(width: 8),
+              _buildActionIcon(
+                icon: Icons.swap_vert_rounded,
+                isDark: isDark,
+                onTap: () {
+                  AppHaptics.tap();
+                  _showSortSheet(isDark);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
               children: [
-                Expanded(
-                  child: Container(
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHighest.withValues(
-                        alpha: 0.45,
-                      ),
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      border: Border.all(
-                        color: scheme.outlineVariant.withValues(alpha: 0.5),
-                      ),
-                    ),
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: (_) {
-                        setState(() {});
-                        _onSearchChanged();
-                      },
-                      onSubmitted: (_) => _fetchLeads(),
-                      style: GoogleFonts.cairo(
-                        fontSize: 13,
-                        color: scheme.onSurface,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'اسم · موبايل · مدينة · نوع مشروع · حملة...',
-                        hintStyle: GoogleFonts.cairo(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                        prefixIcon: Icon(
-                          Icons.search_rounded,
-                          color: scheme.onSurfaceVariant,
-                          size: 20,
-                        ),
-                        suffixIcon: _searchController.text.isNotEmpty
-                            ? IconButton(
-                                icon: Icon(
-                                  Icons.close_rounded,
-                                  size: 18,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() {});
-                                  _fetchLeads();
-                                },
-                              )
-                            : null,
-                        border: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 12,
-                        ),
-                      ),
-                    ),
+                _buildDropdownFilterChip(
+                  isDark: isDark,
+                  icon: Icons.calendar_today_rounded,
+                  label: _dateFilter == 'مخصص' && _customDateRange != null
+                      ? '${_customDateRange!.start.day}/${_customDateRange!.start.month} - ${_customDateRange!.end.day}/${_customDateRange!.end.month}'
+                      : _dateFilter == 'الكل'
+                          ? 'الفترة'
+                          : _dateFilter,
+                  active: _dateFilter != 'الكل',
+                  filled: true,
+                  onTap: () => _showDateSheet(isDark),
+                ),
+                const SizedBox(width: 7),
+                _buildDropdownFilterChip(
+                  isDark: isDark,
+                  icon: Icons.location_on_outlined,
+                  label: _selectedCity == 'الكل'
+                      ? 'المدينة'
+                      : 'المدينة: $_selectedCity',
+                  active: _selectedCity != 'الكل',
+                  onTap: () => _pickStringFilter(
+                    title: 'المدينة',
+                    options: ['الكل', ..._cities],
+                    current: _selectedCity,
+                    onSelected: (v) {
+                      setState(() => _selectedCity = v);
+                      _fetchLeads();
+                    },
                   ),
                 ),
-                const SizedBox(width: 8),
-                _buildActionIcon(
-                  icon: Icons.sort_rounded,
+                const SizedBox(width: 7),
+                _buildDropdownFilterChip(
                   isDark: isDark,
-                  onTap: () => _showSortSheet(isDark),
-                ),
-                const SizedBox(width: 6),
-                _buildActionIcon(
-                  icon: Icons.tune_rounded,
-                  isDark: isDark,
-                  badge: _hasActiveFilters,
-                  onTap: () => _showAdvancedFilters(isDark),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 10),
-
-            // Date filter chips
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _dateFilters.map((df) {
-                  final label = df['label'] as String;
-                  final icon = df['icon'] as IconData;
-                  final isSelected = _dateFilter == label;
-
-                  return Padding(
-                    padding: const EdgeInsets.only(left: 7),
-                    child: GestureDetector(
-                      onTap: () {
-                        if (label == 'مخصص') {
-                          _pickCustomDateRange();
-                        } else {
-                          setState(() {
-                            _dateFilter = label;
-                            _customDateRange = null;
-                          });
-                          _fetchLeads();
-                        }
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? chipAccent.withValues(alpha: 0.12)
-                              : scheme.surfaceContainerHighest.withValues(
-                                  alpha: 0.45,
-                                ),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: isSelected
-                                ? chipAccent
-                                : scheme.outlineVariant.withValues(alpha: 0.5),
-                            width: isSelected ? 1.5 : 1,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              icon,
-                              size: 13,
-                              color: isSelected
-                                  ? chipAccent
-                                  : scheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              _dateFilter == 'مخصص' &&
-                                      label == 'مخصص' &&
-                                      _customDateRange != null
-                                  ? '${_customDateRange!.start.day}/${_customDateRange!.start.month} - ${_customDateRange!.end.day}/${_customDateRange!.end.month}'
-                                  : label,
-                              style: GoogleFonts.cairo(
-                                fontSize: 11,
-                                fontWeight: isSelected
-                                    ? FontWeight.w800
-                                    : FontWeight.w600,
-                                color: isSelected
-                                    ? chipAccent
-                                    : scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            // Status chips
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _statuses.map((status) {
-                  final label = status['label'] as String;
-                  final color = status['color'] as Color;
-                  final icon = status['icon'] as IconData;
-                  final isSelected = _selectedStatus == label;
-
-                  return Padding(
-                    padding: const EdgeInsets.only(left: 7),
-                    child: GestureDetector(
-                      onTap: () {
-                        setState(() => _selectedStatus = label);
-                        _fetchLeads();
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? color.withValues(alpha: 0.15)
-                              : scheme.surfaceContainerHighest.withValues(
-                                  alpha: 0.45,
-                                ),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: isSelected
-                                ? color
-                                : scheme.outlineVariant.withValues(alpha: 0.5),
-                            width: isSelected ? 1.5 : 1,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              icon,
-                              size: 14,
-                              color: isSelected
-                                  ? color
-                                  : scheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              label,
-                              style: GoogleFonts.cairo(
-                                fontSize: 11.5,
-                                fontWeight: isSelected
-                                    ? FontWeight.w800
-                                    : FontWeight.w600,
-                                color: isSelected
-                                    ? color
-                                    : scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            // City / Project / Employee quick filters
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _buildDropdownFilterChip(
-                    isDark: isDark,
-                    icon: Icons.location_city_rounded,
-                    label: _selectedCity == 'الكل' ? 'المدينة' : _selectedCity,
-                    active: _selectedCity != 'الكل',
-                    onTap: () => _pickStringFilter(
-                      title: 'المدينة',
-                      options: ['الكل', ..._cities],
-                      current: _selectedCity,
-                      onSelected: (v) {
-                        setState(() => _selectedCity = v);
-                        _fetchLeads();
-                      },
-                    ),
+                  icon: Icons.apartment_rounded,
+                  label: _selectedProjectType == 'الكل'
+                      ? 'نوع المشروع'
+                      : 'نوع المشروع: $_selectedProjectType',
+                  active: _selectedProjectType != 'الكل',
+                  onTap: () => _pickStringFilter(
+                    title: 'نوع المشروع',
+                    options: ['الكل', ..._projectTypes],
+                    current: _selectedProjectType,
+                    onSelected: (v) {
+                      setState(() => _selectedProjectType = v);
+                      _fetchLeads();
+                    },
                   ),
+                ),
+                if (_canPickEmployee) ...[
                   const SizedBox(width: 7),
                   _buildDropdownFilterChip(
                     isDark: isDark,
-                    icon: Icons.category_rounded,
-                    label: _selectedProjectType == 'الكل'
-                        ? 'نوع المشروع'
-                        : _selectedProjectType,
-                    active: _selectedProjectType != 'الكل',
-                    onTap: () => _pickStringFilter(
-                      title: 'نوع المشروع',
-                      options: ['الكل', ..._projectTypes],
-                      current: _selectedProjectType,
-                      onSelected: (v) {
-                        setState(() => _selectedProjectType = v);
-                        _fetchLeads();
-                      },
-                    ),
+                    icon: Icons.badge_outlined,
+                    label: _selectedEmployeeId == null
+                        ? 'الموظف'
+                        : _selectedEmployeeLabel,
+                    active: _selectedEmployeeId != null,
+                    onTap: () => _pickEmployeeFilter(isDark),
                   ),
-                  if (_canPickEmployee) ...[
-                    const SizedBox(width: 7),
-                    _buildDropdownFilterChip(
-                      isDark: isDark,
-                      icon: Icons.badge_outlined,
-                      label: _selectedEmployeeId == null
-                          ? 'الموظف'
-                          : _selectedEmployeeLabel,
-                      active: _selectedEmployeeId != null,
-                      onTap: () => _pickEmployeeFilter(isDark),
-                    ),
-                  ] else if (_isMyLeads) ...[
-                    const SizedBox(width: 7),
-                    _buildDropdownFilterChip(
-                      isDark: isDark,
-                      icon: Icons.assignment_ind_rounded,
-                      label: 'مسنَدة لي',
-                      active: true,
-                      onTap: () {},
-                    ),
-                  ],
+                ] else if (_isMyLeads) ...[
+                  const SizedBox(width: 7),
+                  _buildDropdownFilterChip(
+                    isDark: isDark,
+                    icon: Icons.assignment_ind_rounded,
+                    label: 'مسنَدة لي',
+                    active: true,
+                    onTap: () {},
+                  ),
                 ],
-              ),
+              ],
             ),
-            if (_isMyLeads && _perms.employeeId == null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.warning.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    border: Border.all(
-                      color: AppColors.warning.withValues(alpha: 0.4),
-                    ),
+          ),
+          if (_isMyLeads && _perms.employeeId == null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.warning.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.warning.withValues(alpha: 0.4),
                   ),
-                  child: Text(
-                    'حسابك غير مربوط بموظف (employeeID). تواصل مع الإدارة لربط المستخدم بموظف حتى تظهر My Leads.',
-                    style: GoogleFonts.cairo(
-                      fontSize: 11.5,
-                      color: AppStatus.overdue,
-                    ),
+                ),
+                child: const Text(
+                  'حسابك غير مربوط بموظف (employeeID). تواصل مع الإدارة لربط المستخدم بموظف حتى تظهر My Leads.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: AppStatus.overdue,
                   ),
                 ),
               ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ورقة اختيار الفترة — نفس خيارات الفلاتر الحالية
+  void _showDateSheet(bool isDark) {
+    AppHaptics.tap();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: BoxDecoration(
+          color: AppColors.classicCard(isDark),
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(24),
+          ),
+        ),
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                color: AppColors.classicBorder(isDark),
+                borderRadius: BorderRadius.circular(99),
+              ),
+            ),
+            Text(
+              'الفترة الزمنية',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+                color: AppColors.classicText(isDark),
+              ),
+            ),
+            const SizedBox(height: 14),
+            ..._dateFilters.map(
+              (df) {
+                final label = df['label'] as String;
+                final icon = df['icon'] as IconData;
+                final selected = _dateFilter == label;
+                return ListTile(
+                  leading: Icon(
+                    icon,
+                    color: selected
+                        ? AppColors.classicGold(isDark)
+                        : AppColors.classicText2(isDark),
+                    size: 20,
+                  ),
+                  title: Text(
+                    label,
+                    style: TextStyle(
+                      fontWeight:
+                          selected ? FontWeight.w900 : FontWeight.w600,
+                      color: AppColors.classicText(isDark),
+                    ),
+                  ),
+                  trailing: selected
+                      ? Icon(
+                          Icons.check_circle_rounded,
+                          color: AppColors.classicGold(isDark),
+                          size: 20,
+                        )
+                      : null,
+                  onTap: () {
+                    AppHaptics.selection();
+                    Navigator.pop(ctx);
+                    if (label == 'مخصص') {
+                      _pickCustomDateRange();
+                    } else {
+                      setState(() {
+                        _dateFilter = label;
+                        _customDateRange = null;
+                      });
+                      _fetchLeads();
+                    }
+                  },
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12),
+                );
+              },
+            ),
+            const SizedBox(height: 8),
           ],
         ),
       ),
@@ -1676,49 +1691,66 @@ class _LeadsScreenState extends State<LeadsScreen> {
     required IconData icon,
     required String label,
     required bool active,
+    bool filled = false,
     required VoidCallback onTap,
   }) {
-    final scheme = Theme.of(context).colorScheme;
-    final color = AppColors.info;
+    final navyFill = filled && active;
     return GestureDetector(
-      onTap: onTap,
+      onTap: () {
+        AppHaptics.selection();
+        onTap();
+      },
       child: Container(
-        constraints: const BoxConstraints(maxWidth: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        constraints: const BoxConstraints(maxWidth: 210),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
         decoration: BoxDecoration(
-          color: active
-              ? color.withValues(alpha: 0.12)
-              : scheme.surfaceContainerHighest.withValues(alpha: 0.45),
-          borderRadius: BorderRadius.circular(AppRadius.sm),
+          color: navyFill
+              ? AppColors.navy
+              : active
+                  ? AppColors.gold.withValues(alpha: isDark ? 0.18 : 0.14)
+                  : AppColors.classicCard(isDark),
+          borderRadius: BorderRadius.circular(13),
           border: Border.all(
-            color: active
-                ? color
-                : scheme.outlineVariant.withValues(alpha: 0.5),
-            width: active ? 1.5 : 1,
+            color: navyFill
+                ? AppColors.navy
+                : active
+                    ? AppColors.gold
+                    : AppColors.classicBorder(isDark),
+            width: active ? 1.3 : 1,
           ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: active ? color : scheme.onSurfaceVariant),
-            const SizedBox(width: 5),
+            Icon(
+              icon,
+              size: 16,
+              color: navyFill
+                  ? AppColors.goldLight
+                  : AppColors.classicGold(isDark),
+            ),
+            const SizedBox(width: 6),
             Flexible(
               child: Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.cairo(
-                  fontSize: 11.5,
-                  fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                  color: active ? color : scheme.onSurfaceVariant,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: active ? FontWeight.w900 : FontWeight.w700,
+                  color: navyFill
+                      ? Colors.white
+                      : AppColors.classicText(isDark),
                 ),
               ),
             ),
-            const SizedBox(width: 2),
+            const SizedBox(width: 4),
             Icon(
-              Icons.expand_more_rounded,
+              Icons.keyboard_arrow_down_rounded,
               size: 16,
-              color: active ? color : scheme.onSurfaceVariant,
+              color: navyFill
+                  ? Colors.white70
+                  : AppColors.classicText2(isDark),
             ),
           ],
         ),
@@ -1763,7 +1795,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
               padding: const EdgeInsets.all(16),
               child: Text(
                 title,
-                style: GoogleFonts.cairo(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w900,
                 ),
@@ -1779,7 +1811,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                   return ListTile(
                     title: Text(
                       v,
-                      style: GoogleFonts.cairo(
+                      style: TextStyle(
                         fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
                       ),
                     ),
@@ -1836,7 +1868,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
               padding: const EdgeInsets.all(16),
               child: Text(
                 'فلتر بالموظف',
-                style: GoogleFonts.cairo(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w900,
                 ),
@@ -1851,7 +1883,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
               ),
               title: Text(
                 'كل الموظفين',
-                style: GoogleFonts.cairo(fontWeight: FontWeight.w700),
+                style: TextStyle(fontWeight: FontWeight.w700),
               ),
               onTap: () {
                 Navigator.pop(ctx);
@@ -1877,14 +1909,14 @@ class _LeadsScreenState extends State<LeadsScreen> {
                     ),
                     title: Text(
                       '${e['FullName'] ?? ''}',
-                      style: GoogleFonts.cairo(
+                      style: TextStyle(
                         fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
                       ),
                     ),
                     subtitle: e['Department'] != null
                         ? Text(
                             '${e['Department']}',
-                            style: GoogleFonts.cairo(fontSize: 11),
+                            style: TextStyle(fontSize: 11),
                           )
                         : null,
                     onTap: () {
@@ -1908,44 +1940,45 @@ class _LeadsScreenState extends State<LeadsScreen> {
     bool badge = false,
     required VoidCallback onTap,
   }) {
-    final scheme = Theme.of(context).colorScheme;
-    final accent = isDark ? AppColors.gold : AppColors.navy;
     return GestureDetector(
       onTap: onTap,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           Container(
-            width: 46,
-            height: 46,
+            width: 52,
+            height: 52,
             decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(AppRadius.md),
+              color: AppColors.classicCard(isDark),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: badge
-                    ? accent.withValues(alpha: 0.5)
-                    : scheme.outlineVariant.withValues(alpha: 0.5),
+                color: badge && _activeFilterCount > 0
+                    ? AppColors.gold
+                    : AppColors.classicBorder(isDark),
               ),
             ),
             child: Icon(
               icon,
-              color: badge ? accent : scheme.onSurfaceVariant,
-              size: 20,
+              color: AppColors.classicText(isDark),
+              size: 22,
             ),
           ),
-          if (badge && icon == Icons.tune_rounded && _activeFilterCount > 0)
-            Positioned(
+          if (badge && _activeFilterCount > 0)
+            PositionedDirectional(
               top: -4,
-              right: -4,
+              end: -4,
               child: Container(
                 width: 18,
                 height: 18,
-                decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+                decoration: const BoxDecoration(
+                  color: AppColors.gold,
+                  shape: BoxShape.circle,
+                ),
                 child: Center(
                   child: Text(
                     '$_activeFilterCount',
-                    style: GoogleFonts.cairo(
-                      color: isDark ? AppColors.navy : Colors.white,
+                    style: const TextStyle(
+                      color: AppColors.navy,
                       fontSize: 9,
                       fontWeight: FontWeight.w900,
                     ),
@@ -1958,202 +1991,131 @@ class _LeadsScreenState extends State<LeadsScreen> {
     );
   }
 
-  // ══════════════════════════════════════════════
-  // RESULTS BAR
-  // ══════════════════════════════════════════════
+  // ── شريط النتائج: شرائح الفلاتر النشطة فقط عند وجودها ──
   Widget _buildResultsBar(bool isDark) {
-    final scheme = Theme.of(context).colorScheme;
+    if (!_hasActiveFilters) return const SizedBox(height: 4);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Row 1 — count + sort
-          Row(
-            children: [
-              Expanded(
-                child: RichText(
-                  text: TextSpan(
-                    style: GoogleFonts.cairo(
-                      fontSize: 12,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    children: [
-                      const TextSpan(text: 'عرض '),
-                      TextSpan(
-                        text: '${_leads.length}',
-                        style: GoogleFonts.cairo(
-                          fontWeight: FontWeight.w900,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                      const TextSpan(text: ' عميل محتمل'),
-                    ],
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            if (_selectedStatus != 'الكل')
+              _buildActiveFilterChip(
+                label: _selectedStatus,
+                color: _getStatusColor(_selectedStatus),
+                isDark: isDark,
+                onRemove: () {
+                  setState(() => _selectedStatus = 'الكل');
+                  _fetchLeads();
+                },
+              ),
+            if (_dateFilter != 'الكل')
+              _buildActiveFilterChip(
+                label: _dateFilter == 'مخصص' && _customDateRange != null
+                    ? '${_customDateRange!.start.day}/${_customDateRange!.start.month} - ${_customDateRange!.end.day}/${_customDateRange!.end.month}'
+                    : _dateFilter,
+                color: AppColors.info,
+                isDark: isDark,
+                onRemove: () {
+                  setState(() {
+                    _dateFilter = 'الكل';
+                    _customDateRange = null;
+                  });
+                  _fetchLeads();
+                },
+              ),
+            if (_selectedCity != 'الكل')
+              _buildActiveFilterChip(
+                label: _selectedCity,
+                color: AppColors.info,
+                isDark: isDark,
+                onRemove: () {
+                  setState(() => _selectedCity = 'الكل');
+                  _fetchLeads();
+                },
+              ),
+            if (_selectedProjectType != 'الكل')
+              _buildActiveFilterChip(
+                label: _selectedProjectType,
+                color: AppStatus.editPending,
+                isDark: isDark,
+                onRemove: () {
+                  setState(() => _selectedProjectType = 'الكل');
+                  _fetchLeads();
+                },
+              ),
+            if (_canPickEmployee && _selectedEmployeeId != null)
+              _buildActiveFilterChip(
+                label: _selectedEmployeeLabel,
+                color: AppStatus.profit,
+                isDark: isDark,
+                onRemove: () {
+                  setState(() => _selectedEmployeeId = null);
+                  _fetchLeads();
+                },
+              ),
+            if (_isMyLeads)
+              _buildActiveFilterChip(
+                label: 'مسنَدة لي',
+                color: AppStatus.editPending,
+                isDark: isDark,
+                onRemove: () {},
+              ),
+            if (_searchController.text.trim().isNotEmpty)
+              _buildActiveFilterChip(
+                label: '"${_searchController.text.trim()}"',
+                color: AppColors.neutral,
+                isDark: isDark,
+                onRemove: () {
+                  _searchController.clear();
+                  setState(() {});
+                  _fetchLeads();
+                },
+              ),
+            const SizedBox(width: 6),
+            GestureDetector(
+              onTap: () {
+                AppHaptics.selection();
+                _clearAllFilters();
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.error.withValues(
+                    alpha: isDark ? 0.18 : 0.08,
+                  ),
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(
+                    color: AppColors.error.withValues(alpha: 0.35),
                   ),
                 ),
-              ),
-              GestureDetector(
-                onTap: () => _showSortSheet(isDark),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(AppRadius.xs),
-                    border: Border.all(
-                      color: scheme.outlineVariant.withValues(alpha: 0.5),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.restart_alt_rounded,
+                      size: 13,
+                      color: AppColors.error,
                     ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.sort_rounded,
-                        size: 13,
-                        color: scheme.onSurfaceVariant,
+                    SizedBox(width: 3),
+                    Text(
+                      'مسح الكل',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.error,
                       ),
-                      const SizedBox(width: 3),
-                      Text(
-                        _sortBy,
-                        style: GoogleFonts.cairo(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-          ),
-
-          // Row 2 — active filter chips
-          if (_hasActiveFilters) ...[
-            const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  if (_selectedStatus != 'الكل')
-                    _buildActiveFilterChip(
-                      label: _selectedStatus,
-                      color: _getStatusColor(_selectedStatus),
-                      isDark: isDark,
-                      onRemove: () {
-                        setState(() => _selectedStatus = 'الكل');
-                        _fetchLeads();
-                      },
-                    ),
-                  if (_dateFilter != 'الكل')
-                    _buildActiveFilterChip(
-                      label: _dateFilter == 'مخصص' && _customDateRange != null
-                          ? '${_customDateRange!.start.day}/${_customDateRange!.start.month} - ${_customDateRange!.end.day}/${_customDateRange!.end.month}'
-                          : _dateFilter,
-                      color: AppColors.info,
-                      isDark: isDark,
-                      onRemove: () {
-                        setState(() {
-                          _dateFilter = 'الكل';
-                          _customDateRange = null;
-                        });
-                        _fetchLeads();
-                      },
-                    ),
-                  if (_selectedCity != 'الكل')
-                    _buildActiveFilterChip(
-                      label: _selectedCity,
-                      color: AppColors.info,
-                      isDark: isDark,
-                      onRemove: () {
-                        setState(() => _selectedCity = 'الكل');
-                        _fetchLeads();
-                      },
-                    ),
-                  if (_selectedProjectType != 'الكل')
-                    _buildActiveFilterChip(
-                      label: _selectedProjectType,
-                      color: AppStatus.editPending,
-                      isDark: isDark,
-                      onRemove: () {
-                        setState(() => _selectedProjectType = 'الكل');
-                        _fetchLeads();
-                      },
-                    ),
-                  if (_canPickEmployee && _selectedEmployeeId != null)
-                    _buildActiveFilterChip(
-                      label: _selectedEmployeeLabel,
-                      color: AppStatus.profit,
-                      isDark: isDark,
-                      onRemove: () {
-                        setState(() => _selectedEmployeeId = null);
-                        _fetchLeads();
-                      },
-                    ),
-                  if (_isMyLeads)
-                    _buildActiveFilterChip(
-                      label: 'مسنَدة لي',
-                      color: AppStatus.editPending,
-                      isDark: isDark,
-                      onRemove: () {},
-                    ),
-                  if (_searchController.text.trim().isNotEmpty)
-                    _buildActiveFilterChip(
-                      label: '"${_searchController.text.trim()}"',
-                      color: AppColors.neutral,
-                      isDark: isDark,
-                      onRemove: () {
-                        _searchController.clear();
-                        setState(() {});
-                        _fetchLeads();
-                      },
-                    ),
-                  const SizedBox(width: 6),
-                  GestureDetector(
-                    onTap: _clearAllFilters,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.error.withValues(
-                          alpha: isDark ? 0.18 : 0.08,
-                        ),
-                        borderRadius: BorderRadius.circular(AppRadius.xs),
-                        border: Border.all(
-                          color: AppColors.error.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.restart_alt_rounded,
-                            size: 13,
-                            color: AppColors.error,
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            'مسح الكل',
-                            style: GoogleFonts.cairo(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.error,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -2165,19 +2127,19 @@ class _LeadsScreenState extends State<LeadsScreen> {
     required VoidCallback onRemove,
   }) {
     return Container(
-      margin: const EdgeInsets.only(left: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      margin: const EdgeInsetsDirectional.only(end: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.15 : 0.08),
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+        color: color.withValues(alpha: isDark ? 0.16 : 0.09),
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             label,
-            style: GoogleFonts.cairo(
+            style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w800,
               color: color,
@@ -2185,12 +2147,15 @@ class _LeadsScreenState extends State<LeadsScreen> {
           ),
           const SizedBox(width: 4),
           GestureDetector(
-            onTap: onRemove,
+            onTap: () {
+              AppHaptics.selection();
+              onRemove();
+            },
             child: Container(
               width: 16,
               height: 16,
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.15),
+                color: color.withValues(alpha: 0.16),
                 shape: BoxShape.circle,
               ),
               child: Icon(Icons.close_rounded, size: 10, color: color),
@@ -2201,9 +2166,6 @@ class _LeadsScreenState extends State<LeadsScreen> {
     );
   }
 
-  // ══════════════════════════════════════════════
-  // EMPTY STATE
-  // ══════════════════════════════════════════════
   Widget _buildEmptyState(bool isDark) {
     return AppEmpty(
       icon: Icons.search_off_rounded,
@@ -2215,324 +2177,410 @@ class _LeadsScreenState extends State<LeadsScreen> {
   }
 
   // ══════════════════════════════════════════════
-  // LEAD CARD
+  // LEAD CARD — كارت منظم: شبكة موسومة + إجراءات مسمّاة
   // ══════════════════════════════════════════════
   Widget _buildLeadCard(dynamic lead, bool isDark) {
-    final status = lead['LeadStatus'] ?? 'جديد';
+    final status = '${lead['LeadStatus'] ?? 'جديد'}';
     final statusColor = _getStatusColor(status);
-    final statusIcon = _getStatusIcon(status);
-    final name = lead['FullName'] ?? 'بدون اسم';
-    final phone = lead['Phone'] ?? '';
+    final name = '${lead['FullName'] ?? 'بدون اسم'}';
+    final phone = '${lead['Phone'] ?? ''}';
+    final phone2 = '${lead['Phone2'] ?? ''}';
+    final date = '${lead['LeadDate'] ?? lead['CreatedAt'] ?? ''}';
+    final campaign =
+        '${lead['CampaignName'] ?? lead['AdName'] ?? 'إعلان عام'}';
+    final assigned =
+        '${lead['AssignedEmployeeName'] ?? lead['EmployeeName'] ?? 'غير مسند'}';
 
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    String v(dynamic x) => '${x ?? ''}'.trim();
+
+    // خلايا الشبكة بترتيب الصورة، والفارغة مخفية
+    final cells = <(IconData, String, String)>[
+      if (phone.isNotEmpty)
+        (
+          Icons.phone_iphone_rounded,
+          'الهاتف',
+          phone2.isNotEmpty ? '$phone\n$phone2' : phone,
+        ),
+      if (v(lead['City']).isNotEmpty)
+        (Icons.location_on_outlined, 'المدينة', v(lead['City'])),
+      if (v(lead['ProjectType']).isNotEmpty)
+        (Icons.apartment_rounded, 'نوع المشروع', v(lead['ProjectType'])),
+      (Icons.campaign_outlined, 'الحملة', campaign),
+      if (v(lead['Platform']).isNotEmpty)
+        (Icons.layers_outlined, 'المنصة', v(lead['Platform'])),
+      (Icons.person_outline_rounded, 'المسؤول', assigned),
+      if (v(lead['BestTimeToReach']).isNotEmpty)
+        (
+          Icons.access_time_rounded,
+          'أفضل وقت للاتصال',
+          v(lead['BestTimeToReach']),
+        ),
+      if (v(lead['Budget']).isNotEmpty)
+        (Icons.account_balance_wallet_outlined, 'الميزانية', v(lead['Budget'])),
+      if (date.isNotEmpty)
+        (Icons.calendar_today_outlined, 'التاريخ', date),
+    ];
+
+    final canManage = _canEditLead &&
+        status != LeadsService.statusConverted &&
+        status != LeadsService.statusRejected;
+    final canConvert = canManage &&
+        LeadsService.canConvert(Map<String, dynamic>.from(lead as Map));
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: AppCard(
-        padding: EdgeInsets.zero,
-        radius: AppRadius.xxl,
+      padding: const EdgeInsets.only(bottom: 14),
+      child: GestureDetector(
         onTap: () => _openDetail(lead),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // ── شريط الحالة المتدرج ─────────────────────
-            Container(
-              height: 5,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerRight,
-                  end: Alignment.centerLeft,
-                  colors: [statusColor, statusColor.withValues(alpha: 0.25)],
-                ),
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppColors.classicCard(isDark),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppColors.classicBorder(isDark)),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.navy.withValues(alpha: 0.06),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
               ),
-            ),
-
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // ── الاسم + الحالة ─────────────────────
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // أفاتار الهوية: كحلي بحرف ذهبي
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: AppColors.navy,
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                          ),
-                          child: Center(
-                            child: Text(
-                              name.isNotEmpty ? name[0].toUpperCase() : '?',
-                              style: GoogleFonts.cairo(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w900,
-                                color: AppColors.gold,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 11),
-                        Expanded(
-                          child: Column(
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // شريط الحالة على حافة البداية
+                  Container(width: 4, color: statusColor),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
+                              Container(
+                                width: 50,
+                                height: 50,
+                                decoration: BoxDecoration(
+                                  color: AppColors.navy,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    name.isNotEmpty
+                                        ? name[0].toUpperCase()
+                                        : '?',
+                                    style: const TextStyle(
+                                      fontSize: 21,
+                                      fontWeight: FontWeight.w900,
+                                      color: AppColors.goldLight,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 11),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
                                       name,
-                                      style: GoogleFonts.cairo(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                        color: scheme.onSurface,
-                                      ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 3),
-                              if (phone.isNotEmpty)
-                                Directionality(
-                                  textDirection: TextDirection.ltr,
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.start,
-                                    children: [
-                                      Icon(
-                                        Icons.phone_rounded,
-                                        size: 12,
-                                        color: scheme.onSurfaceVariant,
+                                      style: TextStyle(
+                                        fontSize: 16.5,
+                                        fontWeight: FontWeight.w900,
+                                        color:
+                                            AppColors.classicText(isDark),
                                       ),
-                                      const SizedBox(width: 4),
-                                      Flexible(
-                                        child: Text(
-                                          phone,
-                                          style: GoogleFonts.cairo(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: scheme.onSurfaceVariant,
+                                    ),
+                                    if (date.isNotEmpty) ...[
+                                      const SizedBox(height: 3),
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            Icons.schedule_rounded,
+                                            size: 13,
+                                            color:
+                                                AppColors.classicHint(isDark),
                                           ),
-                                        ),
+                                          const SizedBox(width: 4),
+                                          Flexible(
+                                            child: Text(
+                                              date,
+                                              maxLines: 1,
+                                              overflow:
+                                                  TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: AppColors.classicHint(
+                                                  isDark,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ],
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: statusColor.withValues(
+                                    alpha: isDark ? 0.18 : 0.10,
+                                  ),
+                                  borderRadius: BorderRadius.circular(99),
+                                  border: Border.all(
+                                    color: statusColor.withValues(alpha: 0.45),
                                   ),
                                 ),
-                              if ((lead['Phone2'] ?? '').toString().isNotEmpty)
-                                Directionality(
-                                  textDirection: TextDirection.ltr,
-                                  child: Text(
-                                    '${lead['Phone2']}',
-                                    style: GoogleFonts.cairo(
-                                      fontSize: 11,
-                                      color: scheme.onSurfaceVariant.withValues(
-                                        alpha: 0.7,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 7,
+                                      height: 7,
+                                      decoration: BoxDecoration(
+                                        color: statusColor,
+                                        shape: BoxShape.circle,
                                       ),
                                     ),
-                                  ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      status,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w900,
+                                        color: statusColor,
+                                      ),
+                                    ),
+                                  ],
                                 ),
+                              ),
                             ],
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        // شارة الحالة (Pill)
-                        StatusBadge(
-                          label: status,
-                          color: statusColor,
-                          icon: statusIcon,
-                          small: true,
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    // ── الـ chips ───────────────────────────
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        if ((lead['Platform'] ?? '').toString().isNotEmpty)
-                          _buildMetaChip(
-                            icon: Icons.public,
-                            text: '${lead['Platform']}',
-                            isDark: isDark,
+                          const SizedBox(height: 12),
+                          Divider(
+                            height: 1,
+                            color: AppColors.classicBorder(isDark),
                           ),
-                        _buildMetaChip(
-                          icon: Icons.campaign_rounded,
-                          text:
-                              lead['CampaignName'] ??
-                              lead['AdName'] ??
-                              'إعلان عام',
-                          isDark: isDark,
-                        ),
-                        if ((lead['City'] ?? '').toString().isNotEmpty)
-                          _buildMetaChip(
-                            icon: Icons.location_city_rounded,
-                            text: '${lead['City']}',
-                            isDark: isDark,
-                          ),
-                        if ((lead['ProjectType'] ?? '').toString().isNotEmpty)
-                          _buildMetaChip(
-                            icon: Icons.category_rounded,
-                            text: '${lead['ProjectType']}',
-                            isDark: isDark,
-                          ),
-                        if ((lead['BestTimeToReach'] ?? '')
-                            .toString()
-                            .isNotEmpty)
-                          _buildMetaChip(
-                            icon: Icons.access_time_filled_rounded,
-                            text: 'أفضل وقت: ${lead['BestTimeToReach']}',
-                            isDark: isDark,
-                            highlight: true,
-                          ),
-                        if ((lead['Budget'] ?? '').toString().isNotEmpty)
-                          _buildMetaChip(
-                            icon: Icons.payments_outlined,
-                            text: '${lead['Budget']}',
-                            isDark: isDark,
-                          ),
-                        _buildMetaChip(
-                          icon: Icons.calendar_today_rounded,
-                          text:
-                              '${lead['LeadDate'] ?? lead['CreatedAt'] ?? ''}',
-                          isDark: isDark,
-                        ),
-                        _buildMetaChip(
-                          icon: Icons.person_outline_rounded,
-                          text:
-                              (lead['AssignedEmployeeName'] ??
-                                  lead['EmployeeName']) ??
-                              'غير مسند',
-                          isDark: isDark,
-                          highlight:
-                              (lead['AssignedEmployeeName'] ??
-                                  lead['EmployeeName']) !=
-                              null,
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    // ── أزرار الإجراءات ────────────────────
-                    Container(
-                      padding: const EdgeInsets.only(top: 10),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          top: BorderSide(
-                            color: scheme.outlineVariant.withValues(alpha: 0.5),
-                          ),
-                        ),
-                      ),
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        reverse: true,
-                        child: Row(
-                          children: [
-                            if (phone.isNotEmpty) ...[
-                              _buildQuickAction(
-                                icon: Icons.call_rounded,
-                                color: AppColors.success,
-                                isDark: isDark,
-                                tooltip: 'اتصال',
-                                onTap: () => _launchTel(phone),
-                              ),
-                              const SizedBox(width: 8),
-                              WhatsAppChip(onTap: () => _launchWa(phone)),
-                              const SizedBox(width: 8),
-                            ],
-                            if (_canEditLead &&
-                                status != LeadsService.statusConverted &&
-                                status != LeadsService.statusRejected) ...[
-                              _buildQuickAction(
-                                icon: Icons.assignment_ind_rounded,
-                                color: AppStatus.editPending,
-                                isDark: isDark,
-                                tooltip: 'إسناد',
-                                onTap: () => _quickAssign(lead),
-                              ),
-                              const SizedBox(width: 8),
-                              if (LeadsService.canConvert(
-                                Map<String, dynamic>.from(lead as Map),
-                              )) ...[
-                                _buildQuickAction(
-                                  icon: Icons.transform_rounded,
-                                  color: AppStatus.profit,
+                          const SizedBox(height: 12),
+                          _buildInfoGrid(cells, isDark),
+                          const SizedBox(height: 13),
+                          Row(
+                            children: [
+                              if (phone.isNotEmpty) ...[
+                                _leadAction(
+                                  icon: Icons.call_rounded,
+                                  label: 'اتصال',
+                                  color: AppColors.classicSuccess(isDark),
                                   isDark: isDark,
-                                  tooltip: 'تحويل',
-                                  onTap: () => _quickConvert(lead),
+                                  onTap: () => _launchTel(phone),
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: 6),
+                                _leadAction(
+                                  icon: Icons.chat_rounded,
+                                  label: 'واتساب',
+                                  color: AppColors.classicSuccess(isDark),
+                                  isDark: isDark,
+                                  onTap: () => _launchWa(phone),
+                                ),
+                                const SizedBox(width: 6),
                               ],
-                              _buildQuickAction(
-                                icon: Icons.cancel_outlined,
-                                color: AppColors.error,
+                              if (canManage) ...[
+                                _leadAction(
+                                  icon: Icons.person_add_alt_1_rounded,
+                                  label: 'إسناد',
+                                  color: AppColors.classicInfo(isDark),
+                                  isDark: isDark,
+                                  onTap: () => _quickAssign(lead),
+                                ),
+                                const SizedBox(width: 6),
+                                if (canConvert) ...[
+                                  _leadAction(
+                                    icon: Icons.swap_horiz_rounded,
+                                    label: 'تحويل',
+                                    color: AppColors.classicWarning(isDark),
+                                    isDark: isDark,
+                                    onTap: () => _quickConvert(lead),
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
+                                _leadAction(
+                                  icon: Icons.block_rounded,
+                                  label: _perms.canRejectLeadDirectly
+                                      ? 'رفض'
+                                      : 'طلب رفض',
+                                  color: AppColors.classicError(isDark),
+                                  isDark: isDark,
+                                  onTap: () => _quickReject(lead),
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              _leadAction(
+                                icon: Icons.visibility_outlined,
+                                label: 'التفاصيل',
+                                color: Colors.white,
                                 isDark: isDark,
-                                tooltip: _perms.canRejectLeadDirectly
-                                    ? 'رفض'
-                                    : 'طلب رفض',
-                                onTap: () => _quickReject(lead),
+                                filled: true,
+                                onTap: () => _openDetail(lead),
                               ),
-                              const SizedBox(width: 8),
                             ],
-                            _buildQuickAction(
-                              icon: Icons.open_in_new_rounded,
-                              color: AppColors.info,
-                              isDark: isDark,
-                              tooltip: 'التفاصيل',
-                              onTap: () => _openDetail(lead),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInfoGrid(
+    List<(IconData, String, String)> cells,
+    bool isDark,
+  ) {
+    final rows = <Widget>[];
+    for (var i = 0; i < cells.length; i += 2) {
+      final pair = cells.skip(i).take(2).toList();
+      rows.add(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _infoCell(pair[0], isDark)),
+              if (pair.length == 2) ...[
+                VerticalDivider(
+                  width: 22,
+                  thickness: 1,
+                  color: AppColors.classicBorder(isDark),
+                ),
+                Expanded(child: _infoCell(pair[1], isDark)),
+              ] else
+                const Spacer(),
+            ],
+          ),
+        ),
+      );
+      if (i + 2 < cells.length) {
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            child: Divider(
+              height: 1,
+              color: AppColors.classicBorder(isDark),
+            ),
+          ),
+        );
+      }
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: rows,
+    );
+  }
+
+  Widget _infoCell((IconData, String, String) cell, bool isDark) {
+    final (icon, label, value) = cell;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          icon,
+          size: 19,
+          color: AppColors.classicText2(isDark),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppColors.classicHint(isDark),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.classicText(isDark),
                 ),
               ),
             ],
           ),
         ),
+      ],
     );
   }
 
-  Widget _buildMetaChip({
+  Widget _leadAction({
     required IconData icon,
-    required String text,
-    required bool isDark,
-    bool highlight = false,
-  }) {
-    final label = text.runes.length > 30
-        ? '${String.fromCharCodes(text.runes.take(30))}…'
-        : text;
-    return StatusBadge(
-      label: label,
-      color: highlight ? AppColors.gold : AppColors.neutral,
-      icon: icon,
-      small: true,
-    );
-  }
-
-  Widget _buildQuickAction({
-    required IconData icon,
+    required String label,
     required Color color,
     required bool isDark,
-    required String tooltip,
+    bool filled = false,
     required VoidCallback onTap,
   }) {
-    return AppIconChip(
-      icon: icon,
-      color: color,
-      size: 17,
-      tooltip: tooltip,
-      onTap: onTap,
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          AppHaptics.tap();
+          onTap();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 9),
+          decoration: BoxDecoration(
+            color: filled
+                ? AppColors.navy
+                : color.withValues(alpha: isDark ? 0.16 : 0.10),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 19, color: color),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w900,
+                    color: color,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -2565,7 +2613,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
             ),
             Text(
               'ترتيب النتائج',
-              style: GoogleFonts.cairo(
+              style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w900,
                 color: Theme.of(ctx).colorScheme.onSurface,
@@ -2585,7 +2633,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                 ),
                 title: Text(
                   option,
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                     fontWeight: _sortBy == option
                         ? FontWeight.w800
                         : FontWeight.w600,
@@ -2593,6 +2641,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                   ),
                 ),
                 onTap: () {
+                  AppHaptics.selection();
                   setState(() {
                     _sortBy = option;
                     _sortLeads();
@@ -2629,7 +2678,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
       padding: const EdgeInsets.only(bottom: 10),
       child: Text(
         t,
-        style: GoogleFonts.cairo(
+        style: TextStyle(
           fontSize: 14,
           fontWeight: FontWeight.w800,
           color: Theme.of(context).colorScheme.onSurface,
@@ -2680,7 +2729,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
               Flexible(
                 child: Text(
                   label,
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                     color: selected
@@ -2733,7 +2782,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                       children: [
                         Text(
                           'فلاتر متقدمة',
-                          style: GoogleFonts.cairo(
+                          style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w900,
                             color: Theme.of(ctx).colorScheme.onSurface,
@@ -2754,7 +2803,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                           },
                           child: Text(
                             'إعادة تعيين',
-                            style: GoogleFonts.cairo(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
                               color: AppColors.error,
@@ -2997,7 +3046,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                         ),
                         child: Text(
                           'تطبيق الفلاتر',
-                          style: GoogleFonts.cairo(
+                          style: TextStyle(
                             fontWeight: FontWeight.w900,
                             fontSize: 14,
                           ),
