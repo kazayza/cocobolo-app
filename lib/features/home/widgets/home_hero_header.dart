@@ -237,13 +237,6 @@ class HomeHeroHeader extends StatelessWidget {
                       );
                     },
                   ),
-                  const SizedBox(width: 8),
-                  // زر تغيير الألوان
-                  _HeaderIconButton(
-                    icon: Icons.palette_rounded,
-                    tooltip: 'تغيير الألوان',
-                    onPressed: onAccentPressed,
-                  ),
                 ],
               ),
               const SizedBox(height: 14),

@@ -6,7 +6,8 @@ import '../../../services/theme_service.dart';
 import '../models/home_dashboard_config.dart';
 
 /// Single source of truth for accent colors per dashboard card type.
-/// كل نوع بطاقة له لون مميز → hierarchy بصري واضح بدل لون واحد لكل حاجة.
+/// ألوان الوحدات موحّدة على هوية الكحلي والذهبي المحدود (قرار 2026-12-20)
+/// بدرجات هادئة منهما بدل الألوان الملونة السابقة.
 /// ألوان العلامة التجارية نفسها تُقرأ من [AppColors] — تعريف واحد فقط.
 class HomeAccent {
   HomeAccent._();
@@ -20,16 +21,16 @@ class HomeAccent {
   static const Color navyDark = AppColors.navyDark;
 
   // ── ألوان التمييز حسب الوحدة ──────────────────────────
-  static const Color indigo = AppPalette.indigo400;
-  static const Color amber = AppPalette.orange400;
-  static const Color purple = AppPalette.purple400;
-  static const Color teal = AppPalette.teal400;
-  static const Color orange = AppPalette.orange500;
-  static const Color pink = AppPalette.pink400;
-  static const Color red = AppPalette.red400;
-  static const Color cyan = AppPalette.cyan400;
-  static const Color blueGrey = AppPalette.blueGrey400;
-  static const Color green = AppPalette.green600;
+  static const Color indigo = AppColors.navy;
+  static const Color amber = AppColors.goldDark;
+  static const Color purple = AppColors.navyLight;
+  static const Color teal = AppColors.gold;
+  static const Color orange = AppColors.goldDark;
+  static const Color pink = AppColors.navyLight;
+  static const Color red = AppColors.error;
+  static const Color cyan = AppColors.navy;
+  static const Color blueGrey = AppColors.lightTextSecondary;
+  static const Color green = AppColors.success;
 
   /// اللون المميز لنوع البطاقة
   static Color of(HomeDashboardCardType type) {
@@ -87,6 +88,6 @@ class HomeAccent {
     return [accent, Color.lerp(accent, Colors.black, 0.22)!];
   }
 
-  /// اللون المميز الحالي — بيتبع اختيار المستخدم من زر 🎨
+  /// اللون المميز الحالي — الذهبي المعتمد من إعدادات الثيم
   static Color get accent => ThemeService().accentColor;
 }
