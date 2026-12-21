@@ -858,6 +858,61 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
     );
   }
 
+
+  // ── المنصة: تسمية عربية موحدة + أيقونة احترافية ──
+  ({FaIconData? fa, IconData icon, String label, Color color}) _platformOf(
+      String raw) {
+    final v = raw.trim().toLowerCase();
+    bool has(List<String> ks) => ks.any(v.contains);
+    if (has(['facebook', 'فيسبوك', 'فيس بوك', 'meta', 'ميتا']))
+      return (fa: FontAwesomeIcons.facebookF, icon: Icons.facebook, label: 'فيسبوك', color: const Color(0xFF1877F2));
+    if (has(['whatsapp', 'واتساب', 'واتس']))
+      return (fa: FontAwesomeIcons.whatsapp, icon: Icons.chat_rounded, label: 'واتساب', color: const Color(0xFF25D366));
+    if (has(['instagram', 'انستجرام', 'إنستجرام', 'انستا']))
+      return (fa: FontAwesomeIcons.instagram, icon: Icons.camera_alt_rounded, label: 'إنستجرام', color: const Color(0xFFE1306C));
+    if (has(['tiktok', 'تيك توك', 'تيكتوك']))
+      return (fa: FontAwesomeIcons.tiktok, icon: Icons.music_note_rounded, label: 'تيك توك', color: const Color(0xFF111111));
+    if (has(['google', 'جوجل', 'قوقل']))
+      return (fa: FontAwesomeIcons.google, icon: Icons.search_rounded, label: 'جوجل', color: const Color(0xFF4285F4));
+    if (has(['snapchat', 'سناب']))
+      return (fa: FontAwesomeIcons.snapchat, icon: Icons.camera_rounded, label: 'سناب شات', color: const Color(0xFFB7A600));
+    if (has(['telegram', 'تليجرام', 'تلغرام']))
+      return (fa: FontAwesomeIcons.telegram, icon: Icons.send_rounded, label: 'تليجرام', color: const Color(0xFF229ED9));
+    if (has(['youtube', 'يوتيوب']))
+      return (fa: FontAwesomeIcons.youtube, icon: Icons.play_circle_rounded, label: 'يوتيوب', color: const Color(0xFFFF0000));
+    if (has(['twitter', 'تويتر']) || v == 'x')
+      return (fa: FontAwesomeIcons.xTwitter, icon: Icons.alternate_email_rounded, label: 'إكس', color: const Color(0xFF111111));
+    if (has(['website', 'web', 'موقع', 'الموقع']))
+      return (fa: FontAwesomeIcons.globe, icon: Icons.language_rounded, label: 'الموقع الإلكتروني', color: AppColors.goldLight);
+    if (has(['manual', 'يدوي', 'يدوى']))
+      return (fa: null, icon: Icons.edit_note_rounded, label: 'إدخال يدوي', color: AppColors.goldLight);
+    if (has(['phone', 'call', 'اتصال', 'هاتف', 'مكالمة']))
+      return (fa: null, icon: Icons.call_rounded, label: 'اتصال هاتفي', color: AppColors.goldLight);
+    return (fa: null, icon: Icons.public_rounded, label: raw.trim(), color: AppColors.goldLight);
+  }
+
+  Widget _platformChip(String raw) {
+    final pl = _platformOf(raw);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: pl.color.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: pl.color.withValues(alpha: 0.65)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (pl.fa != null)
+          FaIcon(pl.fa, size: 14, color: pl.color)
+        else
+          Icon(pl.icon, size: 14, color: pl.color),
+        const SizedBox(width: 5),
+        Text(pl.label,
+            style: TextStyle(
+                fontSize: 12, fontWeight: FontWeight.w900, color: pl.color)),
+      ]),
+    );
+  }
+
   // ═══════════════════════════════════════════════════════════
   // BUILD
   // ═══════════════════════════════════════════════════════════
@@ -866,27 +921,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: AppColors.background(_isDark),
-        appBar: AppBar(
-          title: const Text('تفاصيل العميل المحتمل',
-              style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 17,
-                  color: Color(0xFFF1EDE2))),
-          backgroundColor: AppColors.navy,
-          foregroundColor: const Color(0xFFF1EDE2),
-          elevation: 0,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(bottom: Radius.circular(18)),
-          ),
-          actions: [
-            if (!_loading)
-              IconButton(
-                icon: const Icon(Icons.refresh),
-                onPressed: _busy ? null : _loadAll,
-              ),
-          ],
-        ),
+        backgroundColor: AppColors.classicBg(_isDark),
         body: _loading
             ? const AppLoading()
             : _error != null
@@ -897,10 +932,15 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                         onRefresh: _loadAll,
                         color: AppColors.gold,
                         child: ListView(
-                          padding: const EdgeInsets.fromLTRB(14, 14, 14, 100),
+                          padding: const EdgeInsets.fromLTRB(0, 0, 0, 100),
                           children: [
                             StaggeredReveal(index: 0, child: _buildHeaderCard()),
-                            const SizedBox(height: 12),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.fromLTRB(14, 14, 14, 0),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
                             if (_canEdit && !_locked) _buildActionsRow(),
                             if (_canEdit && !_locked) const SizedBox(height: 12),
                             // تم إلغاء بانر طلب المدير - الرفض مباشر الآن
@@ -927,7 +967,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                               'الحملة والإعلان',
                               Icons.campaign_rounded,
                               [
-                                _info('المنصة', _lead!['Platform']),
+                                _info('المنصة', _lead!['Platform'] == null ? null : _platformOf('${_lead!['Platform']}').label),
                                 _info('الحملة', _lead!['CampaignName']),
                                 _info('الإعلان', _lead!['AdName']),
                                 _info('المجموعة', _lead!['AdSetName']),
@@ -951,6 +991,9 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                                 _lead!['IsConverted'] == 1)
                               const SizedBox(height: 12),
                             StaggeredReveal(index: 3, child: _buildTimeline()),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -970,57 +1013,192 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
     final s = _status;
     final color = _statusColor(s);
     final name = '${_lead?['FullName'] ?? ''}';
-    final initials = name.trim().isEmpty ? '?' : name.trim().substring(0, 1).toUpperCase();
+    final initials =
+        name.trim().isEmpty ? '?' : name.trim().substring(0, 1).toUpperCase();
     final phone = '${_lead?['Phone'] ?? ''}';
+    final topPad = MediaQuery.of(context).padding.top;
     return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: AppGradients.identityCard),
-        borderRadius: BorderRadius.circular(AppRadius.xxl),
-        boxShadow: [BoxShadow(color: AppColors.navy.withValues(alpha: 0.35), blurRadius: 22, offset: const Offset(0, 10))],
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: AppGradients.identityHeader,
+        ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(30)),
       ),
-      child: Stack(children: [
-        Positioned(top: -20, left: -20, child: Container(width: 100, height: 100, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.06), shape: BoxShape.circle))),
-        Positioned(bottom: -30, right: -30, child: Container(width: 140, height: 140, decoration: BoxDecoration(color: AppColors.gold.withValues(alpha: 0.08), shape: BoxShape.circle))),
-        Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, topPad + 8, 16, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(children: [
+              GestureDetector(
+                onTap: () {
+                  AppHaptics.tap();
+                  Navigator.pop(context);
+                },
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: AppColors.gold.withValues(alpha: 0.45)),
+                  ),
+                  child: const Icon(Icons.arrow_forward_rounded,
+                      size: 20, color: Color(0xFFF1EDE2)),
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text('تفاصيل العميل المحتمل',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 17,
+                        color: Color(0xFFF1EDE2))),
+              ),
+              GestureDetector(
+                onTap: _busy
+                    ? null
+                    : () {
+                        AppHaptics.tap();
+                        _loadAll();
+                      },
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: AppColors.gold.withValues(alpha: 0.45)),
+                  ),
+                  child: const Icon(Icons.refresh_rounded,
+                      size: 20, color: AppColors.goldLight),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 18),
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Stack(children: [
-                Container(width: 64, height: 64, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), shape: BoxShape.circle, border: Border.all(color: Colors.white.withValues(alpha: 0.20), width: 1.5)), child: Center(child: Text(initials, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Colors.white)))),
-                Positioned(bottom: 0, right: 0, child: Container(padding: const EdgeInsets.all(5), decoration: BoxDecoration(color: color, shape: BoxShape.circle, border: Border.all(color: AppColors.navy, width: 2.5)), child: Icon(_statusIcon(s), size: 12, color: Colors.white))),
-              ]),
-              const SizedBox(width: 16),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white, height: 1.2)),
-                const SizedBox(height: 8),
-                Wrap(spacing: 8, runSpacing: 6, children: [
-                  StatusBadge(label: s, color: color, icon: _statusIcon(s), filled: true),
-                  Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white.withValues(alpha: 0.15))), child: Text('#${_lead!['LeadId']}', style: TextStyle(fontSize: 11, color: Colors.white70, fontWeight: FontWeight.w700))),
-                ]),
-              ])),
+              Container(
+                width: 66,
+                height: 66,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.gold, width: 2.5),
+                ),
+                child: Center(
+                  child: Text(initials,
+                      style: const TextStyle(
+                          fontSize: 27,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.goldLight)),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Flexible(
+                        child: Text(name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.white,
+                                height: 1.2)),
+                      ),
+                      if (_lead?['Platform'] != null &&
+                          '${_lead!['Platform']}'.trim().isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        _platformChip('${_lead!['Platform']}'),
+                      ],
+                    ]),
+                    if (phone.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(phone,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppColors.goldLight)),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 9),
+                    Wrap(spacing: 8, runSpacing: 6, children: [
+                      StatusBadge(
+                          label: s,
+                          color: color,
+                          icon: _statusIcon(s),
+                          filled: true),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.15)),
+                        ),
+                        child: Text('#${_lead!['LeadId']}',
+                            style: const TextStyle(
+                                fontSize: 11,
+                                color: Colors.white70,
+                                fontWeight: FontWeight.w700)),
+                      ),
+                    ]),
+                  ],
+                ),
+              ),
             ]),
             const SizedBox(height: 18),
             Row(children: [
-              Expanded(child: _quickActionBtn(Icons.call_rounded, 'اتصال', AppColors.infoLight, () => _launchTel(phone))),
+              Expanded(
+                  child: _quickActionBtn(Icons.call_rounded, 'اتصال',
+                      AppColors.infoLight, () => _launchTel(phone))),
               const SizedBox(width: 10),
-              Expanded(child: _faQuickActionBtn(FontAwesomeIcons.whatsapp, 'واتساب', AppColors.whatsapp, () => _launchWhatsApp(phone))),
+              Expanded(
+                  child: _faQuickActionBtn(FontAwesomeIcons.whatsapp,
+                      'واتساب', AppColors.whatsapp,
+                      () => _launchWhatsApp(phone))),
               const SizedBox(width: 10),
-              Expanded(child: _quickActionBtn(Icons.copy_rounded, 'نسخ الرقم', Colors.white70, () async {
+              Expanded(
+                  child: _quickActionBtn(
+                      Icons.copy_rounded, 'نسخ الرقم', Colors.white70,
+                      () async {
                 await Clipboard.setData(ClipboardData(text: phone));
                 _toast('تم نسخ الرقم');
               })),
             ]),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              _metaChip(Icons.calendar_today_rounded, _fmtDate(_lead!['CreatedAt'])),
-              if (_lead!['LastContactDate'] != null) _metaChip(Icons.history_rounded, 'آخر تواصل: ${_fmtDate(_lead!['LastContactDate'])}'),
-              if (_lead!['Platform'] != null) _metaChip(Icons.public_rounded, '${_lead!['Platform']}'),
-              if (_lead!['City'] != null) _metaChip(Icons.location_on_rounded, '${_lead!['City']}'),
-              if (_lead!['Budget'] != null) _metaChip(Icons.payments_rounded, '${_lead!['Budget']}'),
+              _metaChip(Icons.calendar_today_rounded,
+                  _fmtDate(_lead!['CreatedAt'])),
+              if (_lead!['LastContactDate'] != null)
+                _metaChip(Icons.history_rounded,
+                    'آخر تواصل: ${_fmtDate(_lead!['LastContactDate'])}'),
+              if (_lead!['City'] != null)
+                _metaChip(
+                    Icons.location_on_rounded, '${_lead!['City']}'),
+              if (_lead!['Budget'] != null)
+                _metaChip(Icons.payments_rounded, '${_lead!['Budget']}'),
             ]),
-          ]),
+          ],
         ),
-      ]),
+      ),
     );
   }
 
@@ -1228,13 +1406,19 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                   color: AppColors.textSecondary(_isDark),
                   fontWeight: FontWeight.w700)),
           const SizedBox(height: 2),
-          Text(
-            '$value',
-            textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
-            style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w800,
-                color: AppColors.text(_isDark)),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Directionality(
+              textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
+              child: Text(
+                '$value',
+                textAlign: TextAlign.start,
+                style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.text(_isDark)),
+              ),
+            ),
           ),
         ],
       ),
