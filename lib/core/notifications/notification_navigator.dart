@@ -27,7 +27,7 @@ import '../../screens/hr/hr_dashboard_screen.dart';
 import '../../screens/my_schedule_screen.dart';
 import '../../screens/notifications_screen.dart';
 import '../../screens/opportunities_screen.dart';
-import '../../screens/opportunity_detail_screen.dart';
+import '../../screens/opportunity_details_screen.dart';
 import '../../screens/permissions_list_screen.dart';
 import '../../screens/pipeline_screen.dart';
 import '../../screens/price_requests_screen.dart';
@@ -246,7 +246,7 @@ class NotificationNavigator {
       case MobileNotifTarget.leadsList:
         return LeadsScreen(userId: userId, username: username);
       case MobileNotifTarget.opportunityDetail:
-        return OpportunityDetailScreen(
+        return OpportunityDetailsScreen(
           opportunityId: d.relatedId ?? 0,
           userId: userId,
           username: username,
