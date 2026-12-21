@@ -4,12 +4,13 @@ import 'package:intl/intl.dart';
 import '../features/home/widgets/home_accent.dart';
 import '../services/pipeline_service.dart';
 import '../services/permission_service.dart';
-import 'opportunity_detail_screen.dart';
+import 'opportunity_details_screen.dart';
 
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/design_kit.dart';
+
 /// مُنسّق أرقام مشترك
 final NumberFormat _fmtShared = NumberFormat('#,##0');
 
@@ -25,11 +26,8 @@ class PipelineScreen extends StatefulWidget {
   final int userId;
   final String username;
 
-  const PipelineScreen({
-    Key? key,
-    required this.userId,
-    required this.username,
-  }) : super(key: key);
+  const PipelineScreen({Key? key, required this.userId, required this.username})
+    : super(key: key);
 
   @override
   State<PipelineScreen> createState() => _PipelineScreenState();
@@ -117,18 +115,14 @@ class _PipelineScreenState extends State<PipelineScreen> {
               : _searchCtrl.text.trim(),
           isOverdue: _overdueOnly,
           hasFollowUp: _hasFollowUpOnly,
-          dateFrom: _dateFrom != null
-              ? _dateFrom!.toIso8601String()
-              : null,
+          dateFrom: _dateFrom != null ? _dateFrom!.toIso8601String() : null,
           dateTo: _dateTo != null ? _dateTo!.toIso8601String() : null,
         ),
         PipelineService.getPipelineSummary(
           employeeId: _employeeId,
           sourceId: _sourceId,
           adTypeId: _adTypeId,
-          dateFrom: _dateFrom != null
-              ? _dateFrom!.toIso8601String()
-              : null,
+          dateFrom: _dateFrom != null ? _dateFrom!.toIso8601String() : null,
           dateTo: _dateTo != null ? _dateTo!.toIso8601String() : null,
         ),
       ]);
@@ -267,12 +261,17 @@ class _PipelineScreenState extends State<PipelineScreen> {
     final sort = _getSort(stageId);
     switch (sort) {
       case 'oldest':
-        list.sort((a, b) =>
-            (a['OpportunityId'] as num).compareTo(b['OpportunityId'] as num));
+        list.sort(
+          (a, b) =>
+              (a['OpportunityId'] as num).compareTo(b['OpportunityId'] as num),
+        );
         break;
       case 'value_high':
-        list.sort((a, b) => ((b['ExpectedValue'] ?? 0) as num)
-            .compareTo((a['ExpectedValue'] ?? 0) as num));
+        list.sort(
+          (a, b) => ((b['ExpectedValue'] ?? 0) as num).compareTo(
+            (a['ExpectedValue'] ?? 0) as num,
+          ),
+        );
         break;
       case 'overdue_first':
         list.sort((a, b) {
@@ -292,8 +291,10 @@ class _PipelineScreenState extends State<PipelineScreen> {
         });
         break;
       default:
-        list.sort((a, b) =>
-            (b['OpportunityId'] as num).compareTo(a['OpportunityId'] as num));
+        list.sort(
+          (a, b) =>
+              (b['OpportunityId'] as num).compareTo(a['OpportunityId'] as num),
+        );
     }
     return list;
   }
@@ -306,7 +307,9 @@ class _PipelineScreenState extends State<PipelineScreen> {
   }
 
   String _fmtMoney(dynamic v) {
-    final n = v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '') ?? 0;
+    final n = v is num
+        ? v.toDouble()
+        : double.tryParse(v?.toString() ?? '') ?? 0;
     if (n.abs() >= 1000000) return '${(n / 1000000).toStringAsFixed(1)}M';
     if (n.abs() >= 1000) return '${(n / 1000).toStringAsFixed(1)}K';
     return n.toStringAsFixed(0);
@@ -327,7 +330,8 @@ class _PipelineScreenState extends State<PipelineScreen> {
 
     return Scaffold(
       drawer: buildAppDrawer(currentRoute: 'frmSalesPipeline'),
-      appBar: AppBar( leading: const AppDrawerMenuButton(),
+      appBar: AppBar(
+        leading: const AppDrawerMenuButton(),
         title: const Text('مراحل البيع'),
         backgroundColor: AppColors.navy,
         foregroundColor: Colors.white,
@@ -343,19 +347,19 @@ class _PipelineScreenState extends State<PipelineScreen> {
       body: _loading
           ? const AppLoading()
           : _error != null
-              ? _buildError(theme)
-              : Column(
-                  children: [
-                    // كروت KPI
-                    _buildKpiBar(theme),
+          ? _buildError(theme)
+          : Column(
+              children: [
+                // كروت KPI
+                _buildKpiBar(theme),
 
-                    // الفلاتر
-                    _buildFilters(theme),
+                // الفلاتر
+                _buildFilters(theme),
 
-                    // الكانبان (باقي الشاشة كاملة)
-                    Expanded(child: _buildBoard(theme, isDark)),
-                  ],
-                ),
+                // الكانبان (باقي الشاشة كاملة)
+                Expanded(child: _buildBoard(theme, isDark)),
+              ],
+            ),
     );
   }
 
@@ -392,35 +396,64 @@ class _PipelineScreenState extends State<PipelineScreen> {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            _kpiCard('الفرص', '${_fmt(totalCount)}', Icons.lightbulb_rounded,
-                AppColors.info, theme),
-            _kpiCard('القيمة', '${_fmtMoney(totalValue)}',
-                Icons.attach_money_rounded, AppColors.warning, theme),
-            _kpiCard('مكسب', '${_fmt(wonCount)}', Icons.emoji_events_rounded,
-                AppColors.success, theme),
-            _kpiCard('خسارة', '${_fmt(lostCount)}', Icons.trending_down_rounded,
-                AppColors.error, theme),
-            _kpiCard('متأخرة', '${_fmt(overdue)}',
-                Icons.notification_important_rounded, AppColors.error,
-                theme),
-            _kpiCard('متابعة اليوم', '${_fmt(todayFollow)}',
-                Icons.event_available_rounded, AppStatus.editPending, theme),
+            _kpiCard(
+              'الفرص',
+              '${_fmt(totalCount)}',
+              Icons.lightbulb_rounded,
+              AppColors.info,
+              theme,
+            ),
+            _kpiCard(
+              'القيمة',
+              '${_fmtMoney(totalValue)}',
+              Icons.attach_money_rounded,
+              AppColors.warning,
+              theme,
+            ),
+            _kpiCard(
+              'مكسب',
+              '${_fmt(wonCount)}',
+              Icons.emoji_events_rounded,
+              AppColors.success,
+              theme,
+            ),
+            _kpiCard(
+              'خسارة',
+              '${_fmt(lostCount)}',
+              Icons.trending_down_rounded,
+              AppColors.error,
+              theme,
+            ),
+            _kpiCard(
+              'متأخرة',
+              '${_fmt(overdue)}',
+              Icons.notification_important_rounded,
+              AppColors.error,
+              theme,
+            ),
+            _kpiCard(
+              'متابعة اليوم',
+              '${_fmt(todayFollow)}',
+              Icons.event_available_rounded,
+              AppStatus.editPending,
+              theme,
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _kpiCard(String label, String value, IconData icon, Color color,
-      ThemeData theme) {
+  Widget _kpiCard(
+    String label,
+    String value,
+    IconData icon,
+    Color color,
+    ThemeData theme,
+  ) {
     return Padding(
       padding: const EdgeInsets.only(left: 6),
-      child: AppStatCard(
-        label: label,
-        value: value,
-        color: color,
-        icon: icon,
-      ),
+      child: AppStatCard(label: label, value: value, color: color, icon: icon),
     );
   }
 
@@ -433,7 +466,9 @@ class _PipelineScreenState extends State<PipelineScreen> {
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4)),
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+        ),
       ),
       child: Column(
         children: [
@@ -445,23 +480,37 @@ class _PipelineScreenState extends State<PipelineScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(
                 children: [
-                  Icon(Icons.filter_list_rounded, size: 17, color: HomeAccent.accent),
+                  Icon(
+                    Icons.filter_list_rounded,
+                    size: 17,
+                    color: HomeAccent.accent,
+                  ),
                   const SizedBox(width: 6),
                   const Text(
                     'بحث وتصفية',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                   if (_hasActiveFilters) ...[
                     const SizedBox(width: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: HomeAccent.gold,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Text(
                         'فلتر نشط',
-                        style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white),
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                   ],
@@ -482,13 +531,20 @@ class _PipelineScreenState extends State<PipelineScreen> {
                         });
                         _load();
                       },
-                      child: Icon(Icons.close_rounded, size: 16, color: theme.colorScheme.error),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 16,
+                        color: theme.colorScheme.error,
+                      ),
                     ),
                   AnimatedRotation(
                     turns: _filtersOpen ? 0.5 : 0,
                     duration: const Duration(milliseconds: 250),
-                    child: Icon(Icons.keyboard_arrow_down_rounded,
-                        size: 18, color: theme.colorScheme.onSurfaceVariant),
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
@@ -498,14 +554,17 @@ class _PipelineScreenState extends State<PipelineScreen> {
           // المحتوى
           AnimatedCrossFade(
             duration: const Duration(milliseconds: 250),
-            crossFadeState:
-                _filtersOpen ? CrossFadeState.showFirst : CrossFadeState.showSecond,
+            crossFadeState: _filtersOpen
+                ? CrossFadeState.showFirst
+                : CrossFadeState.showSecond,
             firstChild: Container(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               decoration: BoxDecoration(
                 border: Border(
                   top: BorderSide(
-                    color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
+                    color: theme.colorScheme.outlineVariant.withValues(
+                      alpha: 0.3,
+                    ),
                   ),
                 ),
               ),
@@ -556,17 +615,24 @@ class _PipelineScreenState extends State<PipelineScreen> {
                           icon: Icons.person_rounded,
                           items: [
                             DropdownMenuItem<int?>(
-                                value: null,
-                                child: const Text('كل الموظفين',
-                                    style: TextStyle(fontSize: 11.5))),
-                            ..._employees.map((e) => DropdownMenuItem<int?>(
-                                  value: (e['EmployeeId'] ?? e['EmployeeID'] ?? 0) as int?,
-                                  child: Text(
-                                    e['FullName']?.toString() ?? '',
-                                    style: const TextStyle(fontSize: 11.5),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                )),
+                              value: null,
+                              child: const Text(
+                                'كل الموظفين',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                            ),
+                            ..._employees.map(
+                              (e) => DropdownMenuItem<int?>(
+                                value:
+                                    (e['EmployeeId'] ?? e['EmployeeID'] ?? 0)
+                                        as int?,
+                                child: Text(
+                                  e['FullName']?.toString() ?? '',
+                                  style: const TextStyle(fontSize: 11.5),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
                           ],
                           onChanged: (v) {
                             setState(() => _employeeId = v);
@@ -582,18 +648,23 @@ class _PipelineScreenState extends State<PipelineScreen> {
                           icon: Icons.contact_phone_rounded,
                           items: [
                             DropdownMenuItem<int?>(
-                                value: null,
-                                child: const Text('كل المصادر',
-                                    style: TextStyle(fontSize: 11.5))),
-                            ..._sources.map((s) => DropdownMenuItem<int?>(
-                                  value: (s['SourceID'] as num?)?.toInt(),
-                                  child: Text(
-                                    (s['SourceNameAr'] ?? s['SourceName'] ?? '')
-                                        .toString(),
-                                    style: const TextStyle(fontSize: 11.5),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                )),
+                              value: null,
+                              child: const Text(
+                                'كل المصادر',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                            ),
+                            ..._sources.map(
+                              (s) => DropdownMenuItem<int?>(
+                                value: (s['SourceID'] as num?)?.toInt(),
+                                child: Text(
+                                  (s['SourceNameAr'] ?? s['SourceName'] ?? '')
+                                      .toString(),
+                                  style: const TextStyle(fontSize: 11.5),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
                           ],
                           onChanged: (v) {
                             setState(() => _sourceId = v);
@@ -614,18 +685,23 @@ class _PipelineScreenState extends State<PipelineScreen> {
                           icon: Icons.campaign_rounded,
                           items: [
                             DropdownMenuItem<int?>(
-                                value: null,
-                                child: const Text('كل الحملات',
-                                    style: TextStyle(fontSize: 11.5))),
-                            ..._adTypes.map((a) => DropdownMenuItem<int?>(
-                                  value: (a['AdTypeID'] as num?)?.toInt(),
-                                  child: Text(
-                                    (a['AdTypeNameAr'] ?? a['AdTypeName'] ?? '')
-                                        .toString(),
-                                    style: const TextStyle(fontSize: 11.5),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                )),
+                              value: null,
+                              child: const Text(
+                                'كل الحملات',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                            ),
+                            ..._adTypes.map(
+                              (a) => DropdownMenuItem<int?>(
+                                value: (a['AdTypeID'] as num?)?.toInt(),
+                                child: Text(
+                                  (a['AdTypeNameAr'] ?? a['AdTypeName'] ?? '')
+                                      .toString(),
+                                  style: const TextStyle(fontSize: 11.5),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
                           ],
                           onChanged: (v) {
                             setState(() => _adTypeId = v);
@@ -641,7 +717,10 @@ class _PipelineScreenState extends State<PipelineScreen> {
                           _onFilterChanged();
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 8,
+                          ),
                           decoration: BoxDecoration(
                             color: _overdueOnly
                                 ? AppColors.error.withValues(alpha: 0.15)
@@ -650,7 +729,9 @@ class _PipelineScreenState extends State<PipelineScreen> {
                             border: Border.all(
                               color: _overdueOnly
                                   ? AppColors.error
-                                  : theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
+                                  : theme.colorScheme.outlineVariant.withValues(
+                                      alpha: 0.3,
+                                    ),
                             ),
                           ),
                           child: Row(
@@ -686,7 +767,10 @@ class _PipelineScreenState extends State<PipelineScreen> {
                           _onFilterChanged();
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 8,
+                          ),
                           decoration: BoxDecoration(
                             color: _hasFollowUpOnly
                                 ? AppStatus.editPending.withValues(alpha: 0.15)
@@ -695,7 +779,9 @@ class _PipelineScreenState extends State<PipelineScreen> {
                             border: Border.all(
                               color: _hasFollowUpOnly
                                   ? AppStatus.editPending
-                                  : theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
+                                  : theme.colorScheme.outlineVariant.withValues(
+                                      alpha: 0.3,
+                                    ),
                             ),
                           ),
                           child: Row(
@@ -729,14 +815,22 @@ class _PipelineScreenState extends State<PipelineScreen> {
                   // ── فلتر الفترة ──
                   Row(
                     children: [
-                      for (final period in ['الكل', 'اليوم', 'آخر أسبوع', 'آخر شهر', 'مخصص'])
+                      for (final period in [
+                        'الكل',
+                        'اليوم',
+                        'آخر أسبوع',
+                        'آخر شهر',
+                        'مخصص',
+                      ])
                         Padding(
                           padding: const EdgeInsets.only(left: 6),
                           child: GestureDetector(
                             onTap: () => _applyPeriod(period),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 6),
+                                horizontal: 8,
+                                vertical: 6,
+                              ),
                               decoration: BoxDecoration(
                                 color: _periodFilter == period
                                     ? HomeAccent.accent.withValues(alpha: 0.15)
@@ -746,12 +840,14 @@ class _PipelineScreenState extends State<PipelineScreen> {
                                   color: _periodFilter == period
                                       ? HomeAccent.accent
                                       : theme.colorScheme.outlineVariant
-                                          .withValues(alpha: 0.3),
+                                            .withValues(alpha: 0.3),
                                 ),
                               ),
                               child: Text(
-                                period == 'مخصص' && _periodFilter == 'مخصص' &&
-                                        _dateFrom != null && _dateTo != null
+                                period == 'مخصص' &&
+                                        _periodFilter == 'مخصص' &&
+                                        _dateFrom != null &&
+                                        _dateTo != null
                                     ? '${_dateFrom!.day}/${_dateFrom!.month} - ${_dateTo!.day}/${_dateTo!.month}'
                                     : period,
                                 style: TextStyle(
@@ -798,7 +894,9 @@ class _PipelineScreenState extends State<PipelineScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        color: isDark ? theme.colorScheme.surfaceContainerHighest : Colors.white,
+        color: isDark
+            ? theme.colorScheme.surfaceContainerHighest
+            : Colors.white,
         borderRadius: BorderRadius.circular(10),
       ),
       child: DropdownButtonHideUnderline(
@@ -827,8 +925,11 @@ class _PipelineScreenState extends State<PipelineScreen> {
           onChanged: onChanged,
           borderRadius: BorderRadius.circular(12),
           dropdownColor: theme.colorScheme.surfaceContainerHigh,
-          icon: Icon(Icons.arrow_drop_down_rounded,
-              color: theme.colorScheme.onSurfaceVariant, size: 20),
+          icon: Icon(
+            Icons.arrow_drop_down_rounded,
+            color: theme.colorScheme.onSurfaceVariant,
+            size: 20,
+          ),
         ),
       ),
     );
@@ -869,8 +970,10 @@ class _PipelineScreenState extends State<PipelineScreen> {
           'StageNameAr': 'مغلق / خاسر',
           'StageColor': '#94a3b8',
           'Count': allCards.length,
-          'Value':
-              allCards.fold<num>(0, (s, c) => s + ((c['ExpectedValue'] ?? 0) as num)),
+          'Value': allCards.fold<num>(
+            0,
+            (s, c) => s + ((c['ExpectedValue'] ?? 0) as num),
+          ),
           'Cards': display,
         });
       } else {
@@ -907,9 +1010,13 @@ class _PipelineScreenState extends State<PipelineScreen> {
               const SizedBox(width: 8),
               // تجميع بالموظف
               GestureDetector(
-                onTap: () => setState(() => _groupByEmployee = !_groupByEmployee),
+                onTap: () =>
+                    setState(() => _groupByEmployee = !_groupByEmployee),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: _groupByEmployee
                         ? HomeAccent.accent.withValues(alpha: 0.15)
@@ -924,11 +1031,13 @@ class _PipelineScreenState extends State<PipelineScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.group_work_rounded,
-                          size: 13,
-                          color: _groupByEmployee
-                              ? HomeAccent.accent
-                              : theme.colorScheme.onSurfaceVariant),
+                      Icon(
+                        Icons.group_work_rounded,
+                        size: 13,
+                        color: _groupByEmployee
+                            ? HomeAccent.accent
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
                       const SizedBox(width: 3),
                       Text(
                         'تجميع',
@@ -968,7 +1077,11 @@ class _PipelineScreenState extends State<PipelineScreen> {
     );
   }
 
-  Widget _pill({required String label, required int count, required Color color}) {
+  Widget _pill({
+    required String label,
+    required int count,
+    required Color color,
+  }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
@@ -1012,7 +1125,12 @@ class _PipelineScreenState extends State<PipelineScreen> {
 
   // ═══════════ العمود ═══════════
 
-  Widget _buildLane(ThemeData theme, bool isDark, Map<String, dynamic> col, bool isMerged) {
+  Widget _buildLane(
+    ThemeData theme,
+    bool isDark,
+    Map<String, dynamic> col,
+    bool isMerged,
+  ) {
     final stageId = (col['StageId'] as num).toInt();
     final color = _hexColor(col['StageColor']?.toString());
     final cards = (col['Cards'] as List? ?? []).cast<Map<String, dynamic>>();
@@ -1035,7 +1153,9 @@ class _PipelineScreenState extends State<PipelineScreen> {
           Container(
             padding: const EdgeInsets.fromLTRB(10, 10, 8, 8),
             decoration: BoxDecoration(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(15),
+              ),
               color: color.withValues(alpha: 0.08),
             ),
             child: Column(
@@ -1160,8 +1280,9 @@ class _PipelineScreenState extends State<PipelineScreen> {
           style: TextStyle(
             fontSize: 9.5,
             fontWeight: FontWeight.w800,
-            color:
-                selected ? HomeAccent.accent : theme.colorScheme.onSurfaceVariant,
+            color: selected
+                ? HomeAccent.accent
+                : theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -1170,8 +1291,12 @@ class _PipelineScreenState extends State<PipelineScreen> {
 
   // ═══════════ تجميع بالموظف ═══════════
 
-  Widget _buildGroupedCards(ThemeData theme, List<Map<String, dynamic>> cards,
-      int stageId, Color color) {
+  Widget _buildGroupedCards(
+    ThemeData theme,
+    List<Map<String, dynamic>> cards,
+    int stageId,
+    Color color,
+  ) {
     final groups = <String, List<Map<String, dynamic>>>{};
     for (final c in cards) {
       final emp = c['EmployeeName']?.toString() ?? '—';
@@ -1267,7 +1392,11 @@ class _PipelineScreenState extends State<PipelineScreen> {
 
   // ═══════════ الكارت (عرض فقط — بدون سحب) ═══════════
 
-  Widget _buildCard(ThemeData theme, Map<String, dynamic> card, Color laneColor) {
+  Widget _buildCard(
+    ThemeData theme,
+    Map<String, dynamic> card,
+    Color laneColor,
+  ) {
     final stageId = (card['StageId'] as num).toInt();
     final isLost = stageId == 4;
     final isNI = stageId == 5;
@@ -1283,7 +1412,7 @@ class _PipelineScreenState extends State<PipelineScreen> {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => OpportunityDetailScreen(
+            builder: (_) => OpportunityDetailsScreen(
               opportunityId: (card['OpportunityId'] as num).toInt(),
               userId: widget.userId,
               username: widget.username,
@@ -1306,8 +1435,9 @@ class _PipelineScreenState extends State<PipelineScreen> {
               height: 4,
               decoration: BoxDecoration(
                 color: cardColor,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(12)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(12),
+                ),
               ),
             ),
             Padding(
@@ -1356,7 +1486,9 @@ class _PipelineScreenState extends State<PipelineScreen> {
 
                   // الشرائح
                   if ((card['SourceName'] ?? '').toString().isNotEmpty ||
-                      (card['InterestedProduct'] ?? '').toString().isNotEmpty) ...[
+                      (card['InterestedProduct'] ?? '')
+                          .toString()
+                          .isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 4,
@@ -1367,7 +1499,9 @@ class _PipelineScreenState extends State<PipelineScreen> {
                             (card['SourceName'] ?? '').toString(),
                             AppColors.infoLight,
                           ),
-                        if ((card['InterestedProduct'] ?? '').toString().isNotEmpty)
+                        if ((card['InterestedProduct'] ?? '')
+                            .toString()
+                            .isNotEmpty)
                           _chip(
                             (card['InterestedProduct'] ?? '').toString(),
                             AppStatus.editPending,
@@ -1392,9 +1526,10 @@ class _PipelineScreenState extends State<PipelineScreen> {
                               color: (col['StageId'] as num).toInt() == stageId
                                   ? _hexColor(col['StageColor']?.toString())
                                   : ((col['StageId'] as num).toInt() < stageId
-                                      ? _hexColor(col['StageColor']?.toString())
-                                          .withValues(alpha: 0.5)
-                                      : theme.colorScheme.outlineVariant),
+                                        ? _hexColor(
+                                            col['StageColor']?.toString(),
+                                          ).withValues(alpha: 0.5)
+                                        : theme.colorScheme.outlineVariant),
                             ),
                           ),
                         ],
