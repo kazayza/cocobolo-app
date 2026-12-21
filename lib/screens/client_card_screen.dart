@@ -1857,7 +1857,7 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(
-                                Icons.add_call_rounded,
+                                Icons.add_ic_call_rounded,
                                 size: 20,
                                 color: AppColors.goldLight,
                               ),
