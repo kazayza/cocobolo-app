@@ -864,6 +864,19 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
       String raw) {
     final v = raw.trim().toLowerCase();
     bool has(List<String> ks) => ks.any(v.contains);
+    // صيغ مختصرة شائعة — مطابقة تامة بعد trim/lowercase
+    if (v == 'fb')
+      return (fa: FontAwesomeIcons.facebookF, icon: Icons.facebook, label: 'فيسبوك', color: const Color(0xFF1877F2));
+    if (v == 'ig' || v == 'insta')
+      return (fa: FontAwesomeIcons.instagram, icon: Icons.camera_alt_rounded, label: 'إنستجرام', color: const Color(0xFFE1306C));
+    if (v == 'wa')
+      return (fa: FontAwesomeIcons.whatsapp, icon: Icons.chat_rounded, label: 'واتساب', color: const Color(0xFF25D366));
+    if (v == 'tt')
+      return (fa: FontAwesomeIcons.tiktok, icon: Icons.music_note_rounded, label: 'تيك توك', color: const Color(0xFF111111));
+    if (v == 'yt')
+      return (fa: FontAwesomeIcons.youtube, icon: Icons.play_circle_rounded, label: 'يوتيوب', color: const Color(0xFFFF0000));
+    if (v == 'tg')
+      return (fa: FontAwesomeIcons.telegram, icon: Icons.send_rounded, label: 'تليجرام', color: const Color(0xFF229ED9));
     if (has(['facebook', 'فيسبوك', 'فيس بوك', 'meta', 'ميتا']))
       return (fa: FontAwesomeIcons.facebookF, icon: Icons.facebook, label: 'فيسبوك', color: const Color(0xFF1877F2));
     if (has(['whatsapp', 'واتساب', 'واتس']))
@@ -893,23 +906,34 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
 
   Widget _platformChip(String raw) {
     final pl = _platformOf(raw);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: pl.color.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: pl.color.withValues(alpha: 0.65)),
+    // ألوان العلامات الداكنة (تيك توك/إكس) لا تُقرأ على الكحلي — تُعرض بالكريمي
+    final fg =
+        pl.color == const Color(0xFF111111) ? const Color(0xFFF1EDE2) : pl.color;
+    return ConstrainedBox(
+      constraints:
+          BoxConstraints(maxWidth: MediaQuery.of(context).size.width - 32),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: fg.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(color: fg.withValues(alpha: 0.55)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (pl.fa != null)
+            FaIcon(pl.fa, size: 14, color: fg)
+          else
+            Icon(pl.icon, size: 14, color: fg),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(pl.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.w900, color: fg)),
+          ),
+        ]),
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (pl.fa != null)
-          FaIcon(pl.fa, size: 14, color: pl.color)
-        else
-          Icon(pl.icon, size: 14, color: pl.color),
-        const SizedBox(width: 5),
-        Text(pl.label,
-            style: TextStyle(
-                fontSize: 12, fontWeight: FontWeight.w900, color: pl.color)),
-      ]),
     );
   }
 
@@ -1016,6 +1040,10 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
     final initials =
         name.trim().isEmpty ? '?' : name.trim().substring(0, 1).toUpperCase();
     final phone = '${_lead?['Phone'] ?? ''}';
+    final platform = '${_lead?['Platform'] ?? ''}'.trim();
+    final city = '${_lead?['City'] ?? ''}'.trim();
+    final budget = '${_lead?['Budget'] ?? ''}'.trim();
+    final lastContact = '${_lead?['LastContactDate'] ?? ''}'.trim();
     final topPad = MediaQuery.of(context).padding.top;
     return Container(
       decoration: const BoxDecoration(
@@ -1027,10 +1055,11 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(30)),
       ),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, topPad + 8, 16, 20),
+        padding: EdgeInsets.fromLTRB(16, topPad + 8, 16, 18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // ── الشريط العلوي: رجوع / العنوان / تحديث ──
             Row(children: [
               GestureDetector(
                 onTap: () {
@@ -1060,6 +1089,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                         fontSize: 17,
                         color: Color(0xFFF1EDE2))),
               ),
+              const SizedBox(width: 12),
               GestureDetector(
                 onTap: _busy
                     ? null
@@ -1081,11 +1111,12 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                 ),
               ),
             ]),
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
+            // ── الهوية: صورة / اسم (الأكبر) / رقم ذهبي LTR / شارات ──
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Container(
-                width: 66,
-                height: 66,
+                width: 62,
+                height: 62,
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.14),
                   shape: BoxShape.circle,
@@ -1094,7 +1125,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                 child: Center(
                   child: Text(initials,
                       style: const TextStyle(
-                          fontSize: 27,
+                          fontSize: 26,
                           fontWeight: FontWeight.w900,
                           color: AppColors.goldLight)),
                 ),
@@ -1104,25 +1135,16 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(children: [
-                      Flexible(
-                        child: Text(name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w900,
-                                color: Colors.white,
-                                height: 1.2)),
-                      ),
-                      if (_lead?['Platform'] != null &&
-                          '${_lead!['Platform']}'.trim().isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        _platformChip('${_lead!['Platform']}'),
-                      ],
-                    ]),
+                    Text(name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                            height: 1.25)),
                     if (phone.isNotEmpty) ...[
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                       Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: Directionality(
@@ -1131,40 +1153,57 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                  fontSize: 15,
+                                  fontSize: 16,
                                   fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.4,
                                   color: AppColors.goldLight)),
                         ),
                       ),
                     ],
-                    const SizedBox(height: 9),
-                    Wrap(spacing: 8, runSpacing: 6, children: [
-                      StatusBadge(
-                          label: s,
-                          color: color,
-                          icon: _statusIcon(s),
-                          filled: true),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.15)),
-                        ),
-                        child: Text('#${_lead!['LeadId']}',
-                            style: const TextStyle(
-                                fontSize: 11,
-                                color: Colors.white70,
-                                fontWeight: FontWeight.w700)),
-                      ),
-                    ]),
+                    const SizedBox(height: 10),
+                    // الحالة + المنصة + رقم الليد في صف شارات واحد هادئ
+                    Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          StatusBadge(
+                              label: s,
+                              color: color,
+                              icon: _statusIcon(s),
+                              filled: true),
+                          if (platform.isNotEmpty) _platformChip(platform),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.10),
+                              borderRadius: BorderRadius.circular(99),
+                              border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.18)),
+                            ),
+                            child: Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Text('#${_lead!['LeadId']}',
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: Colors.white70,
+                                      fontWeight: FontWeight.w800)),
+                            ),
+                          ),
+                        ]),
                   ],
                 ),
               ),
             ]),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
+            Divider(
+                height: 1,
+                thickness: 1,
+                color: AppColors.gold.withValues(alpha: 0.28)),
+            const SizedBox(height: 14),
+            // ── إجراءات الاتصال: ثلاث خانات متساوية بعرض الهيدر كله ──
             Row(children: [
               Expanded(
                   child: _quickActionBtn(Icons.call_rounded, 'اتصال',
@@ -1183,18 +1222,18 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                 _toast('تم نسخ الرقم');
               })),
             ]),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
+            // ── رقائق هادئة: تاريخ الإنشاء / آخر تواصل / المدينة / الميزانية ──
             Wrap(spacing: 8, runSpacing: 8, children: [
               _metaChip(Icons.calendar_today_rounded,
                   _fmtDate(_lead!['CreatedAt'])),
-              if (_lead!['LastContactDate'] != null)
+              if (lastContact.isNotEmpty)
                 _metaChip(Icons.history_rounded,
                     'آخر تواصل: ${_fmtDate(_lead!['LastContactDate'])}'),
-              if (_lead!['City'] != null)
-                _metaChip(
-                    Icons.location_on_rounded, '${_lead!['City']}'),
-              if (_lead!['Budget'] != null)
-                _metaChip(Icons.payments_rounded, '${_lead!['Budget']}'),
+              if (city.isNotEmpty)
+                _metaChip(Icons.location_on_rounded, city),
+              if (budget.isNotEmpty)
+                _metaChip(Icons.payments_rounded, budget),
             ]),
           ],
         ),
@@ -1204,51 +1243,43 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
 
   Widget _quickActionBtn(
       IconData icon, String label, Color c, VoidCallback onTap) {
-    return Material(
-      color: c.withValues(alpha: 0.12),
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: () {
-          AppHaptics.tap();
-          onTap();
-        },
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Column(
-            children: [
-              Icon(icon, color: c, size: 20),
-              const SizedBox(height: 4),
-              Text(label,
-                  style: TextStyle(
-                      fontSize: 11, fontWeight: FontWeight.w700, color: c)),
-            ],
-          ),
-        ),
-      ),
-    );
+    return _quickActionShell(Icon(icon, color: c, size: 20), label, c, onTap);
   }
 
   Widget _faQuickActionBtn(
       FaIconData icon, String label, Color c, VoidCallback onTap) {
+    return _quickActionShell(FaIcon(icon, color: c, size: 20), label, c, onTap);
+  }
+
+  // خانة إجراء موحدة: حدود خفيفة، والاسم يصغر بـ FittedBox ولا يُقص أبدًا
+  Widget _quickActionShell(
+      Widget icon, String label, Color c, VoidCallback onTap) {
     return Material(
       color: c.withValues(alpha: 0.12),
-      borderRadius: BorderRadius.circular(12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: c.withValues(alpha: 0.38)),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () {
           AppHaptics.tap();
           onTap();
         },
-        borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              FaIcon(icon, color: c, size: 20),
-              const SizedBox(height: 4),
-              Text(label,
-                  style: TextStyle(
-                      fontSize: 11, fontWeight: FontWeight.w700, color: c)),
+              icon,
+              const SizedBox(height: 5),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label,
+                    maxLines: 1,
+                    style: TextStyle(
+                        fontSize: 11.5, fontWeight: FontWeight.w800, color: c)),
+              ),
             ],
           ),
         ),
@@ -1257,21 +1288,28 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
   }
 
   Widget _metaChip(IconData icon, String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: AppColors.goldLight),
-          const SizedBox(width: 4),
-          Text(text,
-              style: TextStyle(
-                  fontSize: 11, color: const Color(0xFFF1EDE2))),
-        ],
+    return ConstrainedBox(
+      constraints:
+          BoxConstraints(maxWidth: MediaQuery.of(context).size.width - 32),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13, color: AppColors.goldLight),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(text,
+                  style: const TextStyle(
+                      fontSize: 11, height: 1.3, color: Color(0xFFF1EDE2))),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1283,7 +1321,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
     final convertColor = AppColors.success;
     final rejectColor = AppColors.error;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.card(_isDark),
         borderRadius: BorderRadius.circular(18),
@@ -1294,9 +1332,15 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
         Row(children: [
           Container(padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: AppColors.gold.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)), child: Icon(Icons.bolt_rounded, size: 16, color: AppColors.gold)),
           const SizedBox(width: 8),
-          Text('إجراءات سريعة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
-          const Spacer(),
-          Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: AppColors.success.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)), child: Text('بدون موافقة مدير - مباشر', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.success))),
+          Expanded(child: Text('إجراءات سريعة', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14))),
+          const SizedBox(width: 8),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: AppColors.success.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)), child: Text('بدون موافقة مدير - مباشر', maxLines: 1, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.success))),
+            ),
+          ),
         ]),
         const SizedBox(height: 12),
         Wrap(spacing: 10, runSpacing: 10, children: [
@@ -1322,50 +1366,74 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
 
   Widget _actionChip(IconData icon, String label, Color c, VoidCallback onTap, {bool isPrimary = false}) {
     final bg = c.withValues(alpha: _isDark ? 0.22 : 0.14);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: _busy
-            ? null
-            : () {
-                AppHaptics.tap();
-                onTap();
-              },
-        borderRadius: BorderRadius.circular(24),
-        child: Container(
-          padding: EdgeInsets.symmetric(horizontal: isPrimary ? 18 : 12, vertical: isPrimary ? 11 : 8),
-          decoration: BoxDecoration(
-            color: isPrimary ? c : bg,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: c.withValues(alpha: isPrimary ? 1 : 0.55), width: isPrimary ? 0 : 1.2),
-            boxShadow: isPrimary ? [BoxShadow(color: c.withValues(alpha: 0.32), blurRadius: 10, offset: const Offset(0, 4))] : null,
+    return ConstrainedBox(
+      // عرض الصفحة ناقص حشوة الصفحة والكارت — الرقاقة لا تتجاوز الكارت أبدًا
+      constraints:
+          BoxConstraints(maxWidth: MediaQuery.of(context).size.width - 60),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: _busy
+              ? null
+              : () {
+                  AppHaptics.tap();
+                  onTap();
+                },
+          borderRadius: BorderRadius.circular(24),
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: isPrimary ? 18 : 12, vertical: isPrimary ? 11 : 8),
+            decoration: BoxDecoration(
+              color: isPrimary ? c : bg,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: c.withValues(alpha: isPrimary ? 1 : 0.55), width: isPrimary ? 0 : 1.2),
+              boxShadow: isPrimary ? [BoxShadow(color: c.withValues(alpha: 0.32), blurRadius: 10, offset: const Offset(0, 4))] : null,
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 16, color: isPrimary ? Colors.white : c),
+              const SizedBox(width: 6),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(label, maxLines: 1, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: isPrimary ? Colors.white : c, height: 1.1)),
+                ),
+              ),
+            ]),
           ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 16, color: isPrimary ? Colors.white : c),
-            const SizedBox(width: 6),
-            Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: isPrimary ? Colors.white : c, height: 1.1)),
-          ]),
         ),
       ),
     );
   }
 
   Widget _buildSection(String title, IconData icon, List<Widget> children) {
-    // خلايا فارغة مخفية، والباقي شبكة موسومة عمودين
+    // خلايا فارغة مخفية، والباقي شبكة موسومة عمودين بخطوط فاصلة هادئة
     final visible = children.where((w) => w is! SizedBox).toList();
+    final dividerColor =
+        AppColors.textSecondary(_isDark).withValues(alpha: 0.14);
     final rows = <Widget>[];
     for (var i = 0; i < visible.length; i += 2) {
       final pair = visible.skip(i).take(2).toList();
-      rows.add(Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: pair[0]),
-          if (pair.length == 2) ...[
-            const SizedBox(width: 16),
-            Expanded(child: pair[1]),
-          ] else
-            const Spacer(),
-        ],
+      if (rows.isNotEmpty) {
+        rows.add(Divider(height: 1, thickness: 1, color: dividerColor));
+        rows.add(const SizedBox(height: 10));
+      }
+      rows.add(IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: pair[0]),
+            if (pair.length == 2) ...[
+              VerticalDivider(
+                  width: 25,
+                  thickness: 1,
+                  indent: 2,
+                  endIndent: 10,
+                  color: dividerColor),
+              Expanded(child: pair[1]),
+            ] else
+              const Expanded(child: SizedBox()),
+          ],
+        ),
       ));
     }
     return SizedBox(
@@ -1379,7 +1447,14 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
             child: AppSectionHeader(title: title, icon: icon),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+            child: Divider(
+                height: 1,
+                thickness: 1,
+                color: AppColors.gold.withValues(alpha: 0.30)),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start, children: rows),
           ),
@@ -1393,7 +1468,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
       return const SizedBox.shrink();
     }
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -1405,7 +1480,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                   fontSize: 11,
                   color: AppColors.textSecondary(_isDark),
                   fontWeight: FontWeight.w700)),
-          const SizedBox(height: 2),
+          const SizedBox(height: 3),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: Directionality(
@@ -1415,6 +1490,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                 textAlign: TextAlign.start,
                 style: TextStyle(
                     fontSize: 13.5,
+                    height: 1.35,
                     fontWeight: FontWeight.w800,
                     color: AppColors.text(_isDark)),
               ),
@@ -1425,16 +1501,53 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
     );
   }
 
+  // عنوان قسم موحد للكروت: أيقونة ذهبية في مربع هادئ + عنوان واضح
+  Widget _cardHeader(IconData icon, String title, {Widget? trailing}) {
+    return Row(children: [
+      Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: AppColors.gold.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Icon(icon, size: 16, color: AppColors.gold),
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+      ),
+      if (trailing != null) ...[
+        const SizedBox(width: 8),
+        trailing,
+      ],
+    ]);
+  }
+
+  // زر إجراء باسم ظاهر يصغر بـ FittedBox ولا يُقص
+  Widget _cardActionBtn(IconData icon, String label, VoidCallback onPressed) {
+    return TextButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 16),
+      label: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(label, maxLines: 1, style: const TextStyle(fontSize: 12)),
+      ),
+    );
+  }
+
   Widget _buildAssignmentCard() {
     final name = '${_lead?['AssignedEmployeeName'] ?? 'غير مسند'}';
     return AppCard(
-      padding: const EdgeInsets.all(14),
-      radius: AppRadius.lg,
+      padding: const EdgeInsets.all(16),
+      radius: AppRadius.xxl,
       child: Row(
         children: [
           CircleAvatar(
             backgroundColor: AppStatus.editPending.withValues(alpha: 0.15),
-            child: const Icon(Icons.badge, color: AppStatus.editPending),
+            child: const Icon(Icons.badge_rounded, color: AppStatus.editPending),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1444,19 +1557,19 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                 Text('الموظف المسؤول',
                     style: TextStyle(
                         fontSize: 11,
+                        fontWeight: FontWeight.w700,
                         color: AppColors.textSecondary(_isDark))),
+                const SizedBox(height: 3),
                 Text(name,
-                    style: TextStyle(
-                        fontWeight: FontWeight.w900, fontSize: 14)),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w900, fontSize: 14, height: 1.3)),
               ],
             ),
           ),
-          if (_canEdit && !_locked)
-            TextButton.icon(
-              onPressed: _openAssignSheet,
-              icon: const Icon(Icons.edit, size: 16),
-              label: Text('تغيير', style: TextStyle(fontSize: 12)),
-            ),
+          if (_canEdit && !_locked) ...[
+            const SizedBox(width: 8),
+            _cardActionBtn(Icons.edit_rounded, 'تغيير', _openAssignSheet),
+          ],
         ],
       ),
     );
@@ -1466,27 +1579,22 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
     final notes = '${_lead?['Notes'] ?? ''}';
     final feedback = '${_lead?['Feedback'] ?? ''}';
     final rejected = '${_lead?['RejectedReason'] ?? ''}';
+    final dividerColor =
+        AppColors.textSecondary(_isDark).withValues(alpha: 0.14);
     return AppCard(
-      padding: const EdgeInsets.all(14),
-      radius: AppRadius.lg,
+      padding: const EdgeInsets.all(16),
+      radius: AppRadius.xxl,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.sticky_note_2_rounded, color: AppColors.gold, size: 18),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text('ملاحظات',
-                    style: TextStyle(fontWeight: FontWeight.w900)),
-              ),
-              if (_canEdit && !_locked)
-                IconButton(
-                  icon: const Icon(Icons.edit_note, size: 20),
-                  onPressed: _editNotes,
-                ),
-            ],
+          _cardHeader(
+            Icons.sticky_note_2_rounded,
+            'ملاحظات',
+            trailing: (_canEdit && !_locked)
+                ? _cardActionBtn(Icons.edit_note_rounded, 'تعديل', _editNotes)
+                : null,
           ),
+          const SizedBox(height: 10),
           Text(
             notes.isEmpty ? 'لا توجد ملاحظات' : notes,
             style: TextStyle(
@@ -1498,23 +1606,30 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
             ),
           ),
           if (feedback.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Divider(height: 1, thickness: 1, color: dividerColor),
             const SizedBox(height: 10),
             Text('فيدباك',
                 style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                     color: AppColors.textSecondary(_isDark))),
-            Text(feedback, style: TextStyle(fontSize: 13)),
+            const SizedBox(height: 3),
+            Text(feedback, style: const TextStyle(fontSize: 13, height: 1.4)),
           ],
           if (rejected.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Divider(height: 1, thickness: 1, color: dividerColor),
             const SizedBox(height: 10),
             Text('سبب الرفض',
-                style: TextStyle(
+                style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                     color: AppColors.error)),
+            const SizedBox(height: 3),
             Text(rejected,
-                style: TextStyle(fontSize: 13, color: AppColors.error)),
+                style: const TextStyle(
+                    fontSize: 13, height: 1.4, color: AppColors.error)),
           ],
         ],
       ),
@@ -1525,44 +1640,64 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
     final oppId = _lead?['ConvertedOpportunityId'];
     final partyId = _lead?['ConvertedPartyId'];
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.success.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.success.withValues(alpha: 0.35)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('تم التحويل',
-              style: TextStyle(
-                  fontWeight: FontWeight.w900, color: AppColors.success)),
-          if (_lead?['ConvertedDate'] != null)
-            Text('بتاريخ ${_fmtDate(_lead!['ConvertedDate'])} بواسطة ${_lead!['ConvertedBy'] ?? ''}',
-                style: TextStyle(fontSize: 12)),
-          const SizedBox(height: 8),
-          if (oppId != null)
-            TextButton.icon(
-              onPressed: () {
-                final id = oppId is int ? oppId : int.tryParse('$oppId');
-                if (id == null) return;
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => OpportunityDetailScreen(
-                      opportunityId: id,
-                      userId: widget.userId,
-                      username: widget.username,
-                    ),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.trending_up),
-              label: Text('فتح الفرصة #$oppId', style: TextStyle()),
+          Row(children: [
+            const Icon(Icons.check_circle_rounded,
+                size: 18, color: AppColors.success),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text('تم التحويل',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 15,
+                      color: AppColors.success)),
             ),
+          ]),
+          if (_lead?['ConvertedDate'] != null) ...[
+            const SizedBox(height: 6),
+            Text('بتاريخ ${_fmtDate(_lead!['ConvertedDate'])} بواسطة ${_lead!['ConvertedBy'] ?? ''}',
+                style: const TextStyle(fontSize: 12, height: 1.4)),
+          ],
+          if (oppId != null) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () {
+                  final id = oppId is int ? oppId : int.tryParse('$oppId');
+                  if (id == null) return;
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => OpportunityDetailScreen(
+                        opportunityId: id,
+                        userId: widget.userId,
+                        username: widget.username,
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.trending_up_rounded, size: 18),
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('فتح الفرصة #$oppId', maxLines: 1),
+                ),
+              ),
+            ),
+          ],
           if (partyId != null)
             Text('معرف العميل: #$partyId',
-                style: TextStyle(fontSize: 12)),
+                style: const TextStyle(fontSize: 12)),
         ],
       ),
     );
@@ -1570,19 +1705,15 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
 
   Widget _buildTimeline() {
     return AppCard(
-      padding: const EdgeInsets.all(14),
-      radius: AppRadius.lg,
+      padding: const EdgeInsets.all(16),
+      radius: AppRadius.xxl,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.timeline, color: AppColors.gold, size: 18),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text('سجل التواصل',
-                    style: TextStyle(fontWeight: FontWeight.w900)),
-              ),
+          _cardHeader(
+            Icons.timeline_rounded,
+            'سجل التواصل',
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -1591,19 +1722,15 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text('${_interactions.length}',
-                    style: TextStyle(
+                    style: const TextStyle(
                         fontWeight: FontWeight.bold, fontSize: 12)),
               ),
-              if (_canEdit && !_locked) ...[
-                const SizedBox(width: 8),
-                IconButton(
-                  icon: const Icon(Icons.add_circle_outline),
-                  onPressed: _openInteractionSheet,
-                ),
-              ],
-            ],
+              if (_canEdit && !_locked)
+                _cardActionBtn(
+                    Icons.add_circle_outline_rounded, 'إضافة', _openInteractionSheet),
+            ]),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           if (_interactions.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 20),
@@ -1653,7 +1780,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: AppColors.inputFill(_isDark),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(14),
                 border: Border(
                   right: BorderSide(color: color, width: 3),
                 ),
@@ -1662,32 +1789,39 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: Text(type,
                             style: TextStyle(
                                 fontWeight: FontWeight.w900,
                                 color: color,
-                                fontSize: 13)),
+                                fontSize: 13,
+                                height: 1.3)),
                       ),
-                      Text(_fmtDate(date),
-                          style: TextStyle(
-                              fontSize: 10,
-                              color: AppColors.textSecondary(_isDark))),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(_fmtDate(date),
+                            textAlign: TextAlign.end,
+                            style: TextStyle(
+                                fontSize: 10,
+                                height: 1.3,
+                                color: AppColors.textSecondary(_isDark))),
+                      ),
                     ],
                   ),
                   if (summary.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(summary,
-                          style: TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w700)),
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w700, height: 1.4)),
                     ),
                   if (notes.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(notes,
-                          style: TextStyle(fontSize: 12, height: 1.4)),
+                          style: const TextStyle(fontSize: 12, height: 1.4)),
                     ),
                   if (emp.isNotEmpty)
                     Padding(
@@ -1702,7 +1836,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
                         'الحالة: ${oldS ?? '—'} ← ${newS ?? '—'}',
-                        style: TextStyle(
+                        style: const TextStyle(
                             fontSize: 11, fontWeight: FontWeight.w700),
                       ),
                     ),
