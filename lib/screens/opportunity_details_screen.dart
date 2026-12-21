@@ -252,6 +252,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                 'تم نسخ: \u2066$text\u2069',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: Colors.white),
               ),
             ),
           ],
@@ -268,20 +269,26 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
   // ══════════════════════════════════════
 
   Color _getStageColor(String? colorHex) {
-    if (colorHex == null || colorHex.isEmpty) return AppColors.neutral;
+    if (colorHex == null || colorHex.isEmpty) {
+      return AppColors.classicText2(_isDark);
+    }
     try {
-      return Color(int.parse(colorHex.replaceFirst('#', '0xFF')));
+      final color = Color(int.parse(colorHex.replaceFirst('#', '0xFF')));
+      if (_isDark && color.computeLuminance() < 0.18) {
+        return Color.lerp(color, Colors.white, 0.42)!;
+      }
+      return color;
     } catch (e) {
-      return AppColors.neutral;
+      return AppColors.classicText2(_isDark);
     }
   }
 
   Color _getStatusColor(String? status) {
     final s = (status ?? '').toLowerCase();
-    if (s.contains('مكتمل') || s.contains('closed')) return AppColors.success;
-    if (s.contains('معلق') || s.contains('pending')) return AppColors.warning;
-    if (s.contains('ملغي') || s.contains('cancelled')) return AppColors.error;
-    return AppColors.info;
+    if (s.contains('مكتمل') || s.contains('closed')) return AppColors.classicSuccess(_isDark);
+    if (s.contains('معلق') || s.contains('pending')) return AppColors.classicWarning(_isDark);
+    if (s.contains('ملغي') || s.contains('cancelled')) return AppColors.classicError(_isDark);
+    return AppColors.classicInfo(_isDark);
   }
 
   // ══════════════════════════════════════
@@ -298,7 +305,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
     }
 
     final Color stageColor = _isLost
-        ? AppColors.error
+        ? AppColors.classicError(_isDark)
         : _getStageColor(currentOpp['StageColor']);
 
     return Scaffold(
@@ -656,7 +663,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                   ),
                   AppIconChip(
                     icon: Icons.call_rounded,
-                    color: AppColors.success,
+                    color: AppColors.successLight,
                     tooltip: 'اتصال',
                     onTap: () =>
                         _makePhoneCall(currentOpp['Phone2']?.toString()),
@@ -685,7 +692,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
   Widget _buildLossBanner() {
     final theme = Theme.of(context);
     return AppCard(
-      color: AppColors.error.withValues(alpha: 0.07),
+      color: AppColors.classicError(_isDark).withValues(alpha: 0.07),
       child: Column(
         children: [
           // العنوان
@@ -694,12 +701,12 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: AppColors.error.withValues(alpha: 0.14),
+                  color: AppColors.classicError(_isDark).withValues(alpha: 0.14),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   Icons.cancel_rounded,
-                  color: AppColors.error,
+                  color: AppColors.classicError(_isDark),
                   size: 24,
                 ),
               ),
@@ -713,7 +720,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.error,
+                        color: AppColors.classicError(_isDark),
                       ),
                     ),
                     Text(
@@ -735,10 +742,10 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
               width: double.infinity,
               padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.06),
+                color: AppColors.classicError(_isDark).withValues(alpha: 0.06),
                 borderRadius: AppRadius.all(AppRadius.md),
                 border: Border.all(
-                  color: AppColors.error.withValues(alpha: 0.2),
+                  color: AppColors.classicError(_isDark).withValues(alpha: 0.2),
                 ),
               ),
               child: Column(
@@ -749,7 +756,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                       Icon(
                         Icons.info_outline_rounded,
                         size: 16,
-                        color: AppColors.error,
+                        color: AppColors.classicError(_isDark),
                       ),
                       const SizedBox(width: 6),
                       Text(
@@ -757,7 +764,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.error,
+                          color: AppColors.classicError(_isDark),
                         ),
                       ),
                     ],
@@ -783,16 +790,16 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
               width: double.infinity,
               padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
-                color: AppColors.warning.withValues(alpha: 0.07),
+                color: AppColors.classicWarning(_isDark).withValues(alpha: 0.07),
                 borderRadius: AppRadius.all(AppRadius.md),
                 border: Border.all(
-                  color: AppColors.warning.withValues(alpha: 0.2),
+                  color: AppColors.classicWarning(_isDark).withValues(alpha: 0.2),
                 ),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.notes_rounded, size: 16, color: AppColors.warning),
+                  Icon(Icons.notes_rounded, size: 16, color: AppColors.classicWarning(_isDark)),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Column(
@@ -803,7 +810,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
-                            color: AppColors.warning,
+                            color: AppColors.classicWarning(_isDark),
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -833,10 +840,10 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                 vertical: AppSpacing.sm,
               ),
               decoration: BoxDecoration(
-                color: AppColors.warning.withValues(alpha: 0.08),
+                color: AppColors.classicWarning(_isDark).withValues(alpha: 0.08),
                 borderRadius: AppRadius.all(AppRadius.sm),
                 border: Border.all(
-                  color: AppColors.warning.withValues(alpha: 0.3),
+                  color: AppColors.classicWarning(_isDark).withValues(alpha: 0.3),
                 ),
               ),
               child: Row(
@@ -844,13 +851,13 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                   Icon(
                     Icons.warning_amber_rounded,
                     size: 16,
-                    color: AppColors.warning,
+                    color: AppColors.classicWarning(_isDark),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
                       'لم يتم تسجيل سبب الخسارة',
-                      style: TextStyle(fontSize: 12, color: AppColors.warning),
+                      style: TextStyle(fontSize: 12, color: AppColors.classicWarning(_isDark)),
                     ),
                   ),
                 ],
@@ -875,11 +882,11 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
     dynamic warningIcon;
 
     if (days >= 30) {
-      warningColor = AppColors.error;
+      warningColor = AppColors.classicError(_isDark);
       warningText = '⚠️ لم يتم التواصل منذ $days يوم!';
       warningIcon = FontAwesomeIcons.triangleExclamation;
     } else if (days >= 14) {
-      warningColor = AppColors.warning;
+      warningColor = AppColors.classicWarning(_isDark);
       warningText = '⏰ لم يتم التواصل منذ $days يوم';
       warningIcon = FontAwesomeIcons.clockRotateLeft;
     } else {
@@ -923,11 +930,11 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
 
     Color barColor;
     if (percentage >= 0.8) {
-      barColor = AppColors.success;
+      barColor = AppColors.classicSuccess(_isDark);
     } else if (percentage >= 0.5) {
-      barColor = AppColors.warning;
+      barColor = AppColors.classicWarning(_isDark);
     } else {
-      barColor = AppColors.error;
+      barColor = AppColors.classicError(_isDark);
     }
 
     final theme = Theme.of(context);
@@ -976,7 +983,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
   Widget _buildDetailsTab() {
     // حالة المتابعة
     String followUpText = 'غير محدد';
-    Color followUpColor = AppColors.neutral;
+    Color followUpColor = AppColors.classicText2(_isDark);
     dynamic followUpIcon = FontAwesomeIcons.calendar;
 
     if (currentOpp['NextFollowUpDate'] != null) {
@@ -994,19 +1001,19 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
 
         if (difference < 0) {
           followUpText = 'متأخرة من ${difference.abs()} يوم ($dateStr)';
-          followUpColor = AppColors.error;
+          followUpColor = AppColors.classicError(_isDark);
           followUpIcon = FontAwesomeIcons.triangleExclamation;
         } else if (difference == 0) {
           followUpText = 'اليوم $dateStr';
-          followUpColor = AppColors.warning;
+          followUpColor = AppColors.classicWarning(_isDark);
           followUpIcon = FontAwesomeIcons.bell;
         } else if (difference == 1) {
           followUpText = 'غداً $dateStr';
-          followUpColor = AppColors.info;
+          followUpColor = AppColors.classicInfo(_isDark);
           followUpIcon = FontAwesomeIcons.clock;
         } else {
           followUpText = 'بعد $difference يوم ($dateStr)';
-          followUpColor = AppColors.success;
+          followUpColor = AppColors.classicSuccess(_isDark);
           followUpIcon = FontAwesomeIcons.calendarCheck;
         }
       } catch (_) {}
@@ -1068,7 +1075,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                     value: timeline.length.toString(),
                     label: 'التواصلات',
                     icon: Icons.forum_rounded,
-                    color: AppColors.info,
+                    color: AppColors.classicInfo(_isDark),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
@@ -1079,7 +1086,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                         : '-',
                     label: 'أول تواصل',
                     icon: Icons.event_available_rounded,
-                    color: AppColors.infoLight,
+                    color: AppColors.classicInfo(_isDark),
                   ),
                 ),
               ],
@@ -1137,18 +1144,18 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
           // آخر تواصل
           AppCard(
             padding: const EdgeInsets.all(AppSpacing.md),
-            color: AppColors.warning.withValues(alpha: 0.08),
+            color: AppColors.classicWarning(_isDark).withValues(alpha: 0.08),
             child: Row(
               children: [
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: AppColors.warning.withValues(alpha: 0.15),
+                    color: AppColors.classicWarning(_isDark).withValues(alpha: 0.15),
                     borderRadius: AppRadius.all(AppRadius.sm),
                   ),
                   child: FaIcon(
                     FontAwesomeIcons.clockRotateLeft,
-                    color: AppColors.warning,
+                    color: AppColors.classicWarning(_isDark),
                     size: 18,
                   ),
                 ),
@@ -1160,7 +1167,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                       Text(
                         'آخر تواصل',
                         style: TextStyle(
-                          color: AppColors.warning,
+                          color: AppColors.classicWarning(_isDark),
                           fontSize: 12,
                         ),
                       ),
@@ -1168,7 +1175,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                       Text(
                         lastContactText,
                         style: TextStyle(
-                          color: AppColors.warning,
+                          color: AppColors.classicWarning(_isDark),
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
                         ),
@@ -1237,7 +1244,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
               'المرحلة',
               (currentOpp['StageNameAr'] ?? '-').toString(),
               _isLost
-                  ? AppColors.error
+                  ? AppColors.classicError(_isDark)
                   : _getStageColor(currentOpp['StageColor']),
             ),
             _buildStatusRow(
@@ -1259,7 +1266,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
             _buildNotesCard(
               title: 'ملخص التواصل',
               icon: FontAwesomeIcons.commentDots,
-              color: AppColors.warning,
+              color: AppColors.classicWarning(_isDark),
               text: currentOpp['Notes'].toString(),
             ),
 
@@ -1271,7 +1278,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
             _buildNotesCard(
               title: 'توجيهات المتابعة',
               icon: FontAwesomeIcons.compass,
-              color: AppColors.infoLight,
+              color: AppColors.classicInfo(_isDark),
               text: currentOpp['Guidance'].toString(),
             ),
 
@@ -1326,7 +1333,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
 
     String contactType = 'تواصل';
     dynamic contactIcon = FontAwesomeIcons.comment;
-    Color contactColor = AppColors.info;
+    Color contactColor = AppColors.classicInfo(_isDark);
 
     final statusId = item['StatusID'];
     final statusNameAr = item['StatusNameAr'] ?? '';
@@ -1335,22 +1342,24 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
       case 1:
         contactType = 'أول تواصل';
         contactIcon = FontAwesomeIcons.starOfLife;
-        contactColor = AppColors.infoLight;
+        contactColor =
+            _isDark ? AppColors.infoLight : AppColors.classicInfo(false);
         break;
       case 2:
         contactType = 'تم الاتصال';
         contactIcon = FontAwesomeIcons.phoneVolume;
-        contactColor = AppColors.success;
+        contactColor = AppColors.classicSuccess(_isDark);
         break;
       case 4:
         contactType = 'عميل قديم';
         contactIcon = FontAwesomeIcons.userClock;
-        contactColor = AppColors.warning;
+        contactColor = AppColors.classicWarning(_isDark);
         break;
       case 5:
         contactType = 'زيارة المعرض';
         contactIcon = FontAwesomeIcons.store;
-        contactColor = AppStatus.editPending;
+        contactColor =
+            _isDark ? AppPalette.purple200 : AppStatus.editPending;
         break;
       case 6:
         contactType = 'رسالة واتساب';
@@ -1546,10 +1555,10 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                             Container(
                               padding: const EdgeInsets.all(AppSpacing.sm),
                               decoration: BoxDecoration(
-                                color: AppColors.info.withValues(alpha: 0.08),
+                                color: AppColors.classicInfo(_isDark).withValues(alpha: 0.08),
                                 borderRadius: AppRadius.all(AppRadius.sm),
                                 border: Border.all(
-                                  color: AppColors.info.withValues(alpha: 0.25),
+                                  color: AppColors.classicInfo(_isDark).withValues(alpha: 0.25),
                                 ),
                               ),
                               child: Wrap(
@@ -1559,7 +1568,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                                   FaIcon(
                                     FontAwesomeIcons.arrowRightArrowLeft,
                                     size: 12,
-                                    color: AppColors.info,
+                                    color: AppColors.classicInfo(_isDark),
                                   ),
                                   const SizedBox(width: AppSpacing.sm),
                                   Container(
@@ -1568,7 +1577,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                                       vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.info.withValues(
+                                      color: AppColors.classicInfo(_isDark).withValues(
                                         alpha: 0.15,
                                       ),
                                       borderRadius: AppRadius.all(AppRadius.xs),
@@ -1576,7 +1585,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                                     child: Text(
                                       item['StageBefore']!,
                                       style: TextStyle(
-                                        color: AppColors.info,
+                                        color: AppColors.classicInfo(_isDark),
                                         fontSize: 10,
                                       ),
                                     ),
@@ -1597,7 +1606,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                                       vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.success.withValues(
+                                      color: AppColors.classicSuccess(_isDark).withValues(
                                         alpha: 0.15,
                                       ),
                                       borderRadius: AppRadius.all(AppRadius.xs),
@@ -1605,7 +1614,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                                     child: Text(
                                       item['StageAfter']!,
                                       style: TextStyle(
-                                        color: AppColors.success,
+                                        color: AppColors.classicSuccess(_isDark),
                                         fontSize: 10,
                                       ),
                                     ),
@@ -1619,7 +1628,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                             Container(
                               padding: const EdgeInsets.all(AppSpacing.sm),
                               decoration: BoxDecoration(
-                                color: AppColors.warning.withValues(
+                                color: AppColors.classicWarning(_isDark).withValues(
                                   alpha: 0.06,
                                 ),
                                 borderRadius: AppRadius.all(AppRadius.sm),
@@ -1630,7 +1639,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                                   FaIcon(
                                     FontAwesomeIcons.noteSticky,
                                     size: 11,
-                                    color: AppColors.warning,
+                                    color: AppColors.classicWarning(_isDark),
                                   ),
                                   const SizedBox(width: AppSpacing.sm),
                                   Expanded(
@@ -1730,13 +1739,13 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
           children: [
             Expanded(
               child: _bottomAction(
-                const Icon(
+                Icon(
                   Icons.call_rounded,
                   size: 18,
-                  color: AppColors.success,
+                  color: AppColors.classicSuccess(_isDark),
                 ),
                 'اتصال',
-                AppColors.success,
+                AppColors.classicSuccess(_isDark),
                 () => _makePhoneCall(currentOpp['Phone1']?.toString()),
               ),
             ),
@@ -1762,7 +1771,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                   color: _isDark ? AppColors.goldLight : AppColors.goldDark,
                 ),
                 'تواصل',
-                AppColors.gold,
+                AppColors.classicGold(_isDark),
                 () async {
                   final result = await Navigator.push(
                     context,
@@ -1922,10 +1931,14 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
 
   Widget _sourceChip(String raw) {
     final pl = _platformOf(raw);
+    // الشريحة على هيدر كحلي دائمًا: اللون الداكن يُفتَّح
+    final ink = pl.color.computeLuminance() < 0.18
+        ? Color.lerp(pl.color, Colors.white, 0.45)!
+        : pl.color;
     return _headerChip(
       pl.fa != null
-          ? FaIcon(pl.fa, size: 14, color: pl.color)
-          : Icon(pl.icon, size: 14, color: pl.color),
+          ? FaIcon(pl.fa, size: 14, color: ink)
+          : Icon(pl.icon, size: 14, color: ink),
       'المصدر: ${pl.label}',
     );
   }
