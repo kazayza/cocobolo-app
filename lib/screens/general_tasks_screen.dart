@@ -118,6 +118,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
   static List<dynamic>? _extractList(dynamic data) {
     if (data is List) return data;
     if (data is Map) {
+      List<dynamic>? empty;
       for (final key in const [
         'data',
         'Data',
@@ -131,11 +132,23 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
         'Records',
       ]) {
         final v = data[key];
-        if (v is List) return v;
+        if (v is List && v.isNotEmpty) return v;
+        if (v is List) empty ??= v;
         if (v is Map) {
           final nested = _extractList(v);
-          if (nested != null) return nested;
+          if (nested != null && nested.isNotEmpty) return nested;
+          empty ??= nested;
         }
+      }
+      if (empty != null) {
+        for (final v in data.values) {
+          if (v is List && v.isNotEmpty) return v;
+          if (v is Map) {
+            final nested = _extractList(v);
+            if (nested != null && nested.isNotEmpty) return nested;
+          }
+        }
+        return empty;
       }
     }
     return null;
@@ -207,6 +220,10 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
       _loadTaskTypes(),
       _loadCurrentEmployee(),
     ]);
+    if (_canCreateGeneralTasks) {
+      _activeTab = 'all';
+      _statusFilter = 'all';
+    }
     await _loadTasks();
     await _loadMentions();
     if (!mounted) return;
@@ -2514,26 +2531,16 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
                 else if (tasks.isEmpty)
                   SliverToBoxAdapter(child: _emptyState())
                 else
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 110),
-                    sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate((context, index) {
-                        final card = _buildTaskCard(tasks[index]);
-                        // دخول متدرج مقيد: التأخير بسقف حتى لا تتأخر
-                        // الكروت البعيدة
-                        final delayMs = (index > 8 ? 8 : index) * 35;
-                        return card
-                            .animate()
-                            .fadeIn(
-                              delay: Duration(milliseconds: delayMs),
-                              duration: 260.ms,
-                            )
-                            .slideY(
-                              begin: 0.04,
-                              end: 0,
-                              curve: Curves.easeOutCubic,
-                            );
-                      }, childCount: tasks.length),
+                  // بنية الأصل على main حرفيًا: كروت في Column داخل
+                  // SliverToBoxAdapter، بلا SliverList ولا حركة إخفاء.
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 110),
+                      child: Column(
+                        children: [
+                          for (final task in tasks) _buildTaskCard(task),
+                        ],
+                      ),
                     ),
                   ),
               ],
