@@ -1,5 +1,7 @@
 import 'services/permission_service.dart';
+
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -7,6 +9,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'screens/login_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/onboarding_screen.dart';
@@ -17,11 +20,12 @@ import 'services/theme_service.dart';
 import 'services/app_colors.dart';
 import 'services/app_haptics.dart';
 import 'services/design_tokens.dart';
+
 import 'package:flutter_localizations/flutter_localizations.dart';
+
 import 'screens/add_expense_screen.dart';
 import 'screens/products_screen.dart';
 import 'screens/notifications_screen.dart';
-import 'screens/opportunity_detail_screen.dart';
 import 'screens/attendance_screen.dart';
 import 'screens/lead_detail_screen.dart';
 import 'core/notifications/notification_navigator.dart';
@@ -98,7 +102,9 @@ Future<void> main() async {
       await Firebase.initializeApp();
       await NotificationService().initialize(onTap: _handleNotificationTap);
       await FirebaseMessaging.instance.requestPermission();
-      FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+      FirebaseMessaging.onBackgroundMessage(
+        _firebaseMessagingBackgroundHandler,
+      );
 
       // Foreground: النظام لا يعرض Notification تلقائياً، فنستخدم Local Notification واحدة.
       FirebaseMessaging.onMessage.listen((message) {
@@ -112,9 +118,12 @@ Future<void> main() async {
       }
 
       // FCM notification فتح التطبيق من حالة Terminated.
-      final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
+      final initialMessage = await FirebaseMessaging.instance
+          .getInitialMessage();
       if (initialMessage != null && initialMessage.data.isNotEmpty) {
-        await NotificationNavigator.queuePayload(jsonEncode(initialMessage.data));
+        await NotificationNavigator.queuePayload(
+          jsonEncode(initialMessage.data),
+        );
       }
 
       // التطبيق كان في الخلفية وتم فتحه بالنقر على FCM.
@@ -332,6 +341,4 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       },
     );
   }
-
-
 }
