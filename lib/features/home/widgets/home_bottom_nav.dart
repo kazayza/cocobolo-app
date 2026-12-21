@@ -72,7 +72,9 @@ class HomeBottomNav extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 64,
+          // الارتفاع يكبر قليلًا مع قياس الخط حتى لا تُقص التسمية
+          height: 64 *
+              MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.25),
           child: Row(
             children: [
               for (final item in before)
