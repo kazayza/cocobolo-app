@@ -146,6 +146,34 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
 
   String _uname() => widget.username ?? '';
 
+  // ═══════════════ ألوان نص/سطح صريحة (تباين مضمون) ═══════════════
+  // سبب اختفاء نص القوائم: أنماط النص كانت بلا لون فترث لون الثيم،
+  // بينما الخلفيات مثبّتة يدويًا (أبيض / surfaceContainer*) — أي عدم
+  // تطابق بينهما يجعل النص المختار غير مرئي. الحل: كل سطح هنا له لون
+  // نص مقترن به صراحة في الوضعين، من غير اعتماد على colorScheme.
+  static const _cream = Color(0xFFF1EDE2);
+  static const _navyInk = Color(0xFF102139);
+  static const _darkSurface = Color(0xFF172B49);
+
+  /// لون النص الأساسي فوق أسطح هذه الشاشة.
+  Color _ink(bool isDark) => isDark ? _cream : _navyInk;
+
+  /// لون النص الثانوي (تسميات/تلميحات) — مقروء فوق نفس الأسطح.
+  Color _inkSoft(bool isDark) =>
+      isDark ? const Color(0xFFC9D2E0) : const Color(0xFF51617A);
+
+  /// خلفية الحقول والقوائم المفتوحة والورقات والحوارات.
+  Color _fieldFill(bool isDark) => isDark ? _darkSurface : Colors.white;
+
+  /// حدود الحقول غير المركّزة.
+  Color _outline(bool isDark) => isDark
+      ? Colors.white.withValues(alpha: 0.18)
+      : _navyInk.withValues(alpha: 0.18);
+
+  /// لون الخطأ المقروء فوق سطح الحقل في الوضعين.
+  Color _errorInk(bool isDark) =>
+      isDark ? const Color(0xFFFF9E8A) : AppColors.error;
+
   // ═══════════════ الحفظ ═══════════════
 
   Future<void> _submit() async {
@@ -223,26 +251,121 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     return Scaffold(
       backgroundColor: isDark ? AppColors.navyDark : const Color(0xFFF7F1E5),
       resizeToAvoidBottomInset: true,
+      // هيدر مدمج زي تفاصيل الليد: تدرّج كحلي بعرض الشاشة وحواف سفلية
+      // دائرية، بدل AppBar المسطّح + بطاقة hero داخل النموذج (مساحة أقل).
       appBar: AppBar(
-        title: const Text(
-          'إضافة Lead يدوي',
-          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
-        ),
-        backgroundColor: AppColors.navy,
+        toolbarHeight: 74,
+        titleSpacing: 8,
+        backgroundColor: Colors.transparent,
         foregroundColor: const Color(0xFFF1EDE2),
         elevation: 0,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+        ),
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: AppGradients.identityHeader,
+            ),
+            borderRadius:
+                BorderRadius.vertical(bottom: Radius.circular(24)),
+          ),
+        ),
+        leadingWidth: 64,
+        leading: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 14),
+          child: Center(
+            child: IconButton(
+              tooltip: 'رجوع',
+              onPressed: () {
+                AppHaptics.tap();
+                Navigator.pop(context);
+              },
+              style: IconButton.styleFrom(
+                fixedSize: const Size(40, 40),
+                backgroundColor: Colors.white.withValues(alpha: 0.12),
+                foregroundColor: const Color(0xFFF1EDE2),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(
+                      color: AppColors.gold.withValues(alpha: 0.45)),
+                ),
+              ),
+              icon: const Icon(Icons.arrow_forward_rounded, size: 20),
+            ),
+          ),
+        ),
+        title: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                    color: AppColors.gold.withValues(alpha: 0.45)),
+              ),
+              child: const Icon(Icons.person_add_alt_1_rounded,
+                  color: AppColors.goldLight, size: 20),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'إضافة Lead يدوي',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 17,
+                      color: Color(0xFFF1EDE2),
+                    ),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'المطلوب: الاسم والهاتف ومصدر التواصل وتاريخ المتابعة',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: Color(0xFFD8DEE9)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
         actions: [
-          IconButton(
-            tooltip: 'حفظ',
-            icon: _saving
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white70),
-                  )
-                : const Icon(Icons.check_rounded),
-            onPressed: _saving ? null : _submit,
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 14),
+            child: Center(
+              child: IconButton(
+                tooltip: 'حفظ',
+                onPressed: _saving ? null : _submit,
+                style: IconButton.styleFrom(
+                  fixedSize: const Size(40, 40),
+                  backgroundColor: Colors.white.withValues(alpha: 0.12),
+                  foregroundColor: AppColors.goldLight,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                        color: AppColors.gold.withValues(alpha: 0.45)),
+                  ),
+                ),
+                icon: _saving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: AppColors.goldLight),
+                      )
+                    : const Icon(Icons.check_rounded, size: 20),
+              ),
+            ),
           ),
         ],
       ),
@@ -252,11 +375,8 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
         child: ListView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: EdgeInsets.fromLTRB(
-              16, 12, 16, 24 + MediaQuery.of(context).viewInsets.bottom),
+              16, 16, 16, 24 + MediaQuery.of(context).viewInsets.bottom),
           children: [
-            StaggeredReveal(index: 0, child: _buildHeroCard(isDark)),
-
-            const SizedBox(height: 16),
 
             // ═══ 1) بيانات العميل الأساسية ═══
             _buildGroup(
@@ -589,66 +709,6 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     );
   }
 
-  Widget _buildHeroCard(bool isDark) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: [AppColors.navyDark, AppColors.navyLight],
-        ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.gold.withValues(alpha: 0.3)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.gold.withValues(alpha: 0.18),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(Icons.person_add_alt_1_rounded,
-                color: AppColors.goldLight, size: 24),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'إضافة عميل محتمل يدوياً',
-                  style: TextStyle(
-                    color: Color(0xFFF1EDE2),
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'الحقول المطلوبة: الاسم والهاتف ومصدر التواصل وتاريخ المتابعة',
-                  style: TextStyle(
-                    color: Color(0xFFD8DEE9),
-                    fontSize: 11.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   int _groupIndex = 0;
 
   Widget _buildGroup(
@@ -689,7 +749,8 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     return TextFormField(
       controller: controller,
       keyboardType: keyboard,
-      style: TextStyle(fontSize: 14),
+      style: TextStyle(fontSize: 14, color: _ink(isDark)),
+      cursorColor: isDark ? AppColors.goldLight : AppColors.goldDark,
       validator: validator,
       decoration: _inputDecoration(isDark, icon: icon, label: label, hint: hint),
     );
@@ -707,7 +768,8 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     return TextFormField(
       controller: controller,
       keyboardType: TextInputType.phone,
-      style: TextStyle(fontSize: 14),
+      style: TextStyle(fontSize: 14, color: _ink(isDark)),
+      cursorColor: isDark ? AppColors.goldLight : AppColors.goldDark,
       validator: validator,
       decoration: _inputDecoration(isDark, icon: icon, label: label, hint: hint)
           .copyWith(
@@ -759,18 +821,20 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
   }) {
     return TextFormField(
       controller: controller,
-      style: TextStyle(fontSize: 14),
+      style: TextStyle(fontSize: 14, color: _ink(isDark)),
+      cursorColor: isDark ? AppColors.goldLight : AppColors.goldDark,
       validator: validator,
       decoration: _inputDecoration(isDark, icon: icon, label: label, hint: hint)
           .copyWith(
         suffixIcon: IconButton(
           tooltip: 'اختر من القائمة',
           icon: const Icon(Icons.arrow_drop_down_circle_rounded),
-          color: AppColors.goldDark,
+          color: isDark ? AppColors.goldLight : AppColors.goldDark,
           onPressed: () => _showSuggestPicker(
             title: label,
             icon: icon,
             suggestions: suggestions,
+            current: controller.text,
           ).then((picked) {
             if (picked == null || !mounted) return;
             if (picked == '__ADD__') {
@@ -796,11 +860,12 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     required String title,
     required IconData icon,
     required List<String> suggestions,
+    required String current,
   }) async {
-    final theme = Theme.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return showModalBottomSheet<String>(
       context: context,
-      backgroundColor: theme.colorScheme.surfaceContainerLow,
+      backgroundColor: _fieldFill(isDark),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -812,7 +877,10 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  Icon(icon, size: 20, color: AppColors.gold),
+                  Icon(icon,
+                      size: 20,
+                      color:
+                          isDark ? AppColors.goldLight : AppColors.goldDark),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -820,23 +888,48 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
+                        color: _ink(isDark),
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-            const Divider(height: 1),
+            Divider(height: 1, color: _outline(isDark)),
             Flexible(
               child: ListView(
                 shrinkWrap: true,
                 children: [
                   for (final s in suggestions)
-                    ListTile(
-                      leading: Icon(icon, size: 20, color: AppColors.goldDark),
-                      title: Text(s, style: TextStyle(fontSize: 13.5)),
-                      onTap: () => Navigator.pop(context, s),
-                    ),
+                    Builder(builder: (context) {
+                      final selected = s.trim() == current.trim();
+                      return ListTile(
+                        tileColor: selected
+                            ? AppColors.gold
+                                .withValues(alpha: isDark ? 0.22 : 0.16)
+                            : null,
+                        leading: Icon(icon,
+                            size: 20,
+                            color: isDark
+                                ? AppColors.goldLight
+                                : AppColors.goldDark),
+                        title: Text(s,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight:
+                                  selected ? FontWeight.w800 : FontWeight.w500,
+                              color: _ink(isDark),
+                            )),
+                        trailing: selected
+                            ? Icon(Icons.check_rounded,
+                                size: 20,
+                                color: isDark
+                                    ? AppColors.goldLight
+                                    : AppColors.goldDark)
+                            : null,
+                        onTap: () => Navigator.pop(context, s),
+                      );
+                    }),
                   if (suggestions.isEmpty)
                     Padding(
                       padding: const EdgeInsets.all(20),
@@ -844,21 +937,26 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
                         'لا توجد قيم مسجلة بعد — أضف أول قيمة من الزر تحت 👇',
                         style: TextStyle(
                           fontSize: 12.5,
-                          color: theme.colorScheme.onSurfaceVariant,
+                          color: _inkSoft(isDark),
                         ),
                         textAlign: TextAlign.center,
                       ),
                     ),
-                  const Divider(height: 1),
+                  Divider(height: 1, color: _outline(isDark)),
                   ListTile(
-                    leading: const Icon(Icons.add_circle_rounded,
-                        size: 20, color: AppColors.success),
+                    leading: Icon(Icons.add_circle_rounded,
+                        size: 20,
+                        color: isDark
+                            ? const Color(0xFF8FD694)
+                            : AppColors.success),
                     title: Text(
                       'إضافة قيمة جديدة',
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.success,
+                        color: isDark
+                            ? const Color(0xFF8FD694)
+                            : AppColors.success,
                       ),
                     ),
                     onTap: () => Navigator.pop(context, '__ADD__'),
@@ -878,20 +976,25 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     required IconData icon,
   }) async {
     final ctrl = TextEditingController();
-    final theme = Theme.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: theme.colorScheme.surfaceContainerLow,
+        backgroundColor: _fieldFill(isDark),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: Row(
           children: [
-            Icon(icon, size: 20, color: AppColors.gold),
+            Icon(icon,
+                size: 20,
+                color: isDark ? AppColors.goldLight : AppColors.goldDark),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 'إضافة $label جديد',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: _ink(isDark)),
               ),
             ),
           ],
@@ -899,12 +1002,24 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
         content: TextField(
           controller: ctrl,
           autofocus: true,
-          style: TextStyle(fontSize: 14),
+          style: TextStyle(fontSize: 14, color: _ink(isDark)),
+          cursorColor: isDark ? AppColors.goldLight : AppColors.goldDark,
           decoration: InputDecoration(
             hintText: 'اكتب القيمة...',
-            hintStyle: TextStyle(fontSize: 12.5),
+            hintStyle: TextStyle(fontSize: 12.5, color: _inkSoft(isDark)),
+            filled: true,
+            fillColor: _fieldFill(isDark),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: _outline(isDark)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: _outline(isDark)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.gold, width: 1.6),
             ),
           ),
         ),
@@ -912,7 +1027,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: Text('إلغاء',
-                style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+                style: TextStyle(color: _inkSoft(isDark))),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, ctrl.text),
@@ -920,7 +1035,10 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
               backgroundColor: AppColors.gold,
               foregroundColor: AppColors.navyDark,
             ),
-            child: Text('إضافة', style: TextStyle(fontWeight: FontWeight.w800)),
+            child: const Text('إضافة',
+                style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.navyDark)),
           ),
         ],
       ),
@@ -937,25 +1055,27 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
     String? label,
     required String hint,
   }) {
-    final theme = Theme.of(context);
     return InputDecoration(
       labelText: label,
       hintText: hint,
       hintStyle: TextStyle(
         fontSize: 12,
-        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+        color: _inkSoft(isDark),
       ),
       labelStyle: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w700,
-        color: theme.colorScheme.onSurfaceVariant,
+        color: _inkSoft(isDark),
+      ),
+      floatingLabelStyle: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+        color: isDark ? AppColors.goldLight : AppColors.goldDark,
       ),
       prefixIcon: Icon(icon, size: 20,
           color: isDark ? AppColors.goldLight : AppColors.navy),
       filled: true,
-      fillColor: isDark
-          ? theme.colorScheme.surfaceContainerHighest
-          : Colors.white,
+      fillColor: _fieldFill(isDark),
       // مساحة أوسع للحقول — أريح للكتابة على الموبايل
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
       border: OutlineInputBorder(
@@ -964,26 +1084,24 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-        ),
+        borderSide: BorderSide(color: _outline(isDark)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: BorderSide(color: AppColors.gold, width: 1.6),
       ),
-      errorStyle: const TextStyle(
+      errorStyle: TextStyle(
         fontSize: 12.5,
         fontWeight: FontWeight.w700,
-        color: AppColors.error,
+        color: _errorInk(isDark),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppColors.error, width: 1.2),
+        borderSide: BorderSide(color: _errorInk(isDark), width: 1.2),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppColors.error, width: 1.6),
+        borderSide: BorderSide(color: _errorInk(isDark), width: 1.6),
       ),
     );
   }
@@ -992,7 +1110,6 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
 
   /// قائمة المصادر — نفس قيم الفرص (ContactSources) مع الأيقونة
   Widget _sourceDropdown(bool isDark) {
-    final theme = Theme.of(context);
     return DropdownButtonFormField<Map<String, dynamic>?>(
       initialValue: _selectedSource,
       isExpanded: true,
@@ -1005,22 +1122,23 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
             : 'اختر مصدر التواصل',
       ),
       items: [
-        const DropdownMenuItem<Map<String, dynamic>?>(
+        DropdownMenuItem<Map<String, dynamic>?>(
           value: null,
-          child: Text('بدون مصدر', style: TextStyle(fontSize: 13)),
+          child: Text('بدون مصدر',
+              style: TextStyle(fontSize: 13, color: _ink(isDark))),
         ),
         ..._sources.map((s) => DropdownMenuItem<Map<String, dynamic>?>(
               value: s,
               child: Row(
                 children: [
                   Text('${s['SourceIcon'] ?? '📌'}  ',
-                      style: const TextStyle(fontSize: 14)),
+                      style: TextStyle(fontSize: 14, color: _ink(isDark))),
                   Expanded(
                     child: Text(
                       s['SourceNameAr']?.toString() ??
                           s['SourceName']?.toString() ??
                           '',
-                      style: const TextStyle(fontSize: 13),
+                      style: TextStyle(fontSize: 13, color: _ink(isDark)),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -1035,15 +1153,20 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
                 // لو المصدر اتغير → نفضي الحملة (كل حملة ليها مصدرها)
                 _selectedAdType = null;
               }); },
-      style: TextStyle(fontSize: 13.5),
-      dropdownColor: theme.colorScheme.surfaceContainerHigh,
+      // نص المختار داخل الحقل وعناصر القائمة المفتوحة: لون صريح فوق
+      // سطح صريح في الوضعين (كانا يرثان لون الثيم فوق سطح آخر).
+      style: TextStyle(fontSize: 13.5, color: _ink(isDark)),
+      dropdownColor: _fieldFill(isDark),
+      iconEnabledColor: isDark ? AppColors.goldLight : AppColors.goldDark,
+      iconDisabledColor: _inkSoft(isDark),
+      focusColor:
+          AppColors.gold.withValues(alpha: isDark ? 0.22 : 0.16),
       borderRadius: BorderRadius.circular(14),
     );
   }
 
   /// قائمة الحملات الإعلانية — نفس قيم الفرص (AdTypes)
   Widget _adTypeDropdown(bool isDark) {
-    final theme = Theme.of(context);
     return DropdownButtonFormField<Map<String, dynamic>?>(
       initialValue: _selectedAdType,
       isExpanded: true,
@@ -1055,9 +1178,10 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
             : 'اختر الحملة الإعلانية (اختياري)',
       ),
       items: [
-        const DropdownMenuItem<Map<String, dynamic>?>(
+        DropdownMenuItem<Map<String, dynamic>?>(
           value: null,
-          child: Text('بدون حملة', style: TextStyle(fontSize: 13)),
+          child: Text('بدون حملة',
+              style: TextStyle(fontSize: 13, color: _ink(isDark))),
         ),
         ..._adTypes.map((a) => DropdownMenuItem<Map<String, dynamic>?>(
               value: a,
@@ -1065,7 +1189,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
                 a['AdTypeNameAr']?.toString() ??
                     a['AdTypeName']?.toString() ??
                     '',
-                style: const TextStyle(fontSize: 13),
+                style: TextStyle(fontSize: 13, color: _ink(isDark)),
                 overflow: TextOverflow.ellipsis,
               ),
             )),
@@ -1073,15 +1197,20 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       onChanged: _saving
           ? null
           : (v) { AppHaptics.selection(); setState(() => _selectedAdType = v); },
-      style: TextStyle(fontSize: 13.5),
-      dropdownColor: theme.colorScheme.surfaceContainerHigh,
+      // نص المختار داخل الحقل وعناصر القائمة المفتوحة: لون صريح فوق
+      // سطح صريح في الوضعين (كانا يرثان لون الثيم فوق سطح آخر).
+      style: TextStyle(fontSize: 13.5, color: _ink(isDark)),
+      dropdownColor: _fieldFill(isDark),
+      iconEnabledColor: isDark ? AppColors.goldLight : AppColors.goldDark,
+      iconDisabledColor: _inkSoft(isDark),
+      focusColor:
+          AppColors.gold.withValues(alpha: isDark ? 0.22 : 0.16),
       borderRadius: BorderRadius.circular(14),
     );
   }
 
   /// تاريخ المتابعة القادمة — منتَقي تاريخ
   Widget _followUpDateBtn(bool isDark) {
-    final theme = Theme.of(context);
     final hasDate = _nextFollowUp != null;
     return InkWell(
       onTap: _saving ? null : _pickFollowUpDate,
@@ -1089,14 +1218,10 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
         decoration: BoxDecoration(
-          color: isDark
-              ? theme.colorScheme.surfaceContainerHighest
-              : Colors.white,
+          color: _fieldFill(isDark),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: hasDate
-                ? AppColors.gold
-                : theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+            color: hasDate ? AppColors.gold : _outline(isDark),
             width: hasDate ? 1.4 : 1,
           ),
         ),
@@ -1105,8 +1230,8 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
             Icon(Icons.event_available_rounded,
                 size: 18,
                 color: hasDate
-                    ? AppColors.goldDark
-                    : theme.colorScheme.onSurfaceVariant),
+                    ? (isDark ? AppColors.goldLight : AppColors.goldDark)
+                    : _inkSoft(isDark)),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -1116,9 +1241,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: hasDate ? FontWeight.w800 : FontWeight.w500,
-                  color: hasDate
-                      ? theme.colorScheme.onSurface
-                      : theme.colorScheme.onSurfaceVariant,
+                  color: hasDate ? _ink(isDark) : _inkSoft(isDark),
                 ),
               ),
             ),
@@ -1130,7 +1253,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(4),
                   child: Icon(Icons.close_rounded,
-                      size: 16, color: theme.colorScheme.error),
+                      size: 16, color: _errorInk(isDark)),
                 ),
               ),
           ],
@@ -1149,6 +1272,27 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       helpText: 'تاريخ المتابعة القادمة',
       cancelText: 'إلغاء',
       confirmText: 'موافق',
+      builder: (context, child) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: isDark
+                ? const ColorScheme.dark(
+                    primary: AppColors.goldLight,
+                    onPrimary: AppColors.navyDark,
+                    surface: _darkSurface,
+                    onSurface: _cream,
+                  )
+                : const ColorScheme.light(
+                    primary: _navyInk,
+                    onPrimary: _cream,
+                    surface: Colors.white,
+                    onSurface: _navyInk,
+                  ),
+          ),
+          child: child!,
+        );
+      },
     );
     if (picked != null && mounted) {
       setState(() => _nextFollowUp = picked);
@@ -1156,7 +1300,6 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
   }
 
   Widget _employeeDropdown(bool isDark) {
-    final theme = Theme.of(context);
     return DropdownButtonFormField<int?>(
       initialValue: _assignedEmployeeId,
       isExpanded: true,
@@ -1166,9 +1309,10 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
         hint: _loadingEmployees ? 'جاري تحميل الموظفين...' : 'اختر الموظف المسؤول (اختياري)',
       ),
       items: [
-        const DropdownMenuItem<int?>(
+        DropdownMenuItem<int?>(
           value: null,
-          child: Text('بدون إسناد', style: TextStyle(fontSize: 13)),
+          child: Text('بدون إسناد',
+              style: TextStyle(fontSize: 13, color: _ink(isDark))),
         ),
         ..._employees.map((e) {
           final id = (e['EmployeeID'] ?? e['employeeId'] ?? e['EmployeeId']);
@@ -1176,7 +1320,7 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
           return DropdownMenuItem<int?>(
             value: id is num ? id.toInt() : int.tryParse(id.toString()),
             child: Text(name,
-                style: const TextStyle(fontSize: 13),
+                style: TextStyle(fontSize: 13, color: _ink(isDark)),
                 overflow: TextOverflow.ellipsis),
           );
         }),
@@ -1184,8 +1328,14 @@ class _AddLeadScreenState extends State<AddLeadScreen> {
       onChanged: _saving
           ? null
           : (v) { AppHaptics.selection(); setState(() => _assignedEmployeeId = v); },
-      style: TextStyle(fontSize: 13.5),
-      dropdownColor: theme.colorScheme.surfaceContainerHigh,
+      // نص المختار داخل الحقل وعناصر القائمة المفتوحة: لون صريح فوق
+      // سطح صريح في الوضعين (كانا يرثان لون الثيم فوق سطح آخر).
+      style: TextStyle(fontSize: 13.5, color: _ink(isDark)),
+      dropdownColor: _fieldFill(isDark),
+      iconEnabledColor: isDark ? AppColors.goldLight : AppColors.goldDark,
+      iconDisabledColor: _inkSoft(isDark),
+      focusColor:
+          AppColors.gold.withValues(alpha: isDark ? 0.22 : 0.16),
       borderRadius: BorderRadius.circular(14),
     );
   }
