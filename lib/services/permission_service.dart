@@ -89,7 +89,8 @@ class PermissionService {
     });
 
     print(
-        '✅ تم تحميل ${_permissions.length} صلاحية و${_claims.length} claim للمستخدم $username');
+      '✅ تم تحميل ${_permissions.length} صلاحية و${_claims.length} claim للمستخدم $username',
+    );
   }
 
   // ✅ مسح البيانات عند تسجيل الخروج
@@ -876,9 +877,9 @@ class SubMenuItem {
 
   /// عنوان تجميع يوضح بداية مجموعة فرعية داخل القسم.
   SubMenuItem.header(this.title)
-      : formName = '',
-        icon = Icons.chevron_right_rounded,
-        isHeader = true;
+    : formName = '',
+      icon = Icons.chevron_right_rounded,
+      isHeader = true;
 }
 
 class MenuStructure {
@@ -906,25 +907,55 @@ class MenuStructure {
         color: AppColors.goldDark,
         children: [
           SubMenuItem(
-              'المنتجات', FormNames.productsList, Icons.inventory_2_rounded),
+            'المنتجات',
+            FormNames.productsList,
+            Icons.inventory_2_rounded,
+          ),
           SubMenuItem(
-              'أرصدة المخزون', FormNames.stockLevels, Icons.inventory_rounded),
+            'أرصدة المخزون',
+            FormNames.stockLevels,
+            Icons.inventory_rounded,
+          ),
           SubMenuItem(
-              'إضافة رصيد', FormNames.stockEntry, Icons.add_box_rounded),
-          SubMenuItem('حركة المخزون', FormNames.stockTransactions,
-              Icons.history_rounded),
+            'إضافة رصيد',
+            FormNames.stockEntry,
+            Icons.add_box_rounded,
+          ),
           SubMenuItem(
-              'تحويل مخزني', FormNames.stockTransfer, Icons.swap_horiz_rounded),
+            'حركة المخزون',
+            FormNames.stockTransactions,
+            Icons.history_rounded,
+          ),
           SubMenuItem(
-              'جرد فعلي', FormNames.stockCount, Icons.fact_check_rounded),
+            'تحويل مخزني',
+            FormNames.stockTransfer,
+            Icons.swap_horiz_rounded,
+          ),
           SubMenuItem(
-              'قيمة المخزون', FormNames.stockValue, Icons.attach_money_rounded),
+            'جرد فعلي',
+            FormNames.stockCount,
+            Icons.fact_check_rounded,
+          ),
           SubMenuItem(
-              'إدارة المخازن', FormNames.warehouses, Icons.warehouse_rounded),
-          SubMenuItem('حركة المخازن', FormNames.transactionProductGroup,
-              Icons.swap_horiz),
-          SubMenuItem('الأصناف الأكثر مبيعاً', FormNames.bestSellingItems,
-              Icons.star_rounded),
+            'قيمة المخزون',
+            FormNames.stockValue,
+            Icons.attach_money_rounded,
+          ),
+          SubMenuItem(
+            'إدارة المخازن',
+            FormNames.warehouses,
+            Icons.warehouse_rounded,
+          ),
+          SubMenuItem(
+            'حركة المخازن',
+            FormNames.transactionProductGroup,
+            Icons.swap_horiz,
+          ),
+          SubMenuItem(
+            'الأصناف الأكثر مبيعاً',
+            FormNames.bestSellingItems,
+            Icons.star_rounded,
+          ),
         ],
       ),
       // جديد المبيعات
@@ -942,7 +973,10 @@ class MenuStructure {
           // صلاحيتها وتُفتح من تنقّل الإشعارات.
           SubMenuItem('نسب الربح', FormNames.pricingMargins, Icons.percent),
           SubMenuItem(
-              'عروض الأسعار', FormNames.quotationsList, Icons.request_quote),
+            'عروض الأسعار',
+            FormNames.quotationsList,
+            Icons.request_quote,
+          ),
           // ── الفواتير والتحصيل ──
           SubMenuItem.header('الفواتير والتحصيل'),
           SubMenuItem(
@@ -1119,11 +1153,7 @@ class MenuStructure {
             FormNames.offPayroll,
             Icons.card_giftcard_rounded,
           ),
-          SubMenuItem(
-            'العمولات',
-            FormNames.commissions,
-            Icons.percent_rounded,
-          ),
+          SubMenuItem('العمولات', FormNames.commissions, Icons.percent_rounded),
           SubMenuItem(
             'إدارة الشيفتات',
             FormNames.shiftsManagement,
@@ -1207,7 +1237,6 @@ class MenuStructure {
         icon: Icons.handshake,
         color: AppColors.navy,
         children: [
-          SubMenuItem('تواصل جديد', FormNames.newInteraction, Icons.add_call),
           SubMenuItem(
             'المتابعات (ليدز + CRM)',
             FormNames.dailyTasks,
@@ -1249,15 +1278,25 @@ class MenuStructure {
           ),
           SubMenuItem('My Leads', FormNames.myLeads, Icons.assignment_ind),
           SubMenuItem(
-              'طلبات موافقة إغلاق الفرص',
-              FormNames.closureApprovalRequests,
-              Icons.admin_panel_settings_rounded),
-          SubMenuItem('استرداد الفرص الخاسرة', FormNames.lostRecovery,
-              Icons.restart_alt_rounded),
-          SubMenuItem('تقرير الاسترداد', FormNames.lostRecoveryReport,
-              Icons.assessment_rounded),
-          SubMenuItem('التكليفات العامة', FormNames.generalTasks,
-              Icons.assignment_ind_rounded),
+            'طلبات موافقة إغلاق الفرص',
+            FormNames.closureApprovalRequests,
+            Icons.admin_panel_settings_rounded,
+          ),
+          SubMenuItem(
+            'استرداد الفرص الخاسرة',
+            FormNames.lostRecovery,
+            Icons.restart_alt_rounded,
+          ),
+          SubMenuItem(
+            'تقرير الاسترداد',
+            FormNames.lostRecoveryReport,
+            Icons.assessment_rounded,
+          ),
+          SubMenuItem(
+            'التكليفات العامة',
+            FormNames.generalTasks,
+            Icons.assignment_ind_rounded,
+          ),
           //SubMenuItem('تعديل الفرص', FormNames.editOpportunity, Icons.edit),
           SubMenuItem(
             'إعدادات CRM',
