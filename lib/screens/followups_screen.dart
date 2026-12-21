@@ -1293,239 +1293,245 @@ class _FollowUpCardPro extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(24),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Status strip on the start edge (right in RTL).
-              Container(width: 5, color: _stripColor),
-              Expanded(
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: onOpen,
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        16,
-                        16,
-                        16,
-                        16,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // ── Zone 1: identity ──────────────────────
-                          Row(
-                            children: [
-                              Container(
-                                width: 52,
-                                height: 52,
-                                decoration: BoxDecoration(
-                                  color: _isLead
-                                      ? (isDark
-                                            ? AppColors.darkCard
-                                            : AppColors.navy)
-                                      : AppColors.gold,
-                                  shape: BoxShape.circle,
-                                  border: _isLead && isDark
-                                      ? Border.all(
-                                          color: AppColors.gold.withValues(
-                                            alpha: 0.45,
-                                          ),
-                                        )
-                                      : null,
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    initials,
-                                    maxLines: 1,
-                                    style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w900,
-                                      color: _isLead
-                                          ? Colors.white
-                                          : AppColors.navy,
-                                    ),
+        // بلا IntrinsicHeight: شبكة البيانات LayoutBuilder، وLayoutBuilder
+        // لا يدعم الأبعاد الجوهرية فينهار تخطيط الكارت كليًا (بيانات
+        // موجودة ولا كروت). الشريط Positioned بارتفاع الكارت نفسه.
+        child: Stack(
+          children: [
+            PositionedDirectional(
+              start: 0,
+              top: 0,
+              bottom: 0,
+              width: 5,
+              child: Container(color: _stripColor),
+            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 5),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: onOpen,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      16,
+                      16,
+                      16,
+                      16,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // ── Zone 1: identity ──────────────────────
+                        Row(
+                          children: [
+                            Container(
+                              width: 52,
+                              height: 52,
+                              decoration: BoxDecoration(
+                                color: _isLead
+                                    ? (isDark
+                                          ? AppColors.darkCard
+                                          : AppColors.navy)
+                                    : AppColors.gold,
+                                shape: BoxShape.circle,
+                                border: _isLead && isDark
+                                    ? Border.all(
+                                        color: AppColors.gold.withValues(
+                                          alpha: 0.45,
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              child: Center(
+                                child: Text(
+                                  initials,
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w900,
+                                    color: _isLead
+                                        ? Colors.white
+                                        : AppColors.navy,
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w900,
-                                        height: 1.2,
-                                        color: _completed
-                                            ? AppColors.textSecondary(isDark)
-                                            : _ink,
-                                        decoration: _completed
-                                            ? TextDecoration.lineThrough
-                                            : null,
-                                      ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w900,
+                                      height: 1.2,
+                                      color: _completed
+                                          ? AppColors.textSecondary(isDark)
+                                          : _ink,
+                                      decoration: _completed
+                                          ? TextDecoration.lineThrough
+                                          : null,
                                     ),
-                                    if (timeText.isNotEmpty) ...[
-                                      const SizedBox(height: 3),
-                                      Row(
-                                        children: [
-                                          Icon(
-                                            Icons.schedule_rounded,
-                                            size: 14,
-                                            color: AppColors.textSecondary(
-                                              isDark,
-                                            ),
+                                  ),
+                                  if (timeText.isNotEmpty) ...[
+                                    const SizedBox(height: 3),
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          Icons.schedule_rounded,
+                                          size: 14,
+                                          color: AppColors.textSecondary(
+                                            isDark,
                                           ),
-                                          const SizedBox(width: 4),
-                                          Flexible(
-                                            child: Text(
-                                              timeText,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 12.5,
-                                                fontWeight: FontWeight.w600,
-                                                color: AppColors.textSecondary(
-                                                  isDark,
-                                                ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Flexible(
+                                          child: Text(
+                                            timeText,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.textSecondary(
+                                                isDark,
                                               ),
                                             ),
                                           ),
-                                        ],
-                                      ),
-                                    ],
+                                        ),
+                                      ],
+                                    ),
                                   ],
-                                ),
-                              ),
-                              if (_completed) ...[
-                                const SizedBox(width: 8),
-                                Icon(
-                                  Icons.check_circle_rounded,
-                                  color: AppColors.classicSuccess(isDark),
-                                  size: 24,
-                                ),
-                              ],
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              _typeChip(typeColor),
-                              if (overdue) _overduePill(),
-                            ],
-                          ),
-
-                          // ── Zone 2: description ───────────────────
-                          const SizedBox(height: 12),
-                          Divider(height: 1, thickness: 1, color: _hairline),
-                          const SizedBox(height: 12),
-                          Text(
-                            desc,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              height: 1.45,
-                              color: isDark
-                                  ? Colors.white70
-                                  : AppColors.lightText,
-                            ),
-                          ),
-
-                          // ── Zone 3: meta grid ─────────────────────
-                          if (meta.isNotEmpty) ...[
-                            const SizedBox(height: 12),
-                            Divider(height: 1, thickness: 1, color: _hairline),
-                            const SizedBox(height: 12),
-                            LayoutBuilder(
-                              builder: (context, constraints) => _metaGrid(
-                                meta,
-                                single:
-                                    constraints.maxWidth < 260 ||
-                                    MediaQuery.textScalerOf(context).scale(1) >
-                                        1.3,
+                                ],
                               ),
                             ),
+                            if (_completed) ...[
+                              const SizedBox(width: 8),
+                              Icon(
+                                Icons.check_circle_rounded,
+                                color: AppColors.classicSuccess(isDark),
+                                size: 24,
+                              ),
+                            ],
                           ],
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            _typeChip(typeColor),
+                            if (overdue) _overduePill(),
+                          ],
+                        ),
 
-                          // ── Zone 4: actions ───────────────────────
-                          const SizedBox(height: 14),
+                        // ── Zone 2: description ───────────────────
+                        const SizedBox(height: 12),
+                        Divider(height: 1, thickness: 1, color: _hairline),
+                        const SizedBox(height: 12),
+                        Text(
+                          desc,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            height: 1.45,
+                            color: isDark
+                                ? Colors.white70
+                                : AppColors.lightText,
+                          ),
+                        ),
+
+                        // ── Zone 3: meta grid ─────────────────────
+                        if (meta.isNotEmpty) ...[
+                          const SizedBox(height: 12),
                           Divider(height: 1, thickness: 1, color: _hairline),
-                          const SizedBox(height: 14),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _actionBtn(
-                                  label: 'اتصال',
-                                  icon: Icons.call_rounded,
-                                  bg: AppColors.navy,
-                                  fg: Colors.white,
-                                  border: isDark
-                                      ? AppColors.gold.withValues(alpha: 0.45)
-                                      : null,
-                                  onTap: phone.isEmpty ? null : onCall,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _actionBtn(
-                                  label: 'واتساب',
-                                  icon: FontAwesomeIcons.whatsapp,
-                                  bg: AppColors.whatsapp,
-                                  fg: AppColors.navyDark,
-                                  onTap: phone.isEmpty ? null : onWa,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                // Third action is always a real one: leads
-                                // get the existing lead-complete action,
-                                // clients get «فتح» (the original card's
-                                // open button). No log-contact action
-                                // exists on this screen.
-                                child:
-                                    (_isLead &&
-                                        onCompleteLead != null &&
-                                        !_completed)
-                                    ? _actionBtn(
-                                        label: 'إنهاء المتابعة',
-                                        icon: Icons.done_all_rounded,
-                                        bg: isDark
-                                            ? AppColors.darkCard
-                                            : Colors.white,
-                                        fg: AppColors.classicGold(isDark),
-                                        border: AppColors.gold,
-                                        onTap: onCompleteLead,
-                                      )
-                                    : _actionBtn(
-                                        label: 'فتح',
-                                        icon: Icons.open_in_new_rounded,
-                                        bg: isDark
-                                            ? AppColors.darkCard
-                                            : Colors.white,
-                                        fg: AppColors.classicGold(isDark),
-                                        border: AppColors.gold,
-                                        onTap: onOpen,
-                                      ),
-                              ),
-                            ],
+                          const SizedBox(height: 12),
+                          LayoutBuilder(
+                            builder: (context, constraints) => _metaGrid(
+                              meta,
+                              single:
+                                  constraints.maxWidth < 260 ||
+                                  MediaQuery.textScalerOf(context).scale(1) >
+                                      1.3,
+                            ),
                           ),
                         ],
-                      ),
+
+                        // ── Zone 4: actions ───────────────────────
+                        const SizedBox(height: 14),
+                        Divider(height: 1, thickness: 1, color: _hairline),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _actionBtn(
+                                label: 'اتصال',
+                                icon: Icons.call_rounded,
+                                bg: AppColors.navy,
+                                fg: Colors.white,
+                                border: isDark
+                                    ? AppColors.gold.withValues(alpha: 0.45)
+                                    : null,
+                                onTap: phone.isEmpty ? null : onCall,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _actionBtn(
+                                label: 'واتساب',
+                                icon: FontAwesomeIcons.whatsapp,
+                                bg: AppColors.whatsapp,
+                                fg: AppColors.navyDark,
+                                onTap: phone.isEmpty ? null : onWa,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              // Third action is always a real one: leads
+                              // get the existing lead-complete action,
+                              // clients get «فتح» (the original card's
+                              // open button). No log-contact action
+                              // exists on this screen.
+                              child:
+                                  (_isLead &&
+                                      onCompleteLead != null &&
+                                      !_completed)
+                                  ? _actionBtn(
+                                      label: 'إنهاء المتابعة',
+                                      icon: Icons.done_all_rounded,
+                                      bg: isDark
+                                          ? AppColors.darkCard
+                                          : Colors.white,
+                                      fg: AppColors.classicGold(isDark),
+                                      border: AppColors.gold,
+                                      onTap: onCompleteLead,
+                                    )
+                                  : _actionBtn(
+                                      label: 'فتح',
+                                      icon: Icons.open_in_new_rounded,
+                                      bg: isDark
+                                          ? AppColors.darkCard
+                                          : Colors.white,
+                                      fg: AppColors.classicGold(isDark),
+                                      border: AppColors.gold,
+                                      onTap: onOpen,
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
