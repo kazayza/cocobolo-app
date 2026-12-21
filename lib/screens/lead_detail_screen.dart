@@ -106,17 +106,17 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
   Color _statusColor(String s) {
     switch (s) {
       case LeadsService.statusNew:
-        return AppColors.info;
+        return AppColors.classicInfo(_isDark);
       case LeadsService.statusAssigned:
-        return AppStatus.editPending;
+        return _isDark ? AppPalette.purple200 : AppStatus.editPending;
       case LeadsService.statusContacted:
-        return AppColors.warning;
+        return AppColors.classicWarning(_isDark);
       case LeadsService.statusConverted:
-        return AppColors.success;
+        return AppColors.classicSuccess(_isDark);
       case LeadsService.statusRejected:
-        return AppColors.error;
+        return AppColors.classicError(_isDark);
       default:
-        return AppColors.neutral;
+        return AppColors.classicText2(_isDark);
     }
   }
 
@@ -253,10 +253,23 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                           .map((t) {
                         final sel = type == t;
                         return ChoiceChip(
-                          label: Text(t, style: TextStyle(fontSize: 12)),
+                          label: Text(
+                            t,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.classicText(_isDark),
+                            ),
+                          ),
                           selected: sel,
                           onSelected: (_) => setModal(() => type = t),
+                          backgroundColor: AppColors.classicInner(_isDark),
                           selectedColor: AppColors.gold.withValues(alpha: 0.35),
+                          side: BorderSide(
+                            color: sel
+                                ? AppColors.classicGold(_isDark)
+                                : AppColors.classicBorder(_isDark),
+                          ),
+                          showCheckmark: false,
                         );
                       }).toList(),
                     ),
@@ -276,11 +289,19 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String?>(
                       value: newStatus,
+                      isExpanded: true,
+                      dropdownColor: AppColors.classicCard(_isDark),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.classicText(_isDark),
+                      ),
                       decoration: _inputDeco('تحديث الحالة (اختياري)'),
                       items: [
                         DropdownMenuItem(
                             value: null,
                             child: Text('تلقائي حسب نوع التواصل',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(fontSize: 13))),
                         DropdownMenuItem(
                             value: LeadsService.statusContacted,
@@ -360,8 +381,15 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                         Expanded(
                           child: ElevatedButton(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.navy,
+                              backgroundColor: _isDark
+                                  ? AppColors.darkCard
+                                  : AppColors.navy,
                               foregroundColor: Colors.white,
+                              side: _isDark
+                                  ? BorderSide(
+                                      color: AppColors.gold
+                                          .withValues(alpha: 0.45))
+                                  : null,
                             ),
                             onPressed: () {
                               if (newStatus == LeadsService.statusRejected &&
@@ -420,7 +448,12 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
       builder: (ctx) {
         return StatefulBuilder(builder: (ctx, setModal) {
           return Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              16,
+              16,
+              16 + MediaQuery.of(ctx).padding.bottom,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -429,7 +462,8 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                         fontSize: 17, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 12),
                 SizedBox(
-                  height: 320,
+                  height: (MediaQuery.sizeOf(ctx).height * 0.45)
+                      .clamp(0.0, 320.0),
                   child: ListView.builder(
                     itemCount: _employees.length,
                     itemBuilder: (_, i) {
@@ -440,9 +474,17 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                       return RadioListTile<int>(
                         value: idInt ?? -1,
                         groupValue: selected,
-                        title: Text(name, style: TextStyle()),
+                        activeColor: AppColors.classicGold(_isDark),
+                        title: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(),
+                        ),
                         subtitle: e['Department'] != null
                             ? Text('${e['Department']}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(fontSize: 11))
                             : null,
                         onChanged: (v) => setModal(() => selected = v),
@@ -462,8 +504,14 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                     Expanded(
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.navy,
+                          backgroundColor:
+                              _isDark ? AppColors.darkCard : AppColors.navy,
                           foregroundColor: Colors.white,
+                          side: _isDark
+                              ? BorderSide(
+                                  color: AppColors.gold
+                                      .withValues(alpha: 0.45))
+                              : null,
                         ),
                         onPressed: selected == null
                             ? null
@@ -589,6 +637,11 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                   DropdownButtonFormField<int>(
                     value: empId,
                     isExpanded: true,
+                    dropdownColor: AppColors.classicCard(_isDark),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.classicText(_isDark),
+                    ),
                     decoration: _inputDeco('الموظف المسؤول عن الفرصة *'),
                     items: _employees.map((e) {
                       final m = e as Map;
@@ -607,6 +660,11 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                     DropdownButtonFormField<int>(
                       value: sourceId,
                       isExpanded: true,
+                      dropdownColor: AppColors.classicCard(_isDark),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.classicText(_isDark),
+                      ),
                       decoration: _inputDeco('مصدر التواصل'),
                       items: [
                         const DropdownMenuItem(value: null, child: Text('—')),
@@ -627,6 +685,11 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                     DropdownButtonFormField<int>(
                       value: categoryId,
                       isExpanded: true,
+                      dropdownColor: AppColors.classicCard(_isDark),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.classicText(_isDark),
+                      ),
                       decoration: _inputDeco('فئة الاهتمام'),
                       items: [
                         const DropdownMenuItem(value: null, child: Text('—')),
@@ -647,6 +710,11 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                     DropdownButtonFormField<int>(
                       value: adTypeId,
                       isExpanded: true,
+                      dropdownColor: AppColors.classicCard(_isDark),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.classicText(_isDark),
+                      ),
                       decoration: _inputDeco('نوع الإعلان'),
                       items: [
                         const DropdownMenuItem(value: null, child: Text('—')),
@@ -667,6 +735,11 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                     DropdownButtonFormField<int>(
                       value: taskTypeId,
                       isExpanded: true,
+                      dropdownColor: AppColors.classicCard(_isDark),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.classicText(_isDark),
+                      ),
                       decoration: _inputDeco('نوع مهمة المتابعة'),
                       items: [
                         const DropdownMenuItem(value: null, child: Text('—')),
@@ -800,15 +873,15 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
       builder: (c) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(children: [
-          Container(padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: AppColors.error.withValues(alpha: 0.12), shape: BoxShape.circle), child: const Icon(Icons.block_rounded, color: AppColors.error, size: 20)),
+          Container(padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: AppColors.classicError(_isDark).withValues(alpha: 0.12), shape: BoxShape.circle), child: Icon(Icons.block_rounded, color: AppColors.classicError(_isDark), size: 20)),
           const SizedBox(width: 10),
-          Text('رفض الـ Lead مباشر', style: TextStyle(fontWeight: FontWeight.bold)),
+          Expanded(child: Text('رفض الـ Lead مباشر', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.bold))),
         ]),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: AppColors.neutral.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(10)), child: Text('سيتم رفض الـ Lead مباشرة بدون إرسال طلب للمدير العام. الخسارة الحقيقية تكون في العملاء الفعليين بعد التحويل.', style: TextStyle(fontSize: 11, color: AppColors.neutral))),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: AppColors.classicText2(_isDark).withValues(alpha: 0.08), borderRadius: BorderRadius.circular(10)), child: Text('سيتم رفض الـ Lead مباشرة بدون إرسال طلب للمدير العام. الخسارة الحقيقية تكون في العملاء الفعليين بعد التحويل.', style: TextStyle(fontSize: 11, color: AppColors.classicText2(_isDark)))),
           const SizedBox(height: 12),
           TextField(controller: ctrl, decoration: _inputDeco('سبب الرفض *'), style: TextStyle(), maxLines: 3),
-        ]),
+        ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text('إلغاء', style: TextStyle())),
           ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))), onPressed: () => Navigator.pop(c, true), child: Text('رفض مباشر', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
@@ -850,10 +923,29 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
   }
 
   InputDecoration _inputDeco(String label) {
+    OutlineInputBorder border(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: color, width: width),
+        );
     return InputDecoration(
       labelText: label,
-      labelStyle: TextStyle(fontSize: 13),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      labelStyle: TextStyle(
+        fontSize: 13,
+        color: AppColors.classicText2(_isDark),
+      ),
+      floatingLabelStyle: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+        color: AppColors.classicGold(_isDark),
+      ),
+      filled: true,
+      fillColor: AppColors.classicInner(_isDark),
+      border: border(AppColors.classicBorder(_isDark)),
+      enabledBorder: border(AppColors.classicBorder(_isDark)),
+      focusedBorder: border(AppColors.classicGold(_isDark), 1.4),
+      errorBorder: border(AppColors.classicError(_isDark).withValues(alpha: 0.7)),
+      focusedErrorBorder: border(AppColors.classicError(_isDark), 1.4),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     );
   }
@@ -1024,8 +1116,9 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                       if (_busy)
                         Container(
                           color: Colors.black26,
-                          child: const Center(
-                              child: CircularProgressIndicator()),
+                          child: Center(
+                              child: CircularProgressIndicator(
+                                  color: AppColors.classicGold(_isDark))),
                         ),
                     ],
                   ),
@@ -1315,11 +1408,12 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
   }
 
   Widget _buildActionsRow() {
-    final contactColor = _isDark ? AppColors.gold : AppColors.info;
-    final contactedColor = AppStatus.overdue;
-    final assignColor = AppStatus.editPending;
-    final convertColor = AppColors.success;
-    final rejectColor = AppColors.error;
+    final contactColor = AppColors.classicInfo(_isDark);
+    final contactedColor = AppColors.classicWarning(_isDark);
+    final assignColor =
+        _isDark ? AppPalette.purple200 : AppStatus.editPending;
+    final convertColor = AppColors.classicSuccess(_isDark);
+    final rejectColor = AppColors.classicError(_isDark);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -1330,7 +1424,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Container(padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: AppColors.gold.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)), child: Icon(Icons.bolt_rounded, size: 16, color: AppColors.gold)),
+          Container(padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: AppColors.gold.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)), child: Icon(Icons.bolt_rounded, size: 16, color: AppColors.classicGold(_isDark))),
           const SizedBox(width: 8),
           Expanded(child: Text('إجراءات سريعة', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14))),
           const SizedBox(width: 8),
@@ -1338,7 +1432,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.centerEnd,
-              child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: AppColors.success.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)), child: Text('بدون موافقة مدير - مباشر', maxLines: 1, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.success))),
+              child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: AppColors.classicSuccess(_isDark).withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)), child: Text('بدون موافقة مدير - مباشر', maxLines: 1, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.classicSuccess(_isDark)))),
             ),
           ),
         ]),
@@ -1389,13 +1483,19 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
               boxShadow: isPrimary ? [BoxShadow(color: c.withValues(alpha: 0.32), blurRadius: 10, offset: const Offset(0, 4))] : null,
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 16, color: isPrimary ? Colors.white : c),
+              Icon(icon,
+                  size: 16,
+                  color: isPrimary
+                      ? (c.computeLuminance() > 0.30
+                          ? AppColors.navy
+                          : Colors.white)
+                      : c),
               const SizedBox(width: 6),
               Flexible(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: AlignmentDirectional.centerStart,
-                  child: Text(label, maxLines: 1, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: isPrimary ? Colors.white : c, height: 1.1)),
+                  child: Text(label, maxLines: 1, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: isPrimary ? (c.computeLuminance() > 0.30 ? AppColors.navy : Colors.white) : c, height: 1.1)),
                 ),
               ),
             ]),
@@ -1546,8 +1646,14 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
       child: Row(
         children: [
           CircleAvatar(
-            backgroundColor: AppStatus.editPending.withValues(alpha: 0.15),
-            child: const Icon(Icons.badge_rounded, color: AppStatus.editPending),
+            backgroundColor: (_isDark
+                    ? AppPalette.purple200
+                    : AppStatus.editPending)
+                .withValues(alpha: 0.15),
+            child: Icon(
+              Icons.badge_rounded,
+              color: _isDark ? AppPalette.purple200 : AppStatus.editPending,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1561,8 +1667,13 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                         color: AppColors.textSecondary(_isDark))),
                 const SizedBox(height: 3),
                 Text(name,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w900, fontSize: 14, height: 1.3)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                        height: 1.3,
+                        color: AppColors.classicText(_isDark))),
               ],
             ),
           ),
@@ -1615,21 +1726,27 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                     fontWeight: FontWeight.w800,
                     color: AppColors.textSecondary(_isDark))),
             const SizedBox(height: 3),
-            Text(feedback, style: const TextStyle(fontSize: 13, height: 1.4)),
+            Text(feedback,
+                style: TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: AppColors.classicText(_isDark))),
           ],
           if (rejected.isNotEmpty) ...[
             const SizedBox(height: 12),
             Divider(height: 1, thickness: 1, color: dividerColor),
             const SizedBox(height: 10),
             Text('سبب الرفض',
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.error)),
+                    color: AppColors.classicError(_isDark))),
             const SizedBox(height: 3),
             Text(rejected,
-                style: const TextStyle(
-                    fontSize: 13, height: 1.4, color: AppColors.error)),
+                style: TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: AppColors.classicError(_isDark))),
           ],
         ],
       ),
@@ -1642,31 +1759,35 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.success.withValues(alpha: 0.08),
+        color: AppColors.classicSuccess(_isDark).withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.success.withValues(alpha: 0.35)),
+        border: Border.all(
+            color: AppColors.classicSuccess(_isDark).withValues(alpha: 0.35)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Icon(Icons.check_circle_rounded,
-                size: 18, color: AppColors.success),
+            Icon(Icons.check_circle_rounded,
+                size: 18, color: AppColors.classicSuccess(_isDark)),
             const SizedBox(width: 8),
-            const Expanded(
+            Expanded(
               child: Text('تم التحويل',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                       fontWeight: FontWeight.w900,
                       fontSize: 15,
-                      color: AppColors.success)),
+                      color: AppColors.classicSuccess(_isDark))),
             ),
           ]),
           if (_lead?['ConvertedDate'] != null) ...[
             const SizedBox(height: 6),
             Text('بتاريخ ${_fmtDate(_lead!['ConvertedDate'])} بواسطة ${_lead!['ConvertedBy'] ?? ''}',
-                style: const TextStyle(fontSize: 12, height: 1.4)),
+                style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: AppColors.classicText(_isDark))),
           ],
           if (oppId != null) ...[
             const SizedBox(height: 6),
@@ -1697,7 +1818,8 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
           ],
           if (partyId != null)
             Text('معرف العميل: #$partyId',
-                style: const TextStyle(fontSize: 12)),
+                style: TextStyle(
+                    fontSize: 12, color: AppColors.classicText2(_isDark))),
         ],
       ),
     );
@@ -1722,8 +1844,10 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text('${_interactions.length}',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.bold, fontSize: 12)),
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                        color: AppColors.classicGold(_isDark))),
               ),
               if (_canEdit && !_locked)
                 _cardActionBtn(
@@ -1814,14 +1938,20 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(summary,
-                          style: const TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w700, height: 1.4)),
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              height: 1.4,
+                              color: AppColors.classicText(_isDark))),
                     ),
                   if (notes.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(notes,
-                          style: const TextStyle(fontSize: 12, height: 1.4)),
+                          style: TextStyle(
+                              fontSize: 12,
+                              height: 1.4,
+                              color: AppColors.classicText(_isDark))),
                     ),
                   if (emp.isNotEmpty)
                     Padding(
@@ -1836,8 +1966,10 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
                         'الحالة: ${oldS ?? '—'} ← ${newS ?? '—'}',
-                        style: const TextStyle(
-                            fontSize: 11, fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.classicText(_isDark)),
                       ),
                     ),
                 ],
@@ -1852,19 +1984,19 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
   Color _interactionColor(String type) {
     switch (type) {
       case LeadsService.typeCall:
-        return AppColors.info;
+        return AppColors.classicInfo(_isDark);
       case LeadsService.typeWhatsApp:
-        return AppColors.success;
+        return AppColors.classicSuccess(_isDark);
       case LeadsService.typeAssigned:
-        return AppColors.infoLight;
+        return _isDark ? AppColors.infoLight : AppColors.classicInfo(false);
       case LeadsService.typeRejected:
-        return AppColors.error;
+        return AppColors.classicError(_isDark);
       case LeadsService.typeConverted:
-        return AppStatus.editPending;
+        return _isDark ? AppPalette.purple200 : AppStatus.editPending;
       case LeadsService.typeFollowUp:
-        return AppColors.warning;
+        return AppColors.classicWarning(_isDark);
       default:
-        return AppColors.neutral;
+        return AppColors.classicText2(_isDark);
     }
   }
 
