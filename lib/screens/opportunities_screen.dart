@@ -1802,14 +1802,25 @@ Widget _buildArtisticCard({
   required Color accentColor,
   required Widget content,
 }) {
+  // نفس فكرة كروت الرئيسية المالية: كحلي متدرج موحد لكل كروت
+  // الكاروسيل، حد ذهبي، عنوان كريمي وأيقونة ذهبية، خط ذهبي فاصل.
   return Container(
     margin: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-    padding: const EdgeInsets.all(AppSpacing.lg),
+    padding: const EdgeInsets.all(18),
     decoration: BoxDecoration(
-      gradient: LinearGradient(colors: gradientColors, begin: Alignment.topLeft, end: Alignment.bottomRight),
-      borderRadius: BorderRadius.circular(AppRadius.xxl),
-      boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.4), blurRadius: 12, offset: const Offset(0, 6))],
-      border: Border.all(color: AppColors.gold.withValues(alpha: 0.45)),
+      gradient: const LinearGradient(
+        colors: AppGradients.identityHeader,
+        begin: Alignment.topRight,
+        end: Alignment.bottomLeft,
+      ),
+      borderRadius: BorderRadius.circular(20),
+      boxShadow: [
+        BoxShadow(
+            color: AppColors.navy.withValues(alpha: 0.35),
+            blurRadius: 14,
+            offset: const Offset(0, 6))
+      ],
+      border: Border.all(color: AppColors.gold.withValues(alpha: 0.5)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1818,20 +1829,36 @@ Widget _buildArtisticCard({
           children: [
             Container(
               padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.1), borderRadius: AppRadius.all(AppRadius.sm)),
-              child: compatIcon(icon, size: 14, color: accentColor),
+              decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10)),
+              child: compatIcon(icon, size: 16, color: AppColors.goldLight),
             ),
             const SizedBox(width: 10),
-            Text(title, style: TextStyle(color: accentColor, fontSize: 14, fontWeight: FontWeight.bold)),
+            Expanded(
+              child: Text(title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      color: Color(0xFFF1EDE2),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800)),
+            ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 10),
+        Container(
+          width: 36,
+          height: 3,
+          decoration: BoxDecoration(
+              color: AppColors.gold, borderRadius: BorderRadius.circular(2)),
+        ),
+        const SizedBox(height: 14),
         Expanded(child: content),
       ],
     ),
   );
 }
-  
 
 Widget _buildRow(String label, String value, {bool isValueBold = false, Color valueColor = Colors.white}) {
   return Padding(
@@ -1839,11 +1866,11 @@ Widget _buildRow(String label, String value, {bool isValueBold = false, Color va
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: TextStyle(color: Colors.white70, fontSize: 13)),
+        Text(label, style: const TextStyle(color: Color(0xCCF1EDE2), fontSize: 13)),
         if (isValueBold)
           AmountText(value: value, size: 15, color: valueColor)
         else
-          Text(value, style: TextStyle(color: valueColor, fontSize: 15, fontWeight: FontWeight.normal)),
+          Text(value, style: TextStyle(color: valueColor, fontSize: 17, fontWeight: FontWeight.w900)),
       ],
     ),
   );
@@ -1852,8 +1879,8 @@ Widget _buildRow(String label, String value, {bool isValueBold = false, Color va
 Widget _buildMiniStat(String label, String value, Color color) {
   return Column(
     children: [
-      Text(value, style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.bold)),
-      Text(label, style: TextStyle(color: Colors.white60, fontSize: 11)),
+      Text(value, style: TextStyle(color: color, fontSize: 24, fontWeight: FontWeight.w900, height: 1.1)),
+      Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xB3F1EDE2), fontSize: 11)),
     ],
   );
 }
@@ -1907,6 +1934,11 @@ Widget _buildWinRateBar(int won, int total) {
     if (stages.isEmpty) return const SizedBox.shrink();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final total = (summary['stats'] ?? {})['totalOpportunities'];
+    // صف واحد متناسق: كل البلاطات نفس الارتفاع والعرض والشكل
+    // والمحاذاة، والعدد له سطر محجوز دائمًا حتى لا تتفاوت
+    // الارتفاعات بين مرحلة لها عدد ومرحلة بلا عدد.
+    final scale =
+        (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 1.35);
     Widget tile(int? stageId, String label, Color color, int? count) {
       final selected = selectedStageId == stageId;
       return Padding(
@@ -1925,7 +1957,9 @@ Widget _buildWinRateBar(int won, int total) {
             },
             borderRadius: BorderRadius.circular(16),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              width: 104 * scale,
+              height: 68 * scale,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
@@ -1937,10 +1971,10 @@ Widget _buildWinRateBar(int won, int total) {
                             .withValues(alpha: 0.6)),
               ),
               child: Column(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Row(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Container(
                         width: 8,
@@ -1949,27 +1983,37 @@ Widget _buildWinRateBar(int won, int total) {
                             BoxDecoration(color: color, shape: BoxShape.circle),
                       ),
                       const SizedBox(width: 6),
-                      Text(label,
-                          style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: selected
-                                  ? const Color(0xFFF1EDE2)
-                                  : AppColors.classicText(isDark))),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(label,
+                              maxLines: 1,
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: selected
+                                      ? const Color(0xFFF1EDE2)
+                                      : AppColors.classicText(isDark))),
+                        ),
+                      ),
                     ],
                   ),
-                  if (count != null) ...[
-                    const SizedBox(height: 2),
-                    Text('$count',
-                        style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w900,
-                            color: selected
-                                ? AppColors.goldLight
-                                : (isDark
-                                    ? AppColors.goldLight
-                                    : AppColors.goldDark))),
-                  ],
+                  const SizedBox(height: 3),
+                  Text(count == null ? '—' : '$count',
+                      maxLines: 1,
+                      style: TextStyle(
+                          fontSize: 16,
+                          height: 1.1,
+                          fontWeight: FontWeight.w900,
+                          color: count == null
+                              ? (selected
+                                  ? const Color(0x80F1EDE2)
+                                  : AppColors.classicText2(isDark))
+                              : (selected
+                                  ? AppColors.goldLight
+                                  : (isDark
+                                      ? AppColors.goldLight
+                                      : AppColors.goldDark)))),
                 ],
               ),
             ),
@@ -1984,6 +2028,7 @@ Widget _buildWinRateBar(int won, int total) {
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             tile(null, 'الكل', AppColors.gold,
                 total == null ? null : int.tryParse(total.toString())),
