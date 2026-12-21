@@ -17,6 +17,13 @@ import '../widgets/app_snackbar.dart';
 import '../widgets/design_kit.dart';
 import 'client_card_screen.dart';
 
+int? _gtAsInt(dynamic v) {
+  if (v is int) return v;
+  if (v is num) return v.toInt();
+  if (v is String) return int.tryParse(v.trim());
+  return null;
+}
+
 /// التكليفات العامة - مهام إدارية بعيدة عن الفرص البيعية
 /// الهدف: تكليف موظف بمهمة عامة مع إشعارات ومتابعة تنفيذ
 class GeneralTasksScreen extends StatefulWidget {
@@ -103,6 +110,91 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
     super.dispose();
   }
 
+  // ── قراءة متسامحة لاستجابات الخادم ومطابقة الهوية ──
+  // الخادم قد يرجع القائمة مباشرة أو مغلفة ({data:[...]} أو
+  // {data:{items:[...]}} إلخ)، والأرقام قد تأتي نصًا، واسم المنشئ قد
+  // يكون الاسم الكامل لا اسم الدخول. أي اختلاف من هؤلاء كان يفرّغ
+  // الشاشة رغم وجود التكليفات.
+  static List<dynamic>? _extractList(dynamic data) {
+    if (data is List) return data;
+    if (data is Map) {
+      for (final key in const [
+        'data',
+        'Data',
+        'items',
+        'Items',
+        'tasks',
+        'Tasks',
+        'results',
+        'Results',
+        'records',
+        'Records',
+      ]) {
+        final v = data[key];
+        if (v is List) return v;
+        if (v is Map) {
+          final nested = _extractList(v);
+          if (nested != null) return nested;
+        }
+      }
+    }
+    return null;
+  }
+
+  static String _normName(dynamic v) => (v?.toString() ?? '')
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .replaceAll('إ', 'ا')
+      .replaceAll('أ', 'ا')
+      .replaceAll('آ', 'ا')
+      .replaceAll('ة', 'ه')
+      .replaceAll('ى', 'ي');
+
+  Set<String> get _myNames => {
+    _normName(widget.username),
+    _normName(_perms.username),
+    _normName(_perms.fullName),
+  }..remove('');
+
+  int? get _myEmployeeId => _currentEmployeeId ?? _perms.employeeId;
+
+  bool _isAssignedToMe(dynamic t) {
+    final assignedId = _gtAsInt(
+      t['AssignedTo'] ?? t['AssignedToId'] ?? t['EmployeeID'],
+    );
+    if (assignedId != null && _myEmployeeId != null) {
+      return assignedId == _myEmployeeId;
+    }
+    final name = _normName(t['AssignedToName']);
+    return name.isNotEmpty && _myNames.contains(name);
+  }
+
+  bool _isCreatedByMe(dynamic t) {
+    final creatorId = _gtAsInt(
+      t['CreatedById'] ?? t['CreatedByID'] ?? t['CreatorId'],
+    );
+    if (creatorId != null &&
+        (creatorId == widget.userId || creatorId == _myEmployeeId)) {
+      return true;
+    }
+    final name = _normName(t['CreatedBy'] ?? t['CreatedByName']);
+    return name.isNotEmpty && _myNames.contains(name);
+  }
+
+  static String _statusOf(dynamic t) =>
+      (t['Status']?.toString() ?? '').trim().toLowerCase();
+  static bool _isCompleted(dynamic t) => const {
+    'completed',
+    'complete',
+    'done',
+    'مكتملة',
+    'مكتمل',
+  }.contains(_statusOf(t));
+  static bool _isCancelled(dynamic t) =>
+      const {'cancelled', 'canceled', 'ملغاة', 'ملغي'}.contains(_statusOf(t));
+  static bool _isOpen(dynamic t) => !_isCompleted(t) && !_isCancelled(t);
+
   Future<void> _init() async {
     // إنشاء سريع مربوط مسبقًا: الربط مضبوط ونموذج الإنشاء مفتوح من البداية
     if (widget.presetLinkedType != null && widget.presetLinkedId != null) {
@@ -136,7 +228,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
     final id = widget.initialTaskId!;
     dynamic found;
     for (final t in [..._allTasks, ..._mentions]) {
-      if (t['TaskID'] == id) {
+      if (_gtAsInt(t['TaskID']) == id) {
         found = t;
         break;
       }
@@ -155,8 +247,8 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
         headers: SessionService.instance.authHeaders,
       );
       if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        if (data is List && mounted) setState(() => _mentions = data);
+        final list = _extractList(jsonDecode(res.body));
+        if (list != null && mounted) setState(() => _mentions = list);
       }
     } catch (_) {}
   }
@@ -169,7 +261,12 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
-        _currentEmployeeId = data['employeeID'] as int?;
+        final map = data is Map
+            ? (data['data'] is Map ? data['data'] as Map : data)
+            : const {};
+        _currentEmployeeId = _gtAsInt(
+          map['employeeID'] ?? map['employeeId'] ?? map['EmployeeID'],
+        );
         if (_currentEmployeeId == null && _canCreateGeneralTasks) {
           _activeTab = 'all';
         }
@@ -184,8 +281,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
         headers: SessionService.instance.authHeaders,
       );
       if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        if (data is List) _employees = data;
+        _employees = _extractList(jsonDecode(res.body)) ?? _employees;
       }
     } catch (_) {}
   }
@@ -197,8 +293,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
         headers: SessionService.instance.authHeaders,
       );
       if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        if (data is List) _taskTypes = data;
+        _taskTypes = _extractList(jsonDecode(res.body)) ?? _taskTypes;
       }
     } catch (_) {}
   }
@@ -208,19 +303,38 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
     // تبقى ظاهرة حتى تصل النتيجة، وعند الفشل يظهر شريط الخطأ فوقها.
     if (mounted && _allTasks.isEmpty) setState(() => _loading = true);
     String? error;
+    List<dynamic>? tasks;
     try {
+      // اسم المستخدم قد يحوي مسافات/عربيًا؛ بلا ترميز يصل الخادم اسمًا
+      // مشوّهًا فيرجع قائمة فارغة رغم وجود التكليفات.
+      final uri = Uri.parse('$baseUrl/api/tasks/general')
+          .replace(queryParameters: {'userName': widget.username});
       final res = await http.get(
-        Uri.parse('$baseUrl/api/tasks/general?userName=${widget.username}'),
+        uri,
         headers: SessionService.instance.authHeaders,
       );
       if (res.statusCode != 200) {
         error = 'تعذر تحميل التكليفات (رمز الحالة: ${res.statusCode})';
       } else {
-        final data = jsonDecode(res.body);
-        if (data is List) {
-          _allTasks = data;
-        } else {
+        tasks = _extractList(jsonDecode(res.body));
+        if (tasks == null) {
           error = 'تعذر تحميل التكليفات: استجابة غير متوقعة من الخادم';
+        }
+      }
+      // للمخوّلين الذين يرون «كل التكليفات»: إن رجع النطاق باسم
+      // المستخدم فارغًا، أعد الجلب بلا نطاق — فقد يكون الخادم يقصر
+      // النتيجة على المكلف به وحده فيخفي ما أنشأه لغيره.
+      if (error == null &&
+          tasks != null &&
+          tasks.isEmpty &&
+          _canCreateGeneralTasks) {
+        final res2 = await http.get(
+          Uri.parse('$baseUrl/api/tasks/general'),
+          headers: SessionService.instance.authHeaders,
+        );
+        if (res2.statusCode == 200) {
+          final wider = _extractList(jsonDecode(res2.body));
+          if (wider != null && wider.isNotEmpty) tasks = wider;
         }
       }
     } catch (e) {
@@ -229,27 +343,46 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
     }
     if (!mounted) return;
     setState(() {
+      if (tasks != null) _allTasks = tasks;
       _loading = false;
       _loadError = error;
+      _widenToVisibleTab();
     });
   }
 
-  List<dynamic> get _assignedToMe => _currentEmployeeId != null
-      ? _allTasks.where((t) => t['AssignedTo'] == _currentEmployeeId).toList()
-      : [];
-  List<dynamic> get _createdByMe => _allTasks
-      .where(
-        (t) =>
-            (t['CreatedBy']?.toString() ?? '').toLowerCase() ==
-            widget.username.toLowerCase(),
-      )
-      .toList();
+  // إن كان التبويب/الفلتر الحالي فارغًا رغم وجود تكليفات مرجعة وبلا
+  // بحث، انتقل لتبويب فيه بيانات حتى لا تبدو الصفحة فارغة. لا يتدخل
+  // في اختيار يدوي لاحق لأن البحث/التبويب عندها قصد المستخدم.
+  void _widenToVisibleTab() {
+    if (_allTasks.isEmpty || _searchText.trim().isNotEmpty) return;
+    if (_filteredTasks.isNotEmpty) return;
+    // جرّب أولًا إلغاء فلتر الحالة في نفس التبويب
+    if (_statusFilter != 'all') {
+      final saved = _statusFilter;
+      _statusFilter = 'all';
+      if (_filteredTasks.isNotEmpty) return;
+      _statusFilter = saved;
+    }
+    for (final tab in const ['created', 'mine', 'all', 'completed']) {
+      if (tab == 'all' && !_canCreateGeneralTasks) continue;
+      final savedTab = _activeTab;
+      final savedStatus = _statusFilter;
+      _activeTab = tab;
+      _statusFilter = 'all';
+      if (_filteredTasks.isNotEmpty) return;
+      _activeTab = savedTab;
+      _statusFilter = savedStatus;
+    }
+  }
+
+  List<dynamic> get _assignedToMe => _allTasks.where(_isAssignedToMe).toList();
+  List<dynamic> get _createdByMe => _allTasks.where(_isCreatedByMe).toList();
 
   // متأخرة في ملخص الهيدر — نفس تعريف الشاشة الأصلية حرفيًا.
   int get _overdueCount => _allTasks
       .where(
         (t) =>
-            t['Status'] != 'Completed' &&
+            _isOpen(t) &&
             DateTime.tryParse(t['DueDate']?.toString() ?? '') != null &&
             DateTime.tryParse(t['DueDate'].toString())!
                 .isBefore(DateTime.now()),
@@ -261,8 +394,9 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
   List<dynamic> get _completedUnion {
     final byId = <int, dynamic>{};
     for (final t in [..._assignedToMe, ..._createdByMe]) {
-      if (t['Status'] == 'Completed' && t['TaskID'] != null) {
-        byId[t['TaskID'] as int] = t;
+      final id = _gtAsInt(t['TaskID']);
+      if (_isCompleted(t) && id != null) {
+        byId[id] = t;
       }
     }
     final list = byId.values.toList();
@@ -314,13 +448,8 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
     }
 
     query = switch (_statusFilter) {
-      'completed' => query.where((t) => t['Status'] == 'Completed').toList(),
-      'open' =>
-        query
-            .where(
-              (t) => t['Status'] != 'Completed' && t['Status'] != 'Cancelled',
-            )
-            .toList(),
+      'completed' => query.where(_isCompleted).toList(),
+      'open' => query.where(_isOpen).toList(),
       _ => query,
     };
 
@@ -335,8 +464,8 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
     }
 
     query.sort((a, b) {
-      final aCompleted = a['Status'] == 'Completed' ? 1 : 0;
-      final bCompleted = b['Status'] == 'Completed' ? 1 : 0;
+      final aCompleted = _isCompleted(a) ? 1 : 0;
+      final bCompleted = _isCompleted(b) ? 1 : 0;
       if (aCompleted != bCompleted) return aCompleted - bCompleted;
       final da =
           DateTime.tryParse(a['DueDate']?.toString() ?? '') ?? DateTime.now();
@@ -354,8 +483,23 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
       _searchText = '';
       _searchCtrl.clear();
       _statusFilter = 'all';
+      if (_canCreateGeneralTasks) _activeTab = 'all';
+      _widenToVisibleTab();
     });
   }
+
+  String get _activeTabLabel => switch (_activeTab) {
+    'created' => 'المرسلة مني',
+    'all' => 'كل التكليفات',
+    'mentions' => 'إشاراتي',
+    'completed' => 'المكتملة',
+    _ => 'المطلوبة مني',
+  };
+  String get _statusFilterLabel => switch (_statusFilter) {
+    'open' => 'المفتوحة',
+    'completed' => 'المكتملة',
+    _ => 'الكل',
+  };
 
   Future<bool> _saveGeneralTask() async {
     if (_selectedAssignedTo == null || _selectedAssignedTo! <= 0) {
@@ -431,12 +575,8 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
         // إن لم تطابق بيانات الخادم اسم المنشئ مع اسم المستخدم فتبويب
         // «المرسلة مني» يبقى فارغًا رغم وجود التكليف؛ عندها اعرض
         // «كل التكليفات» للمخوّلين حتى لا تختفي النتيجة عن المنشئ.
-        if (mounted &&
-            _loadError == null &&
-            _createdByMe.isEmpty &&
-            _allTasks.isNotEmpty &&
-            _canCreateGeneralTasks) {
-          setState(() => _activeTab = 'all');
+        if (mounted && _loadError == null && _allTasks.isNotEmpty) {
+          setState(_widenToVisibleTab);
         }
       }
     } catch (e) {
@@ -561,12 +701,9 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
   }
 
   // ── أدوار العارض على تكليف بعينه (مرآة بلازور) ──
-  bool _isAssigneeOf(dynamic task) =>
-      _currentEmployeeId != null && task['AssignedTo'] == _currentEmployeeId;
+  bool _isAssigneeOf(dynamic task) => _isAssignedToMe(task);
   bool _canAdminister(dynamic task) =>
-      _canCreateGeneralTasks ||
-      (task['CreatedBy']?.toString() ?? '').toLowerCase() ==
-          widget.username.toLowerCase();
+      _canCreateGeneralTasks || _isCreatedByMe(task);
 
   String _linkTypeLabel(String? t) => switch (t) {
     'Invoice' => 'فاتورة',
@@ -782,8 +919,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
   }
 
   bool _isOverdue(dynamic task) =>
-      task['Status'] != 'Completed' &&
-      task['Status'] != 'Cancelled' &&
+      _isOpen(task) &&
       DateTime.tryParse(task['DueDate']?.toString() ?? '') != null &&
       DateTime.tryParse(task['DueDate'].toString())!.isBefore(DateTime.now());
 
@@ -1069,7 +1205,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
   List<_PickOption<int>> get _employeeOptions => _employees
       .map(
         (e) => _PickOption<int>(
-          (e['EmployeeID'] ?? e['EmployeeId']) as int?,
+          _gtAsInt(e['EmployeeID'] ?? e['EmployeeId']),
           '${e['FullName'] ?? ''}',
         ),
       )
@@ -1079,7 +1215,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
     const _PickOption<int>(null, '—'),
     ..._taskTypes.map(
       (tt) => _PickOption<int>(
-        (tt['TaskTypeID'] ?? tt['TaskTypeId']) as int?,
+        _gtAsInt(tt['TaskTypeID'] ?? tt['TaskTypeId']),
         '${tt['TaskTypeNameAr'] ?? tt['TaskTypeName'] ?? ''}',
       ),
     ),
@@ -1457,8 +1593,8 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
   // أيضًا): المكلف/النوع/الوصف/الأولوية/التاريخ/الربط عبر PUT /:id.
   // تبقى الورقة مفتوحة عند فشل الحفظ حتى لا يضيع الإدخال. ──
   Future<void> _showEditTask(dynamic task) async {
-    int? assignedTo = task['AssignedTo'] as int?;
-    int? typeId = task['TaskTypeID'] as int?;
+    int? assignedTo = _gtAsInt(task['AssignedTo']);
+    int? typeId = _gtAsInt(task['TaskTypeID']);
     String priority = switch (task['Priority']) {
       'High' => 'High',
       'Low' => 'Low',
@@ -2060,7 +2196,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
             const SizedBox(height: 14),
             _TaskThread(
               key: ValueKey('thread-${current['TaskID']}'),
-              taskId: current['TaskID'] as int,
+              taskId: _gtAsInt(current['TaskID']) ?? 0,
               employees: _employees,
               currentUsername: widget.username,
             ),
@@ -2928,7 +3064,9 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'التكليفات العامة هي مهام إدارية بعيدة عن الفرص البيعية',
+            'التبويب الحالي: $_activeTabLabel • الحالة: $_statusFilterLabel'
+            '${_searchText.trim().isEmpty ? '' : ' • البحث: «${_searchText.trim()}»'}'
+            '\nإجمالي التكليفات المرجعة من الخادم: ${_allTasks.length}',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: AppType.caption,
@@ -2951,7 +3089,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
             label: const Flexible(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text('مسح الفلاتر', maxLines: 1),
+                child: Text('عرض كل التكليفات', maxLines: 1),
               ),
             ),
           ),
@@ -3243,7 +3381,7 @@ class _TaskThreadState extends State<_TaskThread> {
           final media = MediaQuery.of(sheetCtx);
           final q = query.trim().toLowerCase();
           final visible = widget.employees.where((e) {
-            final id = (e['EmployeeID'] ?? e['EmployeeId']) as int?;
+            final id = _gtAsInt(e['EmployeeID'] ?? e['EmployeeId']);
             if (id == null) return false;
             return q.isEmpty ||
                 '${e['FullName'] ?? ''}'.toLowerCase().contains(q);
@@ -3360,8 +3498,9 @@ class _TaskThreadState extends State<_TaskThread> {
                                 horizontal: 8,
                               ),
                               children: visible.map((e) {
-                                final id =
-                                    (e['EmployeeID'] ?? e['EmployeeId']) as int;
+                                final id = _gtAsInt(
+                                  e['EmployeeID'] ?? e['EmployeeId'],
+                                )!;
                                 return CheckboxListTile(
                                   dense: true,
                                   value: selected.contains(id),
