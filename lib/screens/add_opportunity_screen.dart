@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 import '../core/network/api_client.dart';
@@ -14,6 +13,7 @@ import '../services/permission_service.dart';
 import '../widgets/design_kit.dart';
 import '../services/theme_service.dart';
 import '../widgets/speech_text_field.dart';
+import '../services/app_haptics.dart';
 
 class AddOpportunityScreen extends StatefulWidget {
   final int userId;
@@ -28,8 +28,7 @@ class AddOpportunityScreen extends StatefulWidget {
   });
 
   @override
-  State<AddOpportunityScreen> createState() =>
-      _AddOpportunityScreenState();
+  State<AddOpportunityScreen> createState() => _AddOpportunityScreenState();
 }
 
 class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
@@ -105,6 +104,22 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
   Color get _surfaceColor => AppColors.card(_isDark);
   Color get _textColor => AppColors.text(_isDark);
   Color get _secondaryTextColor => AppColors.textSecondary(_isDark);
+
+  // ألوان نص/سطح صريحة مقترنة (نفس معاملة إضافة ليد): لا نص يرث
+  // لون الثيم فوق سطح مثبّت يدويًا، فلا يختفي نص القوائم في أي وضع.
+  static const _cream = Color(0xFFF1EDE2);
+  static const _navyInk = Color(0xFF102139);
+  static const _darkSurface = Color(0xFF172B49);
+
+  Color get _ink => _isDark ? _cream : _navyInk;
+  Color get _inkSoft =>
+      _isDark ? const Color(0xFFC9D2E0) : const Color(0xFF51617A);
+  Color get _fieldFill => _isDark ? _darkSurface : Colors.white;
+  Color get _outline => _isDark
+      ? Colors.white.withValues(alpha: 0.18)
+      : _navyInk.withValues(alpha: 0.18);
+  Color get _errorInk => _isDark ? const Color(0xFFFF9E8A) : AppColors.error;
+  Color get _goldInk => _isDark ? AppColors.goldLight : AppColors.goldDark;
 
   @override
   void initState() {
@@ -229,17 +244,19 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
     }
 
     try {
-      final List<dynamic> results = await Future.wait<dynamic>(<Future<dynamic>>[
-        _fetchSources(),
-        _fetchStages(),
-        _fetchStatuses(),
-        _fetchAdTypes(),
-        _fetchCategories(),
-        _fetchEmployees(),
-        _fetchLostReasons(),
-        _fetchTaskTypes(),
-        _fetchCurrentEmployee(),
-      ]);
+      final List<dynamic> results = await Future.wait<dynamic>(
+        <Future<dynamic>>[
+          _fetchSources(),
+          _fetchStages(),
+          _fetchStatuses(),
+          _fetchAdTypes(),
+          _fetchCategories(),
+          _fetchEmployees(),
+          _fetchLostReasons(),
+          _fetchTaskTypes(),
+          _fetchCurrentEmployee(),
+        ],
+      );
 
       if (!mounted) return;
 
@@ -302,95 +319,112 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
     final Map<String, dynamic> opportunity = widget.opportunityToEdit!;
 
     _clientFound = true;
-    _existingClientId = _readIntFrom(
-      opportunity,
-      <String>['PartyID', 'PartyId', 'partyId'],
-    );
+    _existingClientId = _readIntFrom(opportunity, <String>[
+      'PartyID',
+      'PartyId',
+      'partyId',
+    ]);
 
-    _clientNameController.text = _readStringFrom(
-      opportunity,
-      <String>['ClientName', 'PartyName', 'clientName', 'partyName'],
-    );
-    _phone1Controller.text = _readStringFrom(
-      opportunity,
-      <String>['Phone1', 'Phone', 'phone1', 'phone'],
-    );
-    _phone2Controller.text = _readStringFrom(
-      opportunity,
-      <String>['Phone2', 'phone2'],
-    );
-    _addressController.text = _readStringFrom(
-      opportunity,
-      <String>['Address', 'address'],
-    );
-    _emailController.text = _readStringFrom(
-      opportunity,
-      <String>['Email', 'email'],
-    );
-    _interestedProductController.text = _readStringFrom(
-      opportunity,
-      <String>['InterestedProduct', 'interestedProduct'],
-    );
-    _expectedValueController.text = _readStringFrom(
-      opportunity,
-      <String>['ExpectedValue', 'expectedValue'],
-    );
-    _locationController.text = _readStringFrom(
-      opportunity,
-      <String>['Location', 'location'],
-    );
-    _summaryController.text = _readStringFrom(
-      opportunity,
-      <String>['Summary', 'summary', 'Notes', 'notes'],
-    );
-    _notesController.text = _readStringFrom(
-      opportunity,
-      <String>['AdditionalNotes', 'additionalNotes'],
-    );
-    _guidanceController.text = _readStringFrom(
-      opportunity,
-      <String>['Guidance', 'guidance'],
-    );
-    _lostNotesController.text = _readStringFrom(
-      opportunity,
-      <String>['LostNotes', 'lostNotes'],
-    );
+    _clientNameController.text = _readStringFrom(opportunity, <String>[
+      'ClientName',
+      'PartyName',
+      'clientName',
+      'partyName',
+    ]);
+    _phone1Controller.text = _readStringFrom(opportunity, <String>[
+      'Phone1',
+      'Phone',
+      'phone1',
+      'phone',
+    ]);
+    _phone2Controller.text = _readStringFrom(opportunity, <String>[
+      'Phone2',
+      'phone2',
+    ]);
+    _addressController.text = _readStringFrom(opportunity, <String>[
+      'Address',
+      'address',
+    ]);
+    _emailController.text = _readStringFrom(opportunity, <String>[
+      'Email',
+      'email',
+    ]);
+    _interestedProductController.text = _readStringFrom(opportunity, <String>[
+      'InterestedProduct',
+      'interestedProduct',
+    ]);
+    _expectedValueController.text = _readStringFrom(opportunity, <String>[
+      'ExpectedValue',
+      'expectedValue',
+    ]);
+    _locationController.text = _readStringFrom(opportunity, <String>[
+      'Location',
+      'location',
+    ]);
+    _summaryController.text = _readStringFrom(opportunity, <String>[
+      'Summary',
+      'summary',
+      'Notes',
+      'notes',
+    ]);
+    _notesController.text = _readStringFrom(opportunity, <String>[
+      'AdditionalNotes',
+      'additionalNotes',
+    ]);
+    _guidanceController.text = _readStringFrom(opportunity, <String>[
+      'Guidance',
+      'guidance',
+    ]);
+    _lostNotesController.text = _readStringFrom(opportunity, <String>[
+      'LostNotes',
+      'lostNotes',
+    ]);
 
-    selectedSourceId = _readIntFrom(
-      opportunity,
-      <String>['SourceID', 'SourceId', 'sourceId'],
-    );
-    selectedStageId = _readIntFrom(
-      opportunity,
-      <String>['StageID', 'StageId', 'stageId'],
-    );
-    selectedStatusId = _readIntFrom(
-      opportunity,
-      <String>['StatusID', 'StatusId', 'statusId'],
-    );
-    selectedAdTypeId = _readIntFrom(
-      opportunity,
-      <String>['AdTypeID', 'AdTypeId', 'adTypeId'],
-    );
-    selectedCategoryId = _readIntFrom(
-      opportunity,
-      <String>['CategoryID', 'CategoryId', 'categoryId'],
-    );
-    selectedEmployeeId = _readIntFrom(
-          opportunity,
-          <String>['EmployeeID', 'EmployeeId', 'employeeId'],
-        ) ??
+    selectedSourceId = _readIntFrom(opportunity, <String>[
+      'SourceID',
+      'SourceId',
+      'sourceId',
+    ]);
+    selectedStageId = _readIntFrom(opportunity, <String>[
+      'StageID',
+      'StageId',
+      'stageId',
+    ]);
+    selectedStatusId = _readIntFrom(opportunity, <String>[
+      'StatusID',
+      'StatusId',
+      'statusId',
+    ]);
+    selectedAdTypeId = _readIntFrom(opportunity, <String>[
+      'AdTypeID',
+      'AdTypeId',
+      'adTypeId',
+    ]);
+    selectedCategoryId = _readIntFrom(opportunity, <String>[
+      'CategoryID',
+      'CategoryId',
+      'categoryId',
+    ]);
+    selectedEmployeeId =
+        _readIntFrom(opportunity, <String>[
+          'EmployeeID',
+          'EmployeeId',
+          'employeeId',
+        ]) ??
         selectedEmployeeId;
-    selectedLostReasonId = _readIntFrom(
-      opportunity,
-      <String>['LostReasonID', 'LostReasonId', 'lostReasonId'],
-    );
-    selectedTaskTypeId = _readIntFrom(
-      opportunity,
-      <String>['TaskTypeID', 'TaskTypeId', 'taskTypeId'],
-    );
+    selectedLostReasonId = _readIntFrom(opportunity, <String>[
+      'LostReasonID',
+      'LostReasonId',
+      'lostReasonId',
+    ]);
+    selectedTaskTypeId = _readIntFrom(opportunity, <String>[
+      'TaskTypeID',
+      'TaskTypeId',
+      'taskTypeId',
+    ]);
 
-    selectedFirstContactDate = _readDate(
+    selectedFirstContactDate =
+        _readDate(
           opportunity['FirstContactDate'] ?? opportunity['firstContactDate'],
         ) ??
         selectedFirstContactDate;
@@ -452,19 +486,19 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           ? decoded
           : Map<String, dynamic>.from(decoded as Map);
 
-      if (!mounted || _phone1Controller.text.replaceAll(RegExp(r'\D'), '') != phone) {
+      if (!mounted ||
+          _phone1Controller.text.replaceAll(RegExp(r'\D'), '') != phone) {
         return;
       }
 
       final bool found = data['found'] == true && data['client'] is Map;
       setState(() {
         if (found) {
-          final Map<String, dynamic> client =
-              Map<String, dynamic>.from(data['client'] as Map);
-          _clientFound = true;
-          _existingClientId = _readInt(
-            client['PartyID'] ?? client['PartyId'],
+          final Map<String, dynamic> client = Map<String, dynamic>.from(
+            data['client'] as Map,
           );
+          _clientFound = true;
+          _existingClientId = _readInt(client['PartyID'] ?? client['PartyId']);
           _clientNameController.text =
               (client['PartyName'] ?? client['ClientName'] ?? '').toString();
           _phone2Controller.text = (client['Phone2'] ?? '').toString();
@@ -486,8 +520,10 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
       });
     } catch (error) {
       if (mounted) {
-        _showSnack('تعذر التحقق من رقم الهاتف. يمكنك استكمال البيانات.',
-            isError: true);
+        _showSnack(
+          'تعذر التحقق من رقم الهاتف. يمكنك استكمال البيانات.',
+          isError: true,
+        );
       }
     } finally {
       if (mounted) setState(() => _isSearchingClient = false);
@@ -496,7 +532,8 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
 
   Future<void> _pickFirstContactDate() async {
     final DateTime today = DateUtils.dateOnly(DateTime.now());
-    final DateTime initial = selectedFirstContactDate == null ||
+    final DateTime initial =
+        selectedFirstContactDate == null ||
             selectedFirstContactDate!.isAfter(today)
         ? today
         : DateUtils.dateOnly(selectedFirstContactDate!);
@@ -519,8 +556,8 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
 
   Future<void> _pickFollowUpDate() async {
     final DateTime today = DateUtils.dateOnly(DateTime.now());
-    final DateTime initial = selectedFollowUpDate == null ||
-            selectedFollowUpDate!.isBefore(today)
+    final DateTime initial =
+        selectedFollowUpDate == null || selectedFollowUpDate!.isBefore(today)
         ? today.add(const Duration(days: 1))
         : DateUtils.dateOnly(selectedFollowUpDate!);
 
@@ -538,8 +575,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
 
     final TimeOfDay? time = await showTimePicker(
       context: context,
-      initialTime:
-          selectedFollowUpTime ?? const TimeOfDay(hour: 10, minute: 0),
+      initialTime: selectedFollowUpTime ?? const TimeOfDay(hour: 10, minute: 0),
       helpText: 'اختيار وقت المتابعة',
       cancelText: 'إلغاء',
       confirmText: 'اختيار',
@@ -558,9 +594,12 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
     return Theme(
       data: Theme.of(context).copyWith(
         colorScheme: Theme.of(context).colorScheme.copyWith(
-              primary: AppColors.navy,
-              secondary: AppColors.gold,
-            ),
+          primary: _isDark ? AppColors.gold : AppColors.navy,
+          onPrimary: _isDark ? AppColors.navy : Colors.white,
+          secondary: AppColors.gold,
+          surface: _fieldFill,
+          onSurface: _ink,
+        ),
       ),
       child: child!,
     );
@@ -730,7 +769,8 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           ? null
           : (taskTypeOverride ?? selectedTaskTypeId),
       'interestedProduct': _interestedProductController.text.trim(),
-      'expectedValue': double.tryParse(
+      'expectedValue':
+          double.tryParse(
             _expectedValueController.text.replaceAll(',', '').trim(),
           ) ??
           0,
@@ -755,8 +795,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
     final int stage = stageOverride ?? selectedStageId!;
     final bool stageIsLost = stage == 4 || stage == 5;
     final bool stageIsClosed = stage == 3 || stage == 4 || stage == 5;
-    final DateTime? followUp =
-        stageIsClosed ? null : _buildFollowUpDateTime();
+    final DateTime? followUp = stageIsClosed ? null : _buildFollowUpDateTime();
 
     return <String, dynamic>{
       'isNewClient': _existingClientId == null,
@@ -774,7 +813,8 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
       'statusId': selectedStatusId,
       'taskTypeId': stageIsClosed ? null : selectedTaskTypeId,
       'interestedProduct': _interestedProductController.text.trim(),
-      'expectedValue': double.tryParse(
+      'expectedValue':
+          double.tryParse(
             _expectedValueController.text.replaceAll(',', '').trim(),
           ) ??
           0,
@@ -799,10 +839,11 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
   int? _opportunityIdFromEdit() {
     final Map<String, dynamic>? data = widget.opportunityToEdit;
     if (data == null) return null;
-    return _readIntFrom(
-      data,
-      <String>['OpportunityID', 'OpportunityId', 'opportunityId'],
-    );
+    return _readIntFrom(data, <String>[
+      'OpportunityID',
+      'OpportunityId',
+      'opportunityId',
+    ]);
   }
 
   int? _extractCreatedOpportunityId(dynamic decoded) {
@@ -840,6 +881,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
       context: context,
       builder: (BuildContext dialogContext) {
         return AlertDialog(
+          backgroundColor: _fieldFill,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
@@ -861,9 +903,10 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               Expanded(
                 child: Text(
                   'إرسال طلب اعتماد الإغلاق',
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 17,
+                    color: _ink,
                   ),
                 ),
               ),
@@ -871,17 +914,17 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           ),
           content: Text(
             'تحويل الفرصة إلى خسارة أو غير مهتم يحتاج اعتماد الإدارة. سيتم حفظ البيانات وإرسال طلب الاعتماد مع سبب الإغلاق.',
-            style: GoogleFonts.cairo(height: 1.6),
+            style: TextStyle(height: 1.6, color: _inkSoft),
           ),
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text('رجوع', style: GoogleFonts.cairo()),
+              child: Text('رجوع', style: TextStyle()),
             ),
             FilledButton.icon(
               onPressed: () => Navigator.pop(dialogContext, true),
               icon: const Icon(Icons.send_rounded, size: 18),
-              label: Text('إرسال الطلب', style: GoogleFonts.cairo()),
+              label: Text('إرسال الطلب', style: TextStyle()),
             ),
           ],
         );
@@ -908,11 +951,17 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
 
   Future<void> _submitForm() async {
     FocusManager.instance.primaryFocus?.unfocus();
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    if (!_validateWorkflow()) return;
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      AppHaptics.selection();
+      return;
+    }
+    if (!_validateWorkflow()) {
+      AppHaptics.selection();
+      return;
+    }
+    AppHaptics.tap();
 
-    final bool requiresApproval =
-        _isLostStage && !_canDirectCloseOpportunity;
+    final bool requiresApproval = _isLostStage && !_canDirectCloseOpportunity;
     if (requiresApproval && !await _confirmClosureRequest()) return;
 
     setState(() => _isLoading = true);
@@ -944,8 +993,9 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
             );
           }
 
-          final dynamic requestData =
-              await _requestClosureApproval(opportunityId);
+          final dynamic requestData = await _requestClosureApproval(
+            opportunityId,
+          );
           if (!_isSuccessful(requestData)) {
             throw StateError(
               _responseMessage(requestData, 'تعذر إرسال طلب الاعتماد'),
@@ -953,10 +1003,12 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           }
 
           if (!mounted) return;
-          _showSnack(_responseMessage(
-            requestData,
-            'تم حفظ التعديلات وإرسال طلب الاعتماد',
-          ));
+          _showSnack(
+            _responseMessage(
+              requestData,
+              'تم حفظ التعديلات وإرسال طلب الاعتماد',
+            ),
+          );
           Navigator.pop(context, true);
           return;
         }
@@ -979,16 +1031,11 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
       if (requiresApproval) {
         final response = await _api.post(
           '/api/interactions/create',
-          body: _buildCreateBody(
-            stageOverride: 1,
-            includeClosureData: false,
-          ),
+          body: _buildCreateBody(stageOverride: 1, includeClosureData: false),
         );
         final dynamic createdData = _api.decode(response);
         if (!_isSuccessful(createdData)) {
-          throw StateError(
-            _responseMessage(createdData, 'تعذر إنشاء الفرصة'),
-          );
+          throw StateError(_responseMessage(createdData, 'تعذر إنشاء الفرصة'));
         }
 
         final int? opportunityId = _extractCreatedOpportunityId(createdData);
@@ -998,8 +1045,9 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           );
         }
 
-        final dynamic requestData =
-            await _requestClosureApproval(opportunityId);
+        final dynamic requestData = await _requestClosureApproval(
+          opportunityId,
+        );
         if (!_isSuccessful(requestData)) {
           throw StateError(
             _responseMessage(requestData, 'تعذر إرسال طلب الاعتماد'),
@@ -1007,10 +1055,9 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
         }
 
         if (!mounted) return;
-        _showSnack(_responseMessage(
-          requestData,
-          'تم إنشاء الفرصة وإرسال طلب الاعتماد',
-        ));
+        _showSnack(
+          _responseMessage(requestData, 'تم إنشاء الفرصة وإرسال طلب الاعتماد'),
+        );
         Navigator.pop(context, true);
         return;
       }
@@ -1054,13 +1101,12 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               Expanded(
                 child: Text(
                   message,
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
+                  style: TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
             ],
           ),
-          backgroundColor:
-              isError ? AppColors.error : AppColors.success,
+          backgroundColor: isError ? AppColors.error : AppColors.success,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
@@ -1074,64 +1120,256 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: AppColors.background(_isDark),
+        backgroundColor: AppColors.classicBg(_isDark),
+        resizeToAvoidBottomInset: true,
         appBar: _buildAppBar(),
+        // شريط حفظ/إلغاء ثابت يرتفع فوق الكيبورد؛ يختفي أثناء
+        // التحميل/الخطأ لأن النموذج نفسه غير معروض حينها.
+        bottomNavigationBar: (_isLoadingData || _loadError != null)
+            ? null
+            : _buildActionBar(),
         body: _buildBody(),
       ),
     );
   }
 
+  // هيدر كحلي متدرج مدمج زي إضافة ليد/تفاصيل الليد.
   PreferredSizeWidget _buildAppBar() {
     return AppBar(
-      backgroundColor: AppColors.navy,
-      foregroundColor: Colors.white,
+      toolbarHeight: 74,
+      titleSpacing: 8,
+      backgroundColor: Colors.transparent,
+      foregroundColor: const Color(0xFFF1EDE2),
       elevation: 0,
-      centerTitle: true,
-      leading: IconButton(
-        tooltip: 'رجوع',
-        onPressed: _isLoading ? null : () => Navigator.pop(context),
-        icon: const Icon(Icons.arrow_forward_ios_rounded, size: 20),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
       ),
-      title: Column(
-        mainAxisSize: MainAxisSize.min,
+      flexibleSpace: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: AppGradients.identityHeader,
+          ),
+          borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+        ),
+      ),
+      leadingWidth: 64,
+      leading: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 14),
+        child: Center(
+          child: IconButton(
+            tooltip: 'رجوع',
+            onPressed: _isLoading
+                ? null
+                : () {
+                    AppHaptics.tap();
+                    Navigator.pop(context);
+                  },
+            style: IconButton.styleFrom(
+              fixedSize: const Size(40, 40),
+              backgroundColor: Colors.white.withValues(alpha: 0.12),
+              foregroundColor: const Color(0xFFF1EDE2),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: AppColors.gold.withValues(alpha: 0.45)),
+              ),
+            ),
+            icon: const Icon(Icons.arrow_forward_rounded, size: 20),
+          ),
+        ),
+      ),
+      title: Row(
         children: <Widget>[
-          Text(
-            isEdit ? 'تعديل فرصة بيعية' : 'إضافة فرصة بيعية',
-            style: GoogleFonts.cairo(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.gold.withValues(alpha: 0.45)),
+            ),
+            child: const Icon(
+              Icons.trending_up_rounded,
+              color: AppColors.goldLight,
+              size: 20,
             ),
           ),
-          Text(
-            isEdit ? 'تحديث بيانات ومسار الفرصة' : 'تسجيل تواصل وفرصة جديدة',
-            style: GoogleFonts.cairo(
-              fontSize: 10,
-              color: Colors.white70,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  isEdit ? 'تعديل فرصة بيعية' : 'إضافة فرصة بيعية',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 17,
+                    color: Color(0xFFF1EDE2),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  isEdit
+                      ? 'تحديث بيانات ومسار الفرصة'
+                      : 'تسجيل تواصل وفرصة جديدة',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFFD8DEE9),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
       ),
       actions: <Widget>[
         if (!_isLoadingData && !_isLoading)
-          IconButton(
-            tooltip: 'إعادة تحميل القوائم',
-            onPressed: _loadAllData,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-      ],
-      bottom: PreferredSize(
-        preferredSize: const Size.fromHeight(3),
-        child: Container(
-          height: 3,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: <Color>[
-                AppColors.goldDark,
-                AppColors.goldLight,
-                AppColors.goldDark,
-              ],
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 14),
+            child: Center(
+              child: IconButton(
+                tooltip: 'إعادة تحميل القوائم',
+                onPressed: () {
+                  AppHaptics.tap();
+                  _loadAllData();
+                },
+                style: IconButton.styleFrom(
+                  fixedSize: const Size(40, 40),
+                  backgroundColor: Colors.white.withValues(alpha: 0.12),
+                  foregroundColor: AppColors.goldLight,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: AppColors.gold.withValues(alpha: 0.45),
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.refresh_rounded, size: 20),
+              ),
             ),
           ),
+      ],
+    );
+  }
+
+  /// شريط إجراءات ثابت أسفل الشاشة: حفظ واضح + إلغاء هادئ.
+  /// يبقى فوق الكيبورد (Scaffold يرفعه مع resizeToAvoidBottomInset).
+  Widget _buildActionBar() {
+    final bool isApprovalAction = _isLostStage && !_canDirectCloseOpportunity;
+    final String label = _isLoading
+        ? 'جاري الحفظ...'
+        : isApprovalAction
+        ? 'حفظ وإرسال طلب الاعتماد'
+        : isEdit
+        ? 'حفظ التعديلات'
+        : 'حفظ الفرصة';
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        decoration: BoxDecoration(
+          color: AppColors.classicBg(_isDark),
+          border: Border(
+            top: BorderSide(color: AppColors.gold.withValues(alpha: 0.35)),
+          ),
+        ),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              flex: 2,
+              child: SizedBox(
+                height: 52,
+                child: FilledButton.icon(
+                  onPressed: _isLoading ? null : _submitForm,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: isApprovalAction
+                        ? AppStatus.overdue
+                        : AppColors.navy,
+                    foregroundColor: isApprovalAction
+                        ? Colors.white
+                        : AppColors.goldLight,
+                    disabledBackgroundColor:
+                        (isApprovalAction ? AppStatus.overdue : AppColors.navy)
+                            .withValues(alpha: 0.55),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: const BorderSide(color: AppColors.gold),
+                    ),
+                  ),
+                  icon: _isLoading
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.goldLight,
+                          ),
+                        )
+                      : Icon(
+                          isApprovalAction
+                              ? Icons.send_rounded
+                              : Icons.check_circle_rounded,
+                          size: 20,
+                        ),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: SizedBox(
+                height: 52,
+                child: OutlinedButton(
+                  onPressed: _isLoading
+                      ? null
+                      : () {
+                          AppHaptics.selection();
+                          Navigator.pop(context);
+                        },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _isDark
+                        ? AppColors.goldLight
+                        : AppColors.navy,
+                    side: BorderSide(
+                      color: _isDark
+                          ? AppColors.gold.withValues(alpha: 0.5)
+                          : AppColors.navy.withValues(alpha: 0.35),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'إلغاء',
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1155,7 +1393,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           14,
           14,
           14,
-          24 + MediaQuery.paddingOf(context).bottom,
+          24 + MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1170,7 +1408,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                   ? 'العميل المرتبط بالفرصة الحالية'
                   : 'يتم البحث تلقائياً باستخدام رقم الهاتف',
               icon: Icons.person_rounded,
-              accent: AppColors.infoLight,
+              accent: AppColors.gold,
               child: _buildClientSection(),
               animationDelay: 50,
             ),
@@ -1189,7 +1427,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                 title: 'المتابعة القادمة',
                 subtitle: 'نوع المهمة والموعد مطلوبان للمرحلة الحالية',
                 icon: Icons.event_available_rounded,
-                accent: AppColors.success,
+                accent: AppColors.gold,
                 child: _buildFollowUpSection(),
                 animationDelay: 150,
               ),
@@ -1210,12 +1448,37 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               title: 'ملخص التواصل',
               subtitle: 'سجل ما تم وتوجيهات المتابعة باستخدام الكتابة أو الصوت',
               icon: Icons.notes_rounded,
-              accent: AppStatus.editPending,
+              accent: AppColors.gold,
               child: _buildNotesSection(),
               animationDelay: 220,
             ),
-            const SizedBox(height: 22),
-            _buildSubmitButton(),
+            if (_isWonStage) ...<Widget>[
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  const Icon(
+                    Icons.verified_rounded,
+                    color: AppColors.success,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'مرحلة تم البيع تُحفظ مباشرة ولا تحتاج طلب اعتماد.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: _isDark
+                            ? AppColors.successLight
+                            : AppColors.success,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -1253,7 +1516,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               const SizedBox(height: 14),
               Text(
                 'تعذر تحميل بيانات الفرصة',
-                style: GoogleFonts.cairo(
+                style: TextStyle(
                   color: _textColor,
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
@@ -1263,7 +1526,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               Text(
                 _loadError!,
                 textAlign: TextAlign.center,
-                style: GoogleFonts.cairo(
+                style: TextStyle(
                   color: _secondaryTextColor,
                   fontSize: 12,
                   height: 1.5,
@@ -1273,7 +1536,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               FilledButton.icon(
                 onPressed: _loadAllData,
                 icon: const Icon(Icons.refresh_rounded),
-                label: Text('إعادة المحاولة', style: GoogleFonts.cairo()),
+                label: Text('إعادة المحاولة', style: TextStyle()),
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.navy,
                   foregroundColor: Colors.white,
@@ -1287,7 +1550,8 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
   }
 
   Widget _buildHero() {
-    final double expectedValue = double.tryParse(
+    final double expectedValue =
+        double.tryParse(
           _expectedValueController.text.replaceAll(',', '').trim(),
         ) ??
         0;
@@ -1298,10 +1562,11 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: <Color>[AppColors.navy, AppColors.navyLight],
+          colors: AppGradients.identityHeader,
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
         ),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.35)),
         borderRadius: AppRadius.all(AppRadius.xxl),
         boxShadow: <BoxShadow>[
           BoxShadow(
@@ -1352,7 +1617,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                       children: <Widget>[
                         Text(
                           isEdit ? 'الفرصة الحالية' : 'فرصة بيع جديدة',
-                          style: GoogleFonts.cairo(
+                          style: TextStyle(
                             color: Colors.white,
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
@@ -1360,7 +1625,9 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                         ),
                         Text(
                           stageName.isEmpty ? 'حدد مرحلة البيع' : stageName,
-                          style: GoogleFonts.cairo(
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
                             color: AppColors.goldLight,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -1386,10 +1653,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               const SizedBox(height: 18),
               Text(
                 'القيمة المتوقعة',
-                style: GoogleFonts.cairo(
-                  color: Colors.white60,
-                  fontSize: 11,
-                ),
+                style: TextStyle(color: Colors.white60, fontSize: 11),
               ),
               const SizedBox(height: 2),
               Row(
@@ -1399,13 +1663,16 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerRight,
-                      child: Text(
-                        moneyFormat.format(expectedValue),
-                        style: GoogleFonts.cairo(
-                          color: Colors.white,
-                          fontSize: 28,
-                          fontWeight: FontWeight.w900,
-                          height: 1.1,
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          moneyFormat.format(expectedValue),
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 28,
+                            fontWeight: FontWeight.w900,
+                            height: 1.1,
+                          ),
                         ),
                       ),
                     ),
@@ -1415,7 +1682,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                     padding: const EdgeInsets.only(bottom: 3),
                     child: Text(
                       'ج.م',
-                      style: GoogleFonts.cairo(
+                      style: TextStyle(
                         color: AppColors.gold,
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
@@ -1446,7 +1713,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           const SizedBox(width: 5),
           Text(
             label,
-            style: GoogleFonts.cairo(
+            style: TextStyle(
               color: color,
               fontSize: 10,
               fontWeight: FontWeight.w800,
@@ -1479,14 +1746,16 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
     int currentOrder = 0;
     int maxOrder = 1;
     for (final dynamic stage in sortedStages) {
-      final int order = _readInt(stage['StageOrder'] ?? stage['stageOrder']) ?? 0;
+      final int order =
+          _readInt(stage['StageOrder'] ?? stage['stageOrder']) ?? 0;
       if (order > maxOrder) maxOrder = order;
       if (_readInt(stage['StageID'] ?? stage['StageId']) == selectedStageId) {
         currentOrder = order;
       }
     }
-    final double progress =
-        (currentOrder / maxOrder).clamp(0.0, 1.0).toDouble();
+    final double progress = (currentOrder / maxOrder)
+        .clamp(0.0, 1.0)
+        .toDouble();
 
     return Container(
       padding: const EdgeInsets.all(15),
@@ -1502,19 +1771,23 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
             children: <Widget>[
               const Icon(Icons.route_rounded, color: AppColors.gold, size: 20),
               const SizedBox(width: 8),
-              Text(
-                'مسار البيع',
-                style: GoogleFonts.cairo(
-                  color: _textColor,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
+              Expanded(
+                child: Text(
+                  'مسار البيع',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _textColor,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Text(
-                '${(progress * 100).round()}%',
-                style: GoogleFonts.cairo(
-                  color: AppColors.goldDark,
+                '\u2066${(progress * 100).round()}%\u2069',
+                style: TextStyle(
+                  color: _goldInk,
                   fontSize: 12,
                   fontWeight: FontWeight.w900,
                 ),
@@ -1528,8 +1801,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               value: progress,
               minHeight: 7,
               backgroundColor: AppColors.divider(_isDark),
-              valueColor:
-                  const AlwaysStoppedAnimation<Color>(AppColors.gold),
+              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.gold),
             ),
           ),
           const SizedBox(height: 12),
@@ -1537,8 +1809,9 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: sortedStages.map<Widget>((dynamic stage) {
-                final int? stageId =
-                    _readInt(stage['StageID'] ?? stage['StageId']);
+                final int? stageId = _readInt(
+                  stage['StageID'] ?? stage['StageId'],
+                );
                 final int order =
                     _readInt(stage['StageOrder'] ?? stage['stageOrder']) ?? 0;
                 final bool selected = stageId == selectedStageId;
@@ -1550,7 +1823,12 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                 return Padding(
                   padding: const EdgeInsets.only(left: 8),
                   child: InkWell(
-                    onTap: _isLoading ? null : () => _onStageChanged(stageId),
+                    onTap: _isLoading
+                        ? null
+                        : () {
+                            AppHaptics.selection();
+                            _onStageChanged(stageId);
+                          },
                     borderRadius: BorderRadius.circular(12),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 220),
@@ -1562,15 +1840,15 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                         color: selected
                             ? stageColor
                             : completed
-                                ? stageColor.withValues(alpha: 0.16)
-                                : AppColors.inputFill(_isDark),
+                            ? stageColor.withValues(alpha: 0.16)
+                            : _fieldFill,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
                           color: selected
                               ? stageColor
                               : completed
-                                  ? stageColor.withValues(alpha: 0.35)
-                                  : AppColors.divider(_isDark),
+                              ? stageColor.withValues(alpha: 0.35)
+                              : AppColors.divider(_isDark),
                         ),
                       ),
                       child: Row(
@@ -1585,19 +1863,18 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                             const SizedBox(width: 5),
                           ],
                           Text(
-                            (stage['StageNameAr'] ??
-                                    stage['StageName'] ??
-                                    '')
+                            (stage['StageNameAr'] ?? stage['StageName'] ?? '')
                                 .toString(),
-                            style: GoogleFonts.cairo(
+                            style: TextStyle(
                               color: selected
                                   ? Colors.white
                                   : completed
-                                      ? stageColor
-                                      : _secondaryTextColor,
+                                  ? stageColor
+                                  : _secondaryTextColor,
                               fontSize: 11,
-                              fontWeight:
-                                  selected ? FontWeight.w800 : FontWeight.w600,
+                              fontWeight: selected
+                                  ? FontWeight.w800
+                                  : FontWeight.w600,
                             ),
                           ),
                         ],
@@ -1619,7 +1896,9 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
     }
     try {
       final String normalized = value.replaceAll('#', '').trim();
-      final String withAlpha = normalized.length == 6 ? 'FF$normalized' : normalized;
+      final String withAlpha = normalized.length == 6
+          ? 'FF$normalized'
+          : normalized;
       return Color(int.parse(withAlpha, radix: 16));
     } catch (_) {
       return AppColors.navyLight;
@@ -1635,18 +1914,18 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
     required int animationDelay,
   }) {
     return AppCard(
-      color: _surfaceColor,
-      padding: const EdgeInsets.all(15),
-      radius: AppRadius.xl,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          _buildSectionTitle(title, subtitle, icon, accent),
-          const SizedBox(height: AppSpacing.lg),
-          child,
-        ],
-      ),
-    )
+          color: _surfaceColor,
+          padding: const EdgeInsets.all(15),
+          radius: AppRadius.xl,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              _buildSectionTitle(title, subtitle, icon, accent),
+              const SizedBox(height: AppSpacing.lg),
+              child,
+            ],
+          ),
+        )
         .animate()
         .fadeIn(delay: animationDelay.ms, duration: 330.ms)
         .slideY(begin: 0.05, end: 0);
@@ -1675,6 +1954,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           hint: '01xxxxxxxxx',
           icon: Icons.phone_rounded,
           keyboardType: TextInputType.phone,
+          ltr: true,
           enabled: !isEdit,
           validator: isEdit ? null : _validatePhone,
           inputFormatters: <TextInputFormatter>[
@@ -1749,6 +2029,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
             hint: 'اختياري',
             icon: Icons.phone_android_rounded,
             keyboardType: TextInputType.phone,
+            ltr: true,
             enabled: !_clientFound && !isEdit,
             inputFormatters: <TextInputFormatter>[
               FilteringTextInputFormatter.allow(RegExp(r'[0-9+\s-]')),
@@ -1770,6 +2051,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
             hint: 'name@example.com',
             icon: Icons.alternate_email_rounded,
             keyboardType: TextInputType.emailAddress,
+            ltr: true,
             enabled: !_clientFound && !isEdit,
             validator: _validateEmail,
           ),
@@ -1784,9 +2066,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
       decoration: BoxDecoration(
         color: AppColors.success.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: AppColors.success.withValues(alpha: 0.30),
-        ),
+        border: Border.all(color: AppColors.success.withValues(alpha: 0.30)),
       ),
       child: Row(
         children: <Widget>[
@@ -1801,10 +2081,8 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               isEdit
                   ? 'هذه الفرصة مرتبطة بالعميل رقم ${_existingClientId ?? '-'}'
                   : 'تم العثور على العميل وسيتم ربط التواصل والفرصة بملفه الحالي',
-              style: GoogleFonts.cairo(
-                color: _isDark
-                    ? AppColors.successLight
-                    : AppColors.success,
+              style: TextStyle(
+                color: _isDark ? AppColors.successLight : AppColors.success,
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
                 height: 1.45,
@@ -1822,7 +2100,10 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
     required VoidCallback onTap,
   }) {
     return InkWell(
-      onTap: onTap,
+      onTap: () {
+        AppHaptics.selection();
+        onTap();
+      },
       borderRadius: BorderRadius.circular(20),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
@@ -1838,7 +2119,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
             const SizedBox(width: 5),
             Text(
               'إضافة $label',
-              style: GoogleFonts.cairo(
+              style: TextStyle(
                 color: _isDark ? AppColors.goldLight : AppColors.goldDark,
                 fontSize: 10.5,
                 fontWeight: FontWeight.w700,
@@ -1858,18 +2139,19 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           icon: Icons.badge_rounded,
           value: selectedEmployeeId,
           items: employees.map<DropdownMenuItem<int>>((dynamic employee) {
-            final int? id =
-                _readInt(employee['EmployeeID'] ?? employee['EmployeeId']);
+            final int? id = _readInt(
+              employee['EmployeeID'] ?? employee['EmployeeId'],
+            );
             return DropdownMenuItem<int>(
               value: id,
               child: Text(
                 (employee['FullName'] ?? '').toString(),
+                style: TextStyle(fontSize: 13, color: _ink),
                 overflow: TextOverflow.ellipsis,
               ),
             );
           }).toList(),
-          onChanged: (int? value) =>
-              setState(() => selectedEmployeeId = value),
+          onChanged: (int? value) => setState(() => selectedEmployeeId = value),
         ),
         _buildDropdown<int>(
           label: 'مصدر التواصل *',
@@ -1882,13 +2164,14 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               child: Text(
                 (source['SourceNameAr'] ?? source['SourceName'] ?? '')
                     .toString(),
+                style: TextStyle(fontSize: 13, color: _ink),
                 overflow: TextOverflow.ellipsis,
               ),
             );
           }).toList(),
-          onChanged: (int? value) =>
-              setState(() => selectedSourceId = value),
-          validator: (int? value) => value == null ? 'مصدر التواصل مطلوب' : null,
+          onChanged: (int? value) => setState(() => selectedSourceId = value),
+          validator: (int? value) =>
+              value == null ? 'مصدر التواصل مطلوب' : null,
         ),
         _buildDropdown<int>(
           label: 'الحملة أو نوع الإعلان',
@@ -1896,19 +2179,18 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           value: selectedAdTypeId,
           includeEmptyOption: true,
           items: adTypes.map<DropdownMenuItem<int>>((dynamic adType) {
-            final int? id =
-                _readInt(adType['AdTypeID'] ?? adType['AdTypeId']);
+            final int? id = _readInt(adType['AdTypeID'] ?? adType['AdTypeId']);
             return DropdownMenuItem<int>(
               value: id,
               child: Text(
                 (adType['AdTypeNameAr'] ?? adType['AdTypeName'] ?? '')
                     .toString(),
+                style: TextStyle(fontSize: 13, color: _ink),
                 overflow: TextOverflow.ellipsis,
               ),
             );
           }).toList(),
-          onChanged: (int? value) =>
-              setState(() => selectedAdTypeId = value),
+          onChanged: (int? value) => setState(() => selectedAdTypeId = value),
         ),
         _buildDropdown<int>(
           label: 'مرحلة البيع *',
@@ -1920,32 +2202,34 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               value: id,
               child: Text(
                 (stage['StageNameAr'] ?? stage['StageName'] ?? '').toString(),
+                style: TextStyle(fontSize: 13, color: _ink),
                 overflow: TextOverflow.ellipsis,
               ),
             );
           }).toList(),
           onChanged: _onStageChanged,
-          validator: (int? value) => value == null ? 'مرحلة البيع مطلوبة' : null,
+          validator: (int? value) =>
+              value == null ? 'مرحلة البيع مطلوبة' : null,
         ),
         _buildDropdown<int>(
           label: 'حالة التواصل *',
           icon: Icons.info_rounded,
           value: selectedStatusId,
           items: statuses.map<DropdownMenuItem<int>>((dynamic status) {
-            final int? id =
-                _readInt(status['StatusID'] ?? status['StatusId']);
+            final int? id = _readInt(status['StatusID'] ?? status['StatusId']);
             return DropdownMenuItem<int>(
               value: id,
               child: Text(
                 (status['StatusNameAr'] ?? status['StatusName'] ?? '')
                     .toString(),
+                style: TextStyle(fontSize: 13, color: _ink),
                 overflow: TextOverflow.ellipsis,
               ),
             );
           }).toList(),
-          onChanged: (int? value) =>
-              setState(() => selectedStatusId = value),
-          validator: (int? value) => value == null ? 'حالة التواصل مطلوبة' : null,
+          onChanged: (int? value) => setState(() => selectedStatusId = value),
+          validator: (int? value) =>
+              value == null ? 'حالة التواصل مطلوبة' : null,
         ),
         _buildDropdown<int>(
           label: 'فئة الاهتمام',
@@ -1953,19 +2237,20 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           value: selectedCategoryId,
           includeEmptyOption: true,
           items: categories.map<DropdownMenuItem<int>>((dynamic category) {
-            final int? id =
-                _readInt(category['CategoryID'] ?? category['CategoryId']);
+            final int? id = _readInt(
+              category['CategoryID'] ?? category['CategoryId'],
+            );
             return DropdownMenuItem<int>(
               value: id,
               child: Text(
                 (category['CategoryNameAr'] ?? category['CategoryName'] ?? '')
                     .toString(),
+                style: TextStyle(fontSize: 13, color: _ink),
                 overflow: TextOverflow.ellipsis,
               ),
             );
           }).toList(),
-          onChanged: (int? value) =>
-              setState(() => selectedCategoryId = value),
+          onChanged: (int? value) => setState(() => selectedCategoryId = value),
         ),
         SpeechTextField(
           controller: _interestedProductController,
@@ -1979,6 +2264,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           hint: '0',
           icon: Icons.payments_rounded,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          ltr: true,
           suffixText: 'ج.م',
           inputFormatters: <TextInputFormatter>[
             FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
@@ -1994,9 +2280,9 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           title: 'تاريخ أول تواصل *',
           value: selectedFirstContactDate == null
               ? 'حدد التاريخ'
-              : DateFormat('yyyy/MM/dd').format(selectedFirstContactDate!),
+              : _fmtDateShort(selectedFirstContactDate!),
           icon: Icons.today_rounded,
-          accent: AppColors.goldDark,
+          accent: _goldInk,
           onTap: _pickFirstContactDate,
         ),
       ],
@@ -2017,16 +2303,14 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
             return DropdownMenuItem<int>(
               value: id,
               child: Text(
-                (taskType['TaskTypeNameAr'] ??
-                        taskType['TaskTypeName'] ??
-                        '')
+                (taskType['TaskTypeNameAr'] ?? taskType['TaskTypeName'] ?? '')
                     .toString(),
+                style: TextStyle(fontSize: 13, color: _ink),
                 overflow: TextOverflow.ellipsis,
               ),
             );
           }).toList(),
-          onChanged: (int? value) =>
-              setState(() => selectedTaskTypeId = value),
+          onChanged: (int? value) => setState(() => selectedTaskTypeId = value),
           validator: (int? value) {
             if (_needsFollowUp && value == null) return 'نوع المهمة مطلوب';
             return null;
@@ -2036,7 +2320,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           title: 'موعد المتابعة القادمة *',
           value: selectedFollowUpDate == null
               ? 'حدد التاريخ والوقت'
-              : '${DateFormat('yyyy/MM/dd').format(selectedFollowUpDate!)}  ${selectedFollowUpTime?.format(context) ?? ''}',
+              : _fmtDate(_buildFollowUpDateTime()),
           icon: Icons.event_note_rounded,
           accent: selectedFollowUpDate == null
               ? AppStatus.overdue
@@ -2065,7 +2349,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                 Expanded(
                   child: Text(
                     'موعد المتابعة مطلوب ما دامت الفرصة في مرحلة مفتوحة.',
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                       color: AppStatus.overdue,
                       fontSize: 10.5,
                       fontWeight: FontWeight.w600,
@@ -2086,12 +2370,18 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           margin: const EdgeInsets.only(bottom: 14),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: (_canDirectCloseOpportunity ? AppColors.error : AppColors.warning)
-                .withValues(alpha: 0.09),
+            color:
+                (_canDirectCloseOpportunity
+                        ? AppColors.error
+                        : AppColors.warning)
+                    .withValues(alpha: 0.09),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: (_canDirectCloseOpportunity ? AppColors.error : AppColors.warning)
-                  .withValues(alpha: 0.26),
+              color:
+                  (_canDirectCloseOpportunity
+                          ? AppColors.error
+                          : AppColors.warning)
+                      .withValues(alpha: 0.26),
             ),
           ),
           child: Row(
@@ -2111,7 +2401,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                   _canDirectCloseOpportunity
                       ? 'سيتم إغلاق الفرصة وإيقاف المتابعات المفتوحة بعد الحفظ.'
                       : 'سيتم حفظ البيانات وإرسال طلب اعتماد للإدارة، ولن تتغير المرحلة قبل الموافقة.',
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                     color: _canDirectCloseOpportunity
                         ? AppColors.errorLight
                         : AppStatus.overdue,
@@ -2137,6 +2427,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               child: Text(
                 (reason['ReasonNameAr'] ?? reason['ReasonName'] ?? '')
                     .toString(),
+                style: TextStyle(fontSize: 13, color: _ink),
                 overflow: TextOverflow.ellipsis,
               ),
             );
@@ -2193,6 +2484,36 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
     );
   }
 
+  static const _months = <String>[
+    'يناير',
+    'فبراير',
+    'مارس',
+    'أبريل',
+    'مايو',
+    'يونيو',
+    'يوليو',
+    'أغسطس',
+    'سبتمبر',
+    'أكتوبر',
+    'نوفمبر',
+    'ديسمبر',
+  ];
+
+  /// تاريخ عربي مقروء في سطر واحد (21 ديسمبر 2026 • 1:49 ص).
+  String _fmtDate(DateTime? dt) {
+    if (dt == null) return '';
+    final local = dt.toLocal();
+    final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final minute = local.minute.toString().padLeft(2, '0');
+    final period = local.hour < 12 ? 'ص' : 'م';
+    return '${local.day} ${_months[local.month - 1]} ${local.year} • $hour12:$minute $period';
+  }
+
+  String _fmtDateShort(DateTime dt) {
+    final local = dt.toLocal();
+    return '${local.day} ${_months[local.month - 1]} ${local.year}';
+  }
+
   Widget _buildDateTile({
     required String title,
     required String value,
@@ -2204,12 +2525,17 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: _isLoading ? null : onTap,
+        onTap: _isLoading
+            ? null
+            : () {
+                AppHaptics.tap();
+                onTap();
+              },
         borderRadius: BorderRadius.circular(13),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           decoration: BoxDecoration(
-            color: AppColors.inputFill(_isDark),
+            color: _fieldFill,
             borderRadius: BorderRadius.circular(13),
             border: Border.all(color: accent.withValues(alpha: 0.30)),
           ),
@@ -2231,16 +2557,17 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                   children: <Widget>[
                     Text(
                       title,
-                      style: GoogleFonts.cairo(
-                        color: _secondaryTextColor,
-                        fontSize: 10.5,
-                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: _inkSoft, fontSize: 10.5),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       value,
-                      style: GoogleFonts.cairo(
-                        color: _textColor,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: _ink,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
                       ),
@@ -2249,10 +2576,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                 ),
               ),
               trailing ??
-                  Icon(
-                    Icons.chevron_left_rounded,
-                    color: _secondaryTextColor,
-                  ),
+                  Icon(Icons.chevron_left_rounded, color: _secondaryTextColor),
             ],
           ),
         ),
@@ -2268,46 +2592,42 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
     Widget? suffixIcon,
   }) {
     final OutlineInputBorder border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(13),
-      borderSide: BorderSide(color: AppColors.divider(_isDark)),
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: _outline),
     );
 
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      labelStyle: GoogleFonts.cairo(
-        color: _secondaryTextColor,
+      labelStyle: TextStyle(color: _inkSoft, fontSize: 12),
+      floatingLabelStyle: TextStyle(
+        color: _goldInk,
         fontSize: 12,
+        fontWeight: FontWeight.w800,
       ),
-      hintStyle: GoogleFonts.cairo(
-        color: AppColors.textHint(_isDark),
+      hintStyle: TextStyle(
+        color: _inkSoft.withValues(alpha: 0.75),
         fontSize: 11.5,
       ),
-      prefixIcon: Icon(icon, color: AppColors.goldDark, size: 19),
+      errorStyle: TextStyle(color: _errorInk, fontSize: 11.5),
+      prefixIcon: Icon(icon, color: _goldInk, size: 19),
       suffixText: suffixText,
-      suffixStyle: GoogleFonts.cairo(
-        color: AppColors.goldDark,
-        fontWeight: FontWeight.w700,
-      ),
+      suffixStyle: TextStyle(color: _goldInk, fontWeight: FontWeight.w700),
       suffixIcon: suffixIcon,
       filled: true,
-      fillColor: AppColors.inputFill(_isDark),
+      fillColor: _fieldFill,
       contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 14),
       border: border,
       enabledBorder: border,
       disabledBorder: border.copyWith(
-        borderSide: BorderSide(
-          color: AppColors.divider(_isDark).withValues(alpha: 0.55),
-        ),
+        borderSide: BorderSide(color: _outline.withValues(alpha: 0.55)),
       ),
       focusedBorder: border.copyWith(
         borderSide: const BorderSide(color: AppColors.gold, width: 1.5),
       ),
-      errorBorder: border.copyWith(
-        borderSide: BorderSide(color: AppColors.error),
-      ),
+      errorBorder: border.copyWith(borderSide: BorderSide(color: _errorInk)),
       focusedErrorBorder: border.copyWith(
-        borderSide: BorderSide(color: AppColors.error, width: 1.5),
+        borderSide: BorderSide(color: _errorInk, width: 1.5),
       ),
     );
   }
@@ -2325,6 +2645,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
     bool enabled = true,
     String? suffixText,
     Widget? suffixIcon,
+    bool ltr = false,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
@@ -2336,9 +2657,13 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
         onChanged: onChanged,
         inputFormatters: inputFormatters,
         maxLines: maxLines,
-        textInputAction:
-            maxLines > 1 ? TextInputAction.newline : TextInputAction.next,
-        style: GoogleFonts.cairo(color: _textColor, fontSize: 13),
+        textInputAction: maxLines > 1
+            ? TextInputAction.newline
+            : TextInputAction.next,
+        textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
+        textAlign: ltr ? TextAlign.left : TextAlign.right,
+        cursorColor: _goldInk,
+        style: TextStyle(color: _ink, fontSize: 13.5),
         decoration: _inputDecoration(
           label: label,
           hint: hint,
@@ -2365,13 +2690,14 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           value: null,
           child: Text(
             'بدون اختيار',
-            style: GoogleFonts.cairo(color: _secondaryTextColor),
+            style: TextStyle(fontSize: 13, color: _inkSoft),
           ),
         ),
       ...items,
     ];
 
-    final bool valueExists = value == null ||
+    final bool valueExists =
+        value == null ||
         effectiveItems.any((DropdownMenuItem<T> item) => item.value == value);
 
     return Padding(
@@ -2380,103 +2706,22 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
         value: valueExists ? value : null,
         isExpanded: true,
         items: effectiveItems,
-        onChanged: _isLoading ? null : onChanged,
+        onChanged: _isLoading
+            ? null
+            : (T? value) {
+                AppHaptics.selection();
+                onChanged(value);
+              },
         validator: validator,
         icon: const Icon(Icons.keyboard_arrow_down_rounded),
-        dropdownColor: _surfaceColor,
-        style: GoogleFonts.cairo(color: _textColor, fontSize: 13),
-        decoration: _inputDecoration(
-          label: label,
-          hint: 'اختر',
-          icon: icon,
-        ),
+        iconEnabledColor: _goldInk,
+        iconDisabledColor: _inkSoft,
+        focusColor: AppColors.gold.withValues(alpha: _isDark ? 0.22 : 0.16),
+        borderRadius: BorderRadius.circular(14),
+        dropdownColor: _fieldFill,
+        style: TextStyle(color: _ink, fontSize: 13.5),
+        decoration: _inputDecoration(label: label, hint: 'اختر', icon: icon),
       ),
     );
-  }
-
-  Widget _buildSubmitButton() {
-    final bool isApprovalAction =
-        _isLostStage && !_canDirectCloseOpportunity;
-    final Color buttonColor =
-        isApprovalAction ? AppStatus.overdue : AppColors.navy;
-    final String label = _isLoading
-        ? 'جاري الحفظ...'
-        : isApprovalAction
-            ? 'حفظ وإرسال طلب الاعتماد'
-            : isEdit
-                ? 'حفظ التعديلات'
-                : 'حفظ الفرصة';
-
-    return Column(
-      children: <Widget>[
-        SizedBox(
-          width: double.infinity,
-          height: 56,
-          child: ElevatedButton.icon(
-            onPressed: _isLoading ? null : _submitForm,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: buttonColor,
-              foregroundColor: Colors.white,
-              disabledBackgroundColor: buttonColor.withValues(alpha: 0.55),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              elevation: 0,
-            ),
-            icon: _isLoading
-                ? const SizedBox(
-                    width: 21,
-                    height: 21,
-                    child: CircularProgressIndicator(
-                      color: Colors.white,
-                      strokeWidth: 2.2,
-                    ),
-                  )
-                : Icon(
-                    isApprovalAction
-                        ? Icons.send_rounded
-                        : Icons.check_circle_rounded,
-                    size: 21,
-                  ),
-            label: Text(
-              label,
-              style: GoogleFonts.cairo(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ),
-        if (_isWonStage)
-          Padding(
-            padding: const EdgeInsets.only(top: 9),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                const Icon(
-                  Icons.verified_rounded,
-                  color: AppColors.success,
-                  size: 16,
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    'مرحلة تم البيع تُحفظ مباشرة ولا تحتاج طلب اعتماد.',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.cairo(
-                      color: AppColors.success,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-    )
-        .animate()
-        .fadeIn(delay: 260.ms, duration: 350.ms)
-        .slideY(begin: 0.08, end: 0);
   }
 }
