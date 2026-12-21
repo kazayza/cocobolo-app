@@ -32,7 +32,7 @@ class HomeSearchBar extends StatelessWidget {
                 Icon(
                   Icons.search_rounded,
                   size: 20,
-                  color: AppColors.goldDark,
+                  color: AppColors.classicGold(isDark),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
