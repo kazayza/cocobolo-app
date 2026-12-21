@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
+
 import 'dart:ui' as ui;
+
 import 'package:google_fonts/google_fonts.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+
 import '../services/icon_utils.dart';
+
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../services/pipeline_service.dart';
 import '../services/app_colors.dart';
 import '../services/theme_service.dart';
-import 'opportunity_detail_screen.dart';
+import 'opportunity_details_screen.dart';
 import 'add_interaction_screen.dart';
 import '../widgets/design_kit.dart';
 
@@ -18,12 +23,12 @@ class StageClientsScreen extends StatefulWidget {
   final String stageColor;
   final int count;
   final int? employeeId;
-  final int userId;           // ✅ جديد
+  final int userId; // ✅ جديد
   final String username;
   final String? dateFrom;
   final String? dateTo;
-  final int? sourceId;      // ✅ جديد
-  final int? adTypeId;      // ✅ جديد
+  final int? sourceId; // ✅ جديد
+  final int? adTypeId; // ✅ جديد
 
   const StageClientsScreen({
     Key? key,
@@ -32,12 +37,12 @@ class StageClientsScreen extends StatefulWidget {
     required this.stageColor,
     required this.count,
     this.employeeId,
-    required this.userId,      // ✅ جديد
+    required this.userId, // ✅ جديد
     required this.username,
     this.dateFrom,
     this.dateTo,
-    this.sourceId,      // ✅ جديد
-    this.adTypeId,      // ✅ جديد
+    this.sourceId, // ✅ جديد
+    this.adTypeId, // ✅ جديد
   }) : super(key: key);
 
   @override
@@ -98,8 +103,8 @@ class _StageClientsScreenState extends State<StageClientsScreen> {
         stageId: widget.stageId,
         search: _searchQuery.isNotEmpty ? _searchQuery : null,
         employeeId: widget.employeeId,
-        sourceId: widget.sourceId,       // ✅ جديد
-        adTypeId: widget.adTypeId,  
+        sourceId: widget.sourceId, // ✅ جديد
+        adTypeId: widget.adTypeId,
         followUpStatus: _selectedFollowUpStatus,
         dateFrom: widget.dateFrom,
         dateTo: widget.dateTo,
@@ -130,8 +135,8 @@ class _StageClientsScreenState extends State<StageClientsScreen> {
         stageId: widget.stageId,
         search: _searchQuery.isNotEmpty ? _searchQuery : null,
         employeeId: widget.employeeId,
-        sourceId: widget.sourceId,       // ✅ جديد
-        adTypeId: widget.adTypeId,  
+        sourceId: widget.sourceId, // ✅ جديد
+        adTypeId: widget.adTypeId,
         followUpStatus: _selectedFollowUpStatus,
         dateFrom: widget.dateFrom,
         dateTo: widget.dateTo,
@@ -179,10 +184,7 @@ class _StageClientsScreenState extends State<StageClientsScreen> {
               ),
               Text(
                 '${_opportunities.length} عميل',
-                style: GoogleFonts.cairo(
-                  fontSize: 12,
-                  color: Colors.white70,
-                ),
+                style: GoogleFonts.cairo(fontSize: 12, color: Colors.white70),
               ),
             ],
           ),
@@ -196,27 +198,30 @@ class _StageClientsScreenState extends State<StageClientsScreen> {
               child: _isLoading
                   ? const AppLoading()
                   : _opportunities.isEmpty
-                      ? _buildEmptyView()
-                      : RefreshIndicator(
-                          color: AppColors.gold,
-                          onRefresh: _loadData,
-                          child: ListView.builder(
-                            controller: _scrollController,
-                            padding: const EdgeInsets.all(16),
-                            itemCount: _opportunities.length + (_isLoadingMore ? 1 : 0),
-                            itemBuilder: (context, index) {
-                              if (index == _opportunities.length) {
-                                return Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(16),
-                                    child: CircularProgressIndicator(color: AppColors.gold),
-                                  ),
-                                );
-                              }
-                              return _buildClientCard(_opportunities[index]);
-                            },
-                          ),
-                        ),
+                  ? _buildEmptyView()
+                  : RefreshIndicator(
+                      color: AppColors.gold,
+                      onRefresh: _loadData,
+                      child: ListView.builder(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.all(16),
+                        itemCount:
+                            _opportunities.length + (_isLoadingMore ? 1 : 0),
+                        itemBuilder: (context, index) {
+                          if (index == _opportunities.length) {
+                            return Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: CircularProgressIndicator(
+                                  color: AppColors.gold,
+                                ),
+                              ),
+                            );
+                          }
+                          return _buildClientCard(_opportunities[index]);
+                        },
+                      ),
+                    ),
             ),
           ],
         ),
@@ -241,7 +246,10 @@ class _StageClientsScreenState extends State<StageClientsScreen> {
           prefixIcon: Icon(Icons.search_rounded, color: AppColors.gold),
           suffixIcon: _searchQuery.isNotEmpty
               ? IconButton(
-                  icon: Icon(Icons.close_rounded, color: AppColors.textHint(_isDark)),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    color: AppColors.textHint(_isDark),
+                  ),
                   onPressed: () {
                     _searchController.clear();
                     setState(() => _searchQuery = '');
@@ -263,7 +271,10 @@ class _StageClientsScreenState extends State<StageClientsScreen> {
           ),
           filled: true,
           fillColor: AppColors.inputFill(_isDark),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 12,
+          ),
         ),
         onSubmitted: (value) {
           setState(() => _searchQuery = value);
@@ -320,7 +331,9 @@ class _StageClientsScreenState extends State<StageClientsScreen> {
               ),
               onSelected: (selected) {
                 setState(() {
-                  _selectedFollowUpStatus = selected ? filter['value'] as String? : null;
+                  _selectedFollowUpStatus = selected
+                      ? filter['value'] as String?
+                      : null;
                 });
                 _loadData();
               },
@@ -381,9 +394,9 @@ class _StageClientsScreenState extends State<StageClientsScreen> {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => OpportunityDetailScreen(
+            builder: (_) => OpportunityDetailsScreen(
               opportunityId: opp['OpportunityID'],
-              userId: widget.userId,        // ✅ تمرير userId
+              userId: widget.userId, // ✅ تمرير userId
               username: widget.username,
             ),
           ),
@@ -415,7 +428,9 @@ class _StageClientsScreenState extends State<StageClientsScreen> {
               children: [
                 CircleAvatar(
                   radius: 22,
-                  backgroundColor: statusColor.withValues(alpha: _isDark ? 0.2 : 0.1),
+                  backgroundColor: statusColor.withValues(
+                    alpha: _isDark ? 0.2 : 0.1,
+                  ),
                   child: Text(
                     clientName.isNotEmpty ? clientName[0] : '?',
                     style: GoogleFonts.cairo(
@@ -443,7 +458,11 @@ class _StageClientsScreenState extends State<StageClientsScreen> {
                       if (employeeName.isNotEmpty)
                         Row(
                           children: [
-                            Icon(Icons.person_outline, size: 14, color: AppColors.textSecondary(_isDark)),
+                            Icon(
+                              Icons.person_outline,
+                              size: 14,
+                              color: AppColors.textSecondary(_isDark),
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               employeeName,
@@ -471,7 +490,11 @@ class _StageClientsScreenState extends State<StageClientsScreen> {
             // الصف الثاني: التليفون + أزرار الأكشن
             Row(
               children: [
-                Icon(Icons.phone_rounded, size: 14, color: AppColors.textSecondary(_isDark)),
+                Icon(
+                  Icons.phone_rounded,
+                  size: 14,
+                  color: AppColors.textSecondary(_isDark),
+                ),
                 const SizedBox(width: 4),
                 Text(
                   phone1,
@@ -521,10 +544,20 @@ class _StageClientsScreenState extends State<StageClientsScreen> {
                 if (adTypeName.isNotEmpty)
                   _buildInfoChip(Icons.campaign_rounded, adTypeName),
                 if (expectedValue > 0)
-                  _buildInfoChip(Icons.payments_rounded, '${NumberFormat('#,###').format(expectedValue)}'),
+                  _buildInfoChip(
+                    Icons.payments_rounded,
+                    '${NumberFormat('#,###').format(expectedValue)}',
+                  ),
                 if (nextFollowUp != null)
-                  _buildInfoChip(Icons.event_note_rounded, _formatDate(nextFollowUp), color: statusColor),
-                _buildInfoChip(Icons.chat_bubble_outline_rounded, '$interactionCount'),
+                  _buildInfoChip(
+                    Icons.event_note_rounded,
+                    _formatDate(nextFollowUp),
+                    color: statusColor,
+                  ),
+                _buildInfoChip(
+                  Icons.chat_bubble_outline_rounded,
+                  '$interactionCount',
+                ),
                 _buildInfoChip(Icons.schedule_rounded, '$daysSince يوم'),
               ],
             ),
@@ -590,10 +623,7 @@ class _StageClientsScreenState extends State<StageClientsScreen> {
         children: [
           Icon(icon, size: 12, color: chipColor),
           const SizedBox(width: 4),
-          Text(
-            text,
-            style: GoogleFonts.cairo(fontSize: 11, color: chipColor),
-          ),
+          Text(text, style: GoogleFonts.cairo(fontSize: 11, color: chipColor)),
         ],
       ),
     );
@@ -621,7 +651,8 @@ class _StageClientsScreenState extends State<StageClientsScreen> {
     String formattedPhone = phone.replaceAll(RegExp(r'[^0-9]'), '');
     if (formattedPhone.startsWith('0')) formattedPhone = '2$formattedPhone';
     final uri = Uri.parse('https://wa.me/$formattedPhone');
-    if (await canLaunchUrl(uri)) await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (await canLaunchUrl(uri))
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   String _formatDate(String? date) {
