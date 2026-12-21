@@ -80,15 +80,18 @@ class DueListSection extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(
-                'باقي المستحق عليك',
-                style: TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.classicText(isDark),
+              Expanded(
+                child: Text(
+                  'باقي المستحق عليك',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.classicText(isDark),
+                  ),
                 ),
               ),
-              const Spacer(),
               if (extraCount > 0)
                 Text(
                   '$extraCount+ بنود',
@@ -225,13 +228,17 @@ class _DueRow extends StatelessWidget {
                               color: AppColors.classicError(isDark),
                               shape: BoxShape.circle,
                             ),
-                            child: Text(
-                              '$badgeCount',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                height: 1,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '$badgeCount',
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1,
+                                ),
                               ),
                             ),
                           ),
