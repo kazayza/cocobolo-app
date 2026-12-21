@@ -21,7 +21,6 @@ import 'opportunity_details_screen.dart';
 
 import '../widgets/app_drawer.dart';
 import '../widgets/design_kit.dart';
-import '../features/home/widgets/staggered_reveal.dart';
 
 /// متابعاتي — احترافي مطابق بلازور MyCalendar.razor + TaskService
 /// يدمج: متابعات الليدز + مهام العملاء/الفرص بدون تكرار
@@ -52,7 +51,7 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
   bool _showSearch = false;
 
   /// overdue | today | tomorrow | upcoming | all
-  String _scope = 'today';
+  String _scope = 'all';
 
   /// all | lead | client
   String _source = 'all';
@@ -115,6 +114,11 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
   }
 
   Future<void> _restorePrefs() async {
+    // مقارنة بالأصل: النطاق/المصدر/الموظف المحفوظة من جلسات سابقة كانت
+    // تفتح الشاشة على فلتر فارغ رغم أرقام الملخص. الفتح دائمًا على
+    // «الكل» وبموظف مدخل الدرج، واختيارات المستخدم داخل الجلسة فقط.
+    return;
+    // ignore: dead_code
     try {
       final p = await SharedPreferences.getInstance();
       final scope = p.getString('${_prefsKey}_scope');
@@ -347,28 +351,48 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
             : AppColors.lightBackground,
         body: Stack(
           children: [
-            NestedScrollView(
-              headerSliverBuilder: (ctx, inner) => [
-                SliverToBoxAdapter(child: _buildHeaderWithSummary()),
-                SliverToBoxAdapter(child: _buildSourceToggle()),
-                SliverToBoxAdapter(child: _buildScopePills()),
-                if (_showSearch) SliverToBoxAdapter(child: _buildSearchBar()),
-              ],
-              body: _loading
-                  ? const AppLoading()
-                  : _loadError != null && _items.isEmpty
-                  ? AppError(
-                      message: _loadError!,
-                      onRetry: _load,
-                      retryLabel: 'إعادة المحاولة',
+            // بنية تمرير واحدة بسيطة: الهيدر والفلاتر والقائمة في
+            // CustomScrollView واحد، بلا NestedScrollView قد يدفع
+            // جسم القائمة أسفل الشاشة خلف هيدر غير مثبت.
+            RefreshIndicator(
+              color: AppColors.gold,
+              onRefresh: _load,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverToBoxAdapter(child: _buildHeaderWithSummary()),
+                  SliverToBoxAdapter(child: _buildSourceToggle()),
+                  SliverToBoxAdapter(child: _buildScopePills()),
+                  if (_showSearch) SliverToBoxAdapter(child: _buildSearchBar()),
+                  if (_loading)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 48),
+                        child: AppLoading(),
+                      ),
                     )
-                  : _items.isEmpty
-                  ? _emptyState()
-                  : RefreshIndicator(
-                      color: AppColors.gold,
-                      onRefresh: _load,
-                      child: _buildAgendaGrouped(),
-                    ),
+                  else if (_loadError != null && _items.isEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: AppError(
+                          message: _loadError!,
+                          onRetry: _load,
+                          retryLabel: 'إعادة المحاولة',
+                        ),
+                      ),
+                    )
+                  else if (_items.isEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: _emptyState(),
+                      ),
+                    )
+                  else
+                    SliverToBoxAdapter(child: _buildAgendaGrouped()),
+                ],
+              ),
             ),
             if (_busy)
               Container(
@@ -986,97 +1010,107 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
   // Agenda grouped by date — slim group headers, light two-line cards
   Widget _buildAgendaGrouped() {
     final grouped = _groupedByDate();
-    return ListView.builder(
+    return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(18, 8, 18, 28),
-      itemCount: grouped.keys.length,
-      itemBuilder: (_, gi) {
-        final dateKey = grouped.keys.elementAt(gi);
-        final items = grouped[dateKey]!;
-        DateTime? date;
-        try {
-          if (dateKey != 'بدون تاريخ') date = DateTime.parse(dateKey);
-        } catch (_) {}
-        final now = DateTime.now();
-        final isToday =
-            date != null &&
-            date.year == now.year &&
-            date.month == now.month &&
-            date.day == now.day;
-        final headerLabel = date == null
-            ? dateKey
-            : isToday
-            ? 'اليوم'
-            : DateFormat('EEEE d MMMM', 'ar').format(date);
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var gi = 0; gi < grouped.keys.length; gi++) ...[
+            Builder(
+              builder: (_) {
+                final dateKey = grouped.keys.elementAt(gi);
+                final items = grouped[dateKey]!;
+                DateTime? date;
+                try {
+                  if (dateKey != 'بدون تاريخ') date = DateTime.parse(dateKey);
+                } catch (_) {}
+                final now = DateTime.now();
+                final isToday =
+                    date != null &&
+                    date.year == now.year &&
+                    date.month == now.month &&
+                    date.day == now.day;
+                final headerLabel = date == null
+                    ? dateKey
+                    : isToday
+                    ? 'اليوم'
+                    : DateFormat('EEEE d MMMM', 'ar').format(date);
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(2, 10, 2, 10),
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      headerLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                        color: _isDark ? Colors.white : AppColors.navy,
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        2,
+                        10,
+                        2,
+                        10,
+                      ),
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              headerLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                                color: _isDark ? Colors.white : AppColors.navy,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _isDark
+                                  ? AppColors.darkCard
+                                  : AppColors.lightInputFill,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '${items.length}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.textSecondary(_isDark),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _isDark
-                          ? AppColors.darkCard
-                          : AppColors.lightInputFill,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      '${items.length}',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textSecondary(_isDark),
+                    for (var ci = 0; ci < items.length; ci++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _FollowUpCardPro(
+                          item: items[ci],
+                          isDark: _isDark,
+                          onOpen: () => _open(items[ci]),
+                          onCall: () => _call(
+                            '${items[ci]['phone'] ?? items[ci]['Phone'] ?? ''}',
+                          ),
+                          onWa: () => _wa(
+                            '${items[ci]['phone'] ?? items[ci]['Phone'] ?? ''}',
+                          ),
+                          onCompleteLead:
+                              (items[ci]['isLeadTask'] == true ||
+                                  '${items[ci]['itemType']}' == 'lead')
+                              ? () => _completeLead(items[ci])
+                              : null,
+                        ),
                       ),
-                    ),
-                  ),
-                ],
-              ),
+                  ],
+                );
+              },
             ),
-            for (var ci = 0; ci < items.length; ci++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: StaggeredReveal(
-                  index: ci > 6 ? 6 : ci,
-                  child: _FollowUpCardPro(
-                    item: items[ci],
-                    isDark: _isDark,
-                    onOpen: () => _open(items[ci]),
-                    onCall: () => _call(
-                      '${items[ci]['phone'] ?? items[ci]['Phone'] ?? ''}',
-                    ),
-                    onWa: () => _wa(
-                      '${items[ci]['phone'] ?? items[ci]['Phone'] ?? ''}',
-                    ),
-                    onCompleteLead:
-                        (items[ci]['isLeadTask'] == true ||
-                            '${items[ci]['itemType']}' == 'lead')
-                        ? () => _completeLead(items[ci])
-                        : null,
-                  ),
-                ),
-              ),
           ],
-        );
-      },
+        ],
+      ),
     );
   }
 

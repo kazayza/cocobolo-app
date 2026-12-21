@@ -124,13 +124,27 @@ class FollowUpsService {
       'leads',
       'Leads',
     ];
+    List<dynamic>? empty;
     for (final k in keys) {
       final v = map[k];
-      if (v is List) return v;
+      if (v is List && v.isNotEmpty) return v;
+      if (v is List) empty ??= v;
       if (v is Map) {
         final nested = _extractItems(Map<String, dynamic>.from(v));
-        if (nested != null) return nested;
+        if (nested != null && nested.isNotEmpty) return nested;
+        empty ??= nested;
       }
+    }
+    if (empty != null) {
+      // قائمة فارغة تحت مفتاح معروف لا تحجب قائمة ممتلئة تحت مفتاح آخر.
+      for (final v in map.values) {
+        if (v is List && v.isNotEmpty) return v;
+        if (v is Map) {
+          final nested = _extractItems(Map<String, dynamic>.from(v));
+          if (nested != null && nested.isNotEmpty) return nested;
+        }
+      }
+      return empty;
     }
     // آخر ملاذ: أي قيمة قائمة في الخريطة هي البيانات غالبًا.
     for (final v in map.values) {
