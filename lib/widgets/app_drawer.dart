@@ -475,7 +475,8 @@ class _AppDrawerState extends State<AppDrawer> {
     // (MenuStructure) بأقسام وعناوين ذهبية، بعرض ~٨٦٪ من الشاشة،
     // وبلا أي تعبئة ذهبية.
     return SizedBox(
-      width: screenWidth * 0.86,
+      // ٨٦٪ من الشاشة بسقف حتى لا يتضخم الدرج على شاشة عريضة
+      width: (screenWidth * 0.86).clamp(0.0, 360.0),
       child: Drawer(
         backgroundColor: AppColors.classicBg(isDark),
         child: SafeArea(
@@ -969,21 +970,28 @@ class _AppDrawerState extends State<AppDrawer> {
                   ),
                   if (badgeCount > 0)
                     Container(
-                      width: 22,
-                      height: 22,
+                      constraints: const BoxConstraints(
+                        minWidth: 22,
+                        minHeight: 22,
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
                       alignment: Alignment.center,
                       margin: const EdgeInsets.only(left: 6),
                       decoration: BoxDecoration(
                         color: AppColors.classicError(isDark),
-                        shape: BoxShape.circle,
+                        borderRadius: BorderRadius.circular(999),
                       ),
-                      child: Text(
-                        '$badgeCount',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          height: 1,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '$badgeCount',
+                          maxLines: 1,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            height: 1,
+                          ),
                         ),
                       ),
                     ),
@@ -1201,7 +1209,7 @@ class _AppDrawerState extends State<AppDrawer> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: Theme.of(context).brightness == Brightness.dark
-            ? AppColors.navy
+            ? AppColors.darkSurface
             : AppColors.lightSurface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
@@ -1209,22 +1217,30 @@ class _AppDrawerState extends State<AppDrawer> {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.1),
+                color: AppColors.classicError(
+                  Theme.of(context).brightness == Brightness.dark,
+                ).withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.logout_rounded,
-                color: AppColors.error,
+                color: AppColors.classicError(
+                  Theme.of(context).brightness == Brightness.dark,
+                ),
                 size: 22,
               ),
             ),
             const SizedBox(width: 12),
-            Text(
-              'تسجيل الخروج',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
+            Expanded(
+              child: Text(
+                'تسجيل الخروج',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
               ),
             ),
           ],
@@ -1803,13 +1819,18 @@ class _AppDrawerState extends State<AppDrawer> {
             children: [
               const Icon(
                 Icons.construction_rounded,
-                color: AppColors.warning,
+                color: AppColors.warningLight,
                 size: 18,
               ),
               const SizedBox(width: 8),
-              Text(
-                'هذه الشاشة قيد التطوير',
-                style: TextStyle(fontSize: 13),
+              const Expanded(
+                child: Text(
+                  'هذه الشاشة قيد التطوير',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.lightBackground,
+                  ),
+                ),
               ),
             ],
           ),
