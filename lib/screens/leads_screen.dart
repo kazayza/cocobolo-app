@@ -982,62 +982,101 @@ class _LeadsScreenState extends State<LeadsScreen> {
 
 
   // ── المنصة: تسمية عربية موحدة + أيقونة احترافية ──
+  // القيمة تُطبَّع قبل المطابقة (trim + lowercase + إزالة مسافات/شرطات/
+  // شرطات سفلية/نقاط + توحيد صور الهمزة والألف المقصورة والتاء المربوطة)
+  // حتى لا تفلت أي صيغة: fb/FB/Facebook/فيسبوك كلها «فيسبوك»، وهكذا.
+  // الاختصارات القصيرة تُطابَق بالمساواة الكاملة فقط حتى لا تلتقط قيمة
+  // أخرى بالصدفة، وغير المعروف يظهر كما هو مع أيقونة عامة.
   ({FaIconData? fa, IconData icon, String label, Color color}) _platformOf(
       String raw) {
-    final v = raw.trim().toLowerCase();
+    var v = raw.trim().toLowerCase();
+    v = v.replaceAll(RegExp(r'[\s\-_./]+'), '');
+    v = v
+        .replaceAll('إ', 'ا')
+        .replaceAll('أ', 'ا')
+        .replaceAll('آ', 'ا')
+        .replaceAll('ى', 'ي')
+        .replaceAll('ة', 'ه');
+    bool isAny(List<String> ks) => ks.contains(v);
     bool has(List<String> ks) => ks.any(v.contains);
-    if (has(['facebook', 'فيسبوك', 'فيس بوك', 'meta', 'ميتا']))
+    if (isAny(['fb']) || has(['facebook', 'فيسبوك', 'meta', 'ميتا']))
       return (fa: FontAwesomeIcons.facebookF, icon: Icons.facebook, label: 'فيسبوك', color: const Color(0xFF1877F2));
-    if (has(['whatsapp', 'واتساب', 'واتس']))
-      return (fa: FontAwesomeIcons.whatsapp, icon: Icons.chat_rounded, label: 'واتساب', color: const Color(0xFF25D366));
-    if (has(['instagram', 'انستجرام', 'إنستجرام', 'انستا']))
+    if (isAny(['ig']) || has(['instagram', 'insta', 'انستجرام', 'انستا']))
       return (fa: FontAwesomeIcons.instagram, icon: Icons.camera_alt_rounded, label: 'إنستجرام', color: const Color(0xFFE1306C));
-    if (has(['tiktok', 'تيك توك', 'تيكتوك']))
+    if (isAny(['wa']) || has(['whatsapp', 'واتساب', 'واتس']))
+      return (fa: FontAwesomeIcons.whatsapp, icon: Icons.chat_rounded, label: 'واتساب', color: const Color(0xFF25D366));
+    if (isAny(['tt']) || has(['tiktok', 'تيكتوك']))
       return (fa: FontAwesomeIcons.tiktok, icon: Icons.music_note_rounded, label: 'تيك توك', color: const Color(0xFF111111));
     if (has(['google', 'جوجل', 'قوقل']))
       return (fa: FontAwesomeIcons.google, icon: Icons.search_rounded, label: 'جوجل', color: const Color(0xFF4285F4));
-    if (has(['snapchat', 'سناب']))
+    if (has(['snapchat', 'snap', 'سناب']))
       return (fa: FontAwesomeIcons.snapchat, icon: Icons.camera_rounded, label: 'سناب شات', color: const Color(0xFFB7A600));
-    if (has(['telegram', 'تليجرام', 'تلغرام']))
+    if (isAny(['tg']) || has(['telegram', 'تليجرام', 'تلغرام', 'تليغرام']))
       return (fa: FontAwesomeIcons.telegram, icon: Icons.send_rounded, label: 'تليجرام', color: const Color(0xFF229ED9));
-    if (has(['youtube', 'يوتيوب']))
+    if (isAny(['yt']) || has(['youtube', 'يوتيوب']))
       return (fa: FontAwesomeIcons.youtube, icon: Icons.play_circle_rounded, label: 'يوتيوب', color: const Color(0xFFFF0000));
-    if (has(['twitter', 'تويتر']) || v == 'x')
+    if (isAny(['x', 'xcom']) || has(['twitter', 'تويتر']))
       return (fa: FontAwesomeIcons.xTwitter, icon: Icons.alternate_email_rounded, label: 'إكس', color: const Color(0xFF111111));
-    if (has(['website', 'web', 'موقع', 'الموقع']))
+    if (isAny(['web']) || has(['website', 'موقع']))
       return (fa: FontAwesomeIcons.globe, icon: Icons.language_rounded, label: 'الموقع الإلكتروني', color: AppColors.navy);
-    if (has(['manual', 'يدوي', 'يدوى']))
+    if (has(['manual', 'يدوي']))
       return (fa: null, icon: Icons.edit_note_rounded, label: 'إدخال يدوي', color: AppColors.navy);
-    if (has(['phone', 'call', 'اتصال', 'هاتف', 'مكالمة']))
+    if (has(['phone', 'call', 'اتصال', 'هاتف', 'مكالمه']))
       return (fa: null, icon: Icons.call_rounded, label: 'اتصال هاتفي', color: AppColors.navy);
     return (fa: null, icon: Icons.public_rounded, label: raw.trim(), color: AppColors.navy);
   }
 
-  Widget _platformChip(String raw, bool isDark) {
-    final pl = _platformOf(raw);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: pl.color.withValues(alpha: isDark ? 0.20 : 0.10),
-        borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: pl.color.withValues(alpha: 0.45)),
+  // لون المنصة مع مراعاة التباين: الأسود/الكحلي يتحول لعاجي في الداكن
+  Color _platformColor(
+      ({FaIconData? fa, IconData icon, String label, Color color}) pl,
+      bool isDark) {
+    if (isDark && pl.color.computeLuminance() < 0.08) {
+      return const Color(0xFFF7F1E5);
+    }
+    return pl.color;
+  }
+
+  // أيقونة المنصة داخل مربع ثابت العرض حتى تصطف مع بقية أيقونات الخلايا
+  Widget _platformIcon(
+      ({FaIconData? fa, IconData icon, String label, Color color}) pl,
+      double size,
+      bool isDark) {
+    final c = _platformColor(pl, isDark);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Center(
+        child: pl.fa != null
+            ? FaIcon(pl.fa, size: size * 0.92, color: c)
+            : Icon(pl.icon, size: size, color: c),
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (pl.fa != null)
-          FaIcon(pl.fa, size: 13, color: pl.color)
-        else
-          Icon(pl.icon, size: 13, color: pl.color),
-        const SizedBox(width: 4),
-        Flexible(
-          child: Text(pl.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w900,
-                  color: pl.color)),
+    );
+  }
+
+  // أيقونة المنصة + تسميتها الموحدة في سطر واحد (للشبكة والمضغوط).
+  // النص مقيّد بعرض أقصى ويُقصّ بـ ellipsis بدل أن يفيض أو يمتد.
+  Widget _platformInline(String raw, bool isDark,
+      {double iconSize = 14, double fontSize = 11.5}) {
+    final pl = _platformOf(raw);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _platformIcon(pl, iconSize, isDark),
+        const SizedBox(width: 5),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 140),
+          child: Text(
+            pl.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: fontSize,
+              fontWeight: FontWeight.w800,
+              color: AppColors.classicText(isDark),
+            ),
+          ),
         ),
-      ]),
+      ],
     );
   }
 
@@ -1136,11 +1175,16 @@ class _LeadsScreenState extends State<LeadsScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   sliver: SliverGrid(
                     gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
+                        SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
                       mainAxisSpacing: 12,
                       crossAxisSpacing: 12,
-                      mainAxisExtent: 332,
+                      // ارتفاع أدمج من قبل (الكارت امتلأ بمعلومات أكثر)
+                      // ويكبر مع مقياس خط الإعدادات حتى لا يفيض المحتوى
+                      mainAxisExtent: 320 +
+                          ((MediaQuery.textScalerOf(context).scale(1) - 1)
+                                  .clamp(0.0, 0.5) *
+                              200),
                     ),
                     delegate: SliverChildBuilderDelegate(
                       (context, index) => StaggeredReveal(
@@ -2063,99 +2107,213 @@ class _LeadsScreenState extends State<LeadsScreen> {
     if (!_canPickEmployee) return;
     if (_employees.isEmpty) await _loadEmployees();
     if (!mounted) return;
+    var query = '';
+    final searchCtrl = TextEditingController();
     await showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (ctx) => Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(ctx).size.height * 0.7,
-        ),
-        decoration: BoxDecoration(
-          color: Theme.of(ctx).colorScheme.surface,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(AppRadius.xxl),
-          ),
-        ),
-        child: Column(
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Theme.of(ctx).colorScheme.outlineVariant,
-                borderRadius: BorderRadius.circular(99),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                'فلتر بالموظف',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final q = query.trim().toLowerCase();
+          final filtered = _employees.where((e) {
+            final m = e as Map;
+            return q.isEmpty ||
+                '${m['FullName'] ?? ''}'.toLowerCase().contains(q) ||
+                '${m['Department'] ?? ''}'.toLowerCase().contains(q);
+          }).toList();
+          final showAll = q.isEmpty || 'كل الموظفين'.contains(q);
+          Widget empTile({
+            required String title,
+            String? subtitle,
+            required bool selected,
+            required VoidCallback onTap,
+          }) =>
+              ListTile(
+                leading: Icon(
+                  selected
+                      ? Icons.check_circle_rounded
+                      : Icons.circle_outlined,
+                  size: 21,
+                  color: selected
+                      ? AppColors.classicGold(isDark)
+                      : AppColors.classicHint(isDark),
                 ),
+                title: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
+                    color: AppColors.classicText(isDark),
+                  ),
+                ),
+                subtitle: subtitle == null || subtitle.isEmpty
+                    ? null
+                    : Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: AppColors.classicHint(isDark)),
+                      ),
+                tileColor: selected
+                    ? AppColors.gold.withValues(alpha: isDark ? 0.16 : 0.10)
+                    : null,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+                onTap: () {
+                  AppHaptics.selection();
+                  onTap();
+                },
+              );
+          return Padding(
+            padding:
+                EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+            child: Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.72,
               ),
-            ),
-            ListTile(
-              leading: Icon(
-                _selectedEmployeeId == null
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked,
-                color: AppColors.info,
+              decoration: BoxDecoration(
+                color: AppColors.classicCard(isDark),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
               ),
-              title: Text(
-                'كل الموظفين',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                setState(() => _selectedEmployeeId = null);
-                _fetchLeads();
-              },
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: ListView.builder(
-                itemCount: _employees.length,
-                itemBuilder: (_, i) {
-                  final e = _employees[i] as Map;
-                  final id = e['EmployeeId'] ?? e['EmployeeID'];
-                  final idInt = id is int ? id : int.tryParse('$id');
-                  final sel = idInt != null && idInt == _selectedEmployeeId;
-                  return ListTile(
-                    leading: Icon(
-                      sel
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_unchecked,
-                      color: AppColors.info,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.classicBorder(isDark),
+                      borderRadius: BorderRadius.circular(99),
                     ),
-                    title: Text(
-                      '${e['FullName'] ?? ''}',
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                    child: Text(
+                      'فلتر بالموظف',
                       style: TextStyle(
-                        fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.classicText(isDark),
                       ),
                     ),
-                    subtitle: e['Department'] != null
-                        ? Text(
-                            '${e['Department']}',
-                            style: TextStyle(fontSize: 11),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: TextField(
+                      controller: searchCtrl,
+                      onChanged: (v) => setSheetState(() => query = v),
+                      scrollPadding: const EdgeInsets.only(bottom: 120),
+                      style: TextStyle(
+                          fontSize: 13.5,
+                          color: AppColors.classicText(isDark)),
+                      decoration: InputDecoration(
+                        hintText: 'ابحث في الموظفين...',
+                        hintStyle: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.classicHint(isDark)),
+                        prefixIcon: Icon(Icons.search_rounded,
+                            size: 20, color: AppColors.classicGold(isDark)),
+                        suffixIcon: query.isNotEmpty
+                            ? IconButton(
+                                icon: Icon(Icons.close_rounded,
+                                    size: 18,
+                                    color: AppColors.classicText2(isDark)),
+                                onPressed: () => setSheetState(() {
+                                  query = '';
+                                  searchCtrl.clear();
+                                }),
+                              )
+                            : null,
+                        filled: true,
+                        fillColor: AppColors.classicBg(isDark),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                              color: AppColors.classicBorder(isDark)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                              color: AppColors.classicBorder(isDark)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(
+                              color: AppColors.gold, width: 1.4),
+                        ),
+                        contentPadding:
+                            const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    child: (!showAll && filtered.isEmpty)
+                        ? Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.search_off_rounded,
+                                    size: 30,
+                                    color: AppColors.classicHint(isDark)),
+                                const SizedBox(height: 8),
+                                Text('لا توجد نتائج مطابقة لبحثك',
+                                    style: TextStyle(
+                                        color: AppColors.classicHint(isDark),
+                                        fontWeight: FontWeight.w700)),
+                              ],
+                            ),
                           )
-                        : null,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      setState(() => _selectedEmployeeId = idInt);
-                      _fetchLeads();
-                    },
-                  );
-                },
+                        : ListView(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                            children: [
+                              if (showAll)
+                                empTile(
+                                  title: 'كل الموظفين',
+                                  selected: _selectedEmployeeId == null,
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    setState(() => _selectedEmployeeId = null);
+                                    _fetchLeads();
+                                  },
+                                ),
+                              ...filtered.map((e) {
+                                final m = e as Map;
+                                final id = m['EmployeeId'] ?? m['EmployeeID'];
+                                final idInt =
+                                    id is int ? id : int.tryParse('$id');
+                                final sel =
+                                    idInt != null && idInt == _selectedEmployeeId;
+                                return empTile(
+                                  title: '${m['FullName'] ?? ''}',
+                                  subtitle: m['Department']?.toString(),
+                                  selected: sel,
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    setState(() => _selectedEmployeeId = idInt);
+                                    _fetchLeads();
+                                  },
+                                );
+                              }),
+                            ],
+                          ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
+    searchCtrl.dispose();
   }
 
   Widget _buildActionIcon({
@@ -2546,28 +2704,17 @@ class _LeadsScreenState extends State<LeadsScreen> {
                                   crossAxisAlignment:
                                       CrossAxisAlignment.start,
                                   children: [
-                                    Row(
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 16.5,
-                                              fontWeight: FontWeight.w900,
-                                              color: AppColors.classicText(
-                                                  isDark),
-                                            ),
-                                          ),
-                                        ),
-                                        if (v(lead['Platform'])
-                                            .isNotEmpty) ...[
-                                          const SizedBox(width: 7),
-                                          _platformChip(
-                                              v(lead['Platform']), isDark),
-                                        ],
-                                      ],
+                                    // الاسم وحده بلا شريحة منصة تزحمه —
+                                    // المنصة في خليتها بشبكة المعلومات تحت
+                                    Text(
+                                      name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 16.5,
+                                        fontWeight: FontWeight.w900,
+                                        color: AppColors.classicText(isDark),
+                                      ),
                                     ),
                                     if (date.isNotEmpty) ...[
                                       const SizedBox(height: 3),
@@ -2724,16 +2871,44 @@ class _LeadsScreenState extends State<LeadsScreen> {
 
 
   // ── عرض الشبكة ──
+  // كارت ممتلئ بمعلومات الليد الحقيقية (الفارغ مخفي) وبلا فراغ ميت:
+  // هاتف، مدينة، مشروع، حملة، منصة بأيقونتها، مسؤول، أفضل وقت،
+  // ميزانية، تاريخ. المنصة ليست شريحة بجوار الاسم بل سطر في المعلومات.
   Widget _buildLeadGridCard(dynamic lead, bool isDark) {
     final status = '${lead['LeadStatus'] ?? 'جديد'}';
     final statusColor = _getStatusColor(status);
     final name = '${lead['FullName'] ?? 'بدون اسم'}';
     final phone = '${lead['Phone'] ?? ''}';
     String v(dynamic x) => '${x ?? ''}'.trim();
-    Widget line(IconData icon, String text, {bool ltr = false}) => Padding(
-          padding: const EdgeInsets.only(bottom: 5),
+    final campaign = v(lead['CampaignName']).isNotEmpty
+        ? v(lead['CampaignName'])
+        : v(lead['AdName']);
+    final assigned = v(lead['AssignedEmployeeName']).isNotEmpty
+        ? v(lead['AssignedEmployeeName'])
+        : v(lead['EmployeeName']);
+    final date = _fmtLeadDate(lead['LeadDate'] ?? lead['CreatedAt']);
+    final pl =
+        v(lead['Platform']).isNotEmpty ? _platformOf(v(lead['Platform'])) : null;
+
+    Widget line(IconData icon, String text,
+            {bool ltr = false, FaIconData? fa, Color? iconColor}) =>
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
           child: Row(children: [
-            Icon(icon, size: 15, color: AppColors.classicText2(isDark)),
+            if (fa != null)
+              SizedBox(
+                width: 15,
+                height: 15,
+                child: Center(
+                  child: FaIcon(fa,
+                      size: 13.5,
+                      color: iconColor ?? AppColors.classicText2(isDark)),
+                ),
+              )
+            else
+              Icon(icon,
+                  size: 15,
+                  color: iconColor ?? AppColors.classicText2(isDark)),
             const SizedBox(width: 5),
             Expanded(
               child: Align(
@@ -2744,7 +2919,8 @@ class _LeadsScreenState extends State<LeadsScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 11.5,
+                          height: 1.2,
                           fontWeight: FontWeight.w700,
                           color: AppColors.classicText(isDark))),
                 ),
@@ -2752,6 +2928,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
             ),
           ]),
         );
+
     return GestureDetector(
       onTap: () => _openDetail(lead),
       child: Container(
@@ -2774,69 +2951,114 @@ class _LeadsScreenState extends State<LeadsScreen> {
               Container(height: 4, color: statusColor),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                  padding: const EdgeInsets.fromLTRB(11, 10, 11, 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                              color: AppColors.navy,
-                              borderRadius: BorderRadius.circular(12)),
-                          child: Center(
-                            child: Text(
-                                name.isNotEmpty ? name[0].toUpperCase() : '?',
-                                style: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w900,
-                                    color: AppColors.goldLight)),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                                color: AppColors.navy,
+                                borderRadius: BorderRadius.circular(11)),
+                            child: Center(
+                              child: Text(
+                                  name.isNotEmpty
+                                      ? name[0].toUpperCase()
+                                      : '?',
+                                  style: const TextStyle(
+                                      fontSize: 16.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: AppColors.goldLight)),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(name,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w900,
-                                  color: AppColors.classicText(isDark))),
-                        ),
-                      ]),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        fontSize: 13.5,
+                                        height: 1.2,
+                                        fontWeight: FontWeight.w900,
+                                        color:
+                                            AppColors.classicText(isDark))),
+                                const SizedBox(height: 4),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 7, vertical: 2.5),
+                                  decoration: BoxDecoration(
+                                    color: statusColor.withValues(
+                                        alpha: isDark ? 0.18 : 0.10),
+                                    borderRadius: BorderRadius.circular(99),
+                                    border: Border.all(
+                                        color: statusColor.withValues(
+                                            alpha: 0.45)),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                            color: statusColor,
+                                            shape: BoxShape.circle),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                            maxWidth: 110),
+                                        child: Text(status,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w900,
+                                                color: statusColor)),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 9),
+                      Divider(
+                          height: 1, color: AppColors.classicBorder(isDark)),
                       const SizedBox(height: 8),
-                      Wrap(spacing: 6, runSpacing: 6, children: [
-                        if (v(lead['Platform']).isNotEmpty)
-                          _platformChip(v(lead['Platform']), isDark),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: statusColor.withValues(
-                                alpha: isDark ? 0.18 : 0.10),
-                            borderRadius: BorderRadius.circular(99),
-                            border: Border.all(
-                                color: statusColor.withValues(alpha: 0.45)),
-                          ),
-                          child: Text(status,
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w900,
-                                  color: statusColor)),
-                        ),
-                      ]),
-                      const SizedBox(height: 10),
                       if (phone.isNotEmpty)
                         line(Icons.phone_iphone_rounded, phone, ltr: true),
                       if (v(lead['City']).isNotEmpty)
                         line(Icons.location_on_outlined, v(lead['City'])),
                       if (v(lead['ProjectType']).isNotEmpty)
                         line(Icons.apartment_rounded, v(lead['ProjectType'])),
+                      if (campaign.isNotEmpty)
+                        line(Icons.campaign_outlined, 'الحملة: $campaign'),
+                      if (pl != null)
+                        line(pl.icon, pl.label,
+                            fa: pl.fa, iconColor: _platformColor(pl, isDark)),
+                      line(Icons.person_outline_rounded,
+                          'المسؤول: ${assigned.isNotEmpty ? assigned : 'غير مسند'}'),
+                      if (v(lead['BestTimeToReach']).isNotEmpty)
+                        line(Icons.access_time_rounded,
+                            'أفضل وقت: ${v(lead['BestTimeToReach'])}'),
                       if (v(lead['Budget']).isNotEmpty)
                         line(Icons.account_balance_wallet_outlined,
-                            v(lead['Budget'])),
+                            'الميزانية: ${v(lead['Budget'])}'),
+                      if (date.isNotEmpty)
+                        line(Icons.schedule_rounded, date),
                       const Spacer(),
+                      const SizedBox(height: 6),
                       Row(children: [
                         if (phone.isNotEmpty) ...[
                           _leadAction(
@@ -2878,6 +3100,9 @@ class _LeadsScreenState extends State<LeadsScreen> {
   }
 
   // ── العرض المضغوط ──
+  // صف نظيف المحاذاة: اسم + حالة موسومة، هاتف LTR، مدينة/مشروع،
+  // ثم منصة بأيقونة صغيرة + مسؤول (أو تاريخ عند غيابه).
+  // المنصة ليست بجوار الاسم حتى لا تزحمه، والإجراءات كما هي.
   Widget _buildLeadCompactRow(dynamic lead, bool isDark) {
     final status = '${lead['LeadStatus'] ?? 'جديد'}';
     final statusColor = _getStatusColor(status);
@@ -2888,14 +3113,20 @@ class _LeadsScreenState extends State<LeadsScreen> {
       if (v(lead['City']).isNotEmpty) v(lead['City']),
       if (v(lead['ProjectType']).isNotEmpty) v(lead['ProjectType']),
     ].join(' • ');
+    final assigned = v(lead['AssignedEmployeeName']).isNotEmpty
+        ? v(lead['AssignedEmployeeName'])
+        : v(lead['EmployeeName']);
+    final date = _fmtLeadDate(lead['LeadDate'] ?? lead['CreatedAt']);
+    final hasPlatform = v(lead['Platform']).isNotEmpty;
+    final tail = assigned.isNotEmpty ? assigned : date;
     Widget iconBtn(Widget icon, VoidCallback onTap) => GestureDetector(
           onTap: () {
             AppHaptics.tap();
             onTap();
           },
           child: Container(
-            width: 38,
-            height: 38,
+            width: 37,
+            height: 37,
             decoration: BoxDecoration(
               color: AppColors.classicBg(isDark),
               borderRadius: BorderRadius.circular(11),
@@ -2915,91 +3146,165 @@ class _LeadsScreenState extends State<LeadsScreen> {
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: AppColors.classicBorder(isDark)),
           ),
-          child: Row(children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                  color: AppColors.navy,
-                  borderRadius: BorderRadius.circular(12)),
-              child: Center(
-                child: Text(name.isNotEmpty ? name[0].toUpperCase() : '?',
-                    style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.goldLight)),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                    color: AppColors.navy,
+                    borderRadius: BorderRadius.circular(12)),
+                child: Center(
+                  child: Text(name.isNotEmpty ? name[0].toUpperCase() : '?',
+                      style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.goldLight)),
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(children: [
-                    Flexible(
-                      child: Text(name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.classicText(isDark))),
-                    ),
-                    if (v(lead['Platform']).isNotEmpty) ...[
-                      const SizedBox(width: 6),
-                      _platformChip(v(lead['Platform']), isDark),
-                    ],
-                    const SizedBox(width: 6),
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                          color: statusColor, shape: BoxShape.circle),
-                    ),
-                  ]),
-                  if (phone.isNotEmpty)
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(phone,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(children: [
+                      Flexible(
+                        child: Text(name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.classicText2(isDark))),
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.classicText(isDark))),
                       ),
-                    ),
-                  if (sub.isNotEmpty)
-                    Text(sub,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 11.5,
-                            color: AppColors.classicHint(isDark))),
-                ],
+                      const SizedBox(width: 7),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2.5),
+                        decoration: BoxDecoration(
+                          color: statusColor.withValues(
+                              alpha: isDark ? 0.18 : 0.10),
+                          borderRadius: BorderRadius.circular(99),
+                          border: Border.all(
+                              color: statusColor.withValues(alpha: 0.45)),
+                        ),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                                color: statusColor, shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(status,
+                              maxLines: 1,
+                              style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w900,
+                                  color: statusColor)),
+                        ]),
+                      ),
+                    ]),
+                    if (phone.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Row(children: [
+                        Icon(Icons.phone_iphone_rounded,
+                            size: 13, color: AppColors.classicText2(isDark)),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Text(phone,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.classicText2(isDark))),
+                            ),
+                          ),
+                        ),
+                      ]),
+                    ],
+                    if (sub.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(sub,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.classicHint(isDark))),
+                    ],
+                    if (hasPlatform || tail.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Row(children: [
+                        if (hasPlatform)
+                          Flexible(
+                            child: _platformInline(v(lead['Platform']), isDark,
+                                iconSize: 13, fontSize: 11),
+                          ),
+                        if (hasPlatform && tail.isNotEmpty)
+                          Padding(
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 6),
+                            child: Text('•',
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.classicHint(isDark))),
+                          ),
+                        if (tail.isNotEmpty)
+                          Flexible(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                    assigned.isNotEmpty
+                                        ? Icons.person_outline_rounded
+                                        : Icons.schedule_rounded,
+                                    size: 13,
+                                    color: AppColors.classicText2(isDark)),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(tail,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color:
+                                              AppColors.classicText2(isDark))),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ]),
+                    ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            if (phone.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              if (phone.isNotEmpty) ...[
+                iconBtn(
+                    Icon(Icons.call_rounded,
+                        size: 18, color: AppColors.classicSuccess(isDark)),
+                    () => _launchTel(phone)),
+                const SizedBox(width: 6),
+                iconBtn(
+                    FaIcon(FontAwesomeIcons.whatsapp,
+                        size: 18, color: AppColors.classicSuccess(isDark)),
+                    () => _launchWa(phone)),
+                const SizedBox(width: 6),
+              ],
               iconBtn(
-                  Icon(Icons.call_rounded,
-                      size: 18, color: AppColors.classicSuccess(isDark)),
-                  () => _launchTel(phone)),
-              const SizedBox(width: 6),
-              iconBtn(
-                  FaIcon(FontAwesomeIcons.whatsapp,
-                      size: 18, color: AppColors.classicSuccess(isDark)),
-                  () => _launchWa(phone)),
-              const SizedBox(width: 6),
+                  Icon(Icons.chevron_left_rounded,
+                      size: 20, color: AppColors.classicGold(isDark)),
+                  () => _openDetail(lead)),
             ],
-            iconBtn(
-                Icon(Icons.chevron_left_rounded,
-                    size: 20, color: AppColors.classicGold(isDark)),
-                () => _openDetail(lead)),
-          ]),
+          ),
         ),
       ),
     );
@@ -3051,14 +3356,20 @@ class _LeadsScreenState extends State<LeadsScreen> {
 
   Widget _infoCell((IconData, String, String, bool) cell, bool isDark) {
     final (icon, label, value, ltr) = cell;
+    // خلية المنصة تأخذ أيقونة المنصة نفسها (قيمتها تسمية موحدة أصلًا
+    // من _platformOf) بدل الأيقونة العامة، وبنفس مقاس بقية الأيقونات
+    final pl = label == 'المنصة' ? _platformOf(value) : null;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(
-          icon,
-          size: 19,
-          color: AppColors.classicText2(isDark),
-        ),
+        if (pl != null)
+          _platformIcon(pl, 19, isDark)
+        else
+          Icon(
+            icon,
+            size: 19,
+            color: AppColors.classicText2(isDark),
+          ),
         const SizedBox(width: 8),
         Expanded(
           child: Column(
@@ -3239,74 +3550,52 @@ class _LeadsScreenState extends State<LeadsScreen> {
     int? tempAdTypeId = _selectedAdTypeId;
     int? tempEmp = _selectedEmployeeId;
 
-    Widget sectionTitle(String t) => Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Text(
-        t,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w800,
-          color: Theme.of(context).colorScheme.onSurface,
-        ),
-      ),
-    );
+    // بحث نصي داخل القوائم الطويلة — يفلتر الشرائح لحظيًا فقط،
+    // ولا يغيّر أي قيمة فلتر أو منطق تطبيق
+    var qCity = '';
+    var qProject = '';
+    var qSource = '';
+    var qCampaign = '';
+    var qEmp = '';
+    final qCityCtrl = TextEditingController();
+    final qProjectCtrl = TextEditingController();
+    final qSourceCtrl = TextEditingController();
+    final qCampaignCtrl = TextEditingController();
+    final qEmpCtrl = TextEditingController();
 
-    Widget choiceChip({
-      required String label,
-      required bool selected,
-      required Color color,
-      IconData? icon,
-      required VoidCallback onTap,
-    }) {
-      return GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: selected
-                ? color.withValues(alpha: 0.15)
-                : Theme.of(context)
-                    .colorScheme
-                    .surfaceContainerHighest
-                    .withValues(alpha: 0.45),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected
-                  ? color
-                  : Theme.of(context).colorScheme.outlineVariant.withValues(
-                      alpha: 0.5,
-                    ),
-              width: selected ? 1.5 : 1,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(
-                  icon,
-                  size: 15,
-                  color: selected ? color : Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 6),
-              ],
-              Flexible(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                    color: selected
-                        ? color
-                        : Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
+    bool matches(String label, String q) =>
+        q.trim().isEmpty ||
+        label.toLowerCase().contains(q.trim().toLowerCase());
+
+    String sourceLabel(int? id) {
+      if (id == null) return '';
+      for (final src in _sources) {
+        if ((src['SourceID'] as num?)?.toInt() == id) {
+          return (src['SourceNameAr'] ?? src['SourceName'] ?? '').toString();
+        }
+      }
+      return '';
+    }
+
+    String campaignLabel(int? id) {
+      if (id == null) return '';
+      for (final a in _adTypes) {
+        if ((a['AdTypeID'] as num?)?.toInt() == id) {
+          return (a['AdTypeNameAr'] ?? a['AdTypeName'] ?? '').toString();
+        }
+      }
+      return '';
+    }
+
+    String empLabel(int? id) {
+      if (id == null) return '';
+      for (final e in _employees) {
+        final m = e as Map;
+        final raw = m['EmployeeId'] ?? m['EmployeeID'];
+        final idInt = raw is int ? raw : int.tryParse('$raw');
+        if (idInt == id) return '${m['FullName'] ?? ''}';
+      }
+      return '';
     }
 
     showModalBottomSheet(
@@ -3315,316 +3604,758 @@ class _LeadsScreenState extends State<LeadsScreen> {
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
+          // ── قسم منظم: بطاقة بعنوان وأيقونة وملخص الاختيار الحالي ──
+          Widget section({
+            required IconData icon,
+            required String title,
+            String trailing = '',
+            required Widget child,
+          }) =>
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.classicCard(isDark),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.classicBorder(isDark)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.navy.withValues(alpha: 0.04),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: AppColors.gold
+                                .withValues(alpha: isDark ? 0.18 : 0.14),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Icon(icon,
+                              size: 17,
+                              color: AppColors.classicGold(isDark)),
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.classicText(isDark),
+                            ),
+                          ),
+                        ),
+                        if (trailing.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 130),
+                            child: Text(
+                              trailing,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.classicGold(isDark),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    child,
+                  ],
+                ),
+              );
+
+          // ── حقل بحث داخل قائمة طويلة ──
+          Widget searchField({
+            required String hint,
+            required TextEditingController controller,
+            required ValueChanged<String> onChanged,
+          }) =>
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: TextField(
+                  controller: controller,
+                  onChanged: onChanged,
+                  scrollPadding: const EdgeInsets.only(bottom: 160),
+                  style: TextStyle(
+                      fontSize: 13.5, color: AppColors.classicText(isDark)),
+                  decoration: InputDecoration(
+                    hintText: hint,
+                    hintStyle: TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.classicHint(isDark)),
+                    prefixIcon: Icon(Icons.search_rounded,
+                        size: 20, color: AppColors.classicGold(isDark)),
+                    suffixIcon: controller.text.isNotEmpty
+                        ? IconButton(
+                            icon: Icon(Icons.close_rounded,
+                                size: 18,
+                                color: AppColors.classicText2(isDark)),
+                            onPressed: () {
+                              controller.clear();
+                              onChanged('');
+                            },
+                          )
+                        : null,
+                    filled: true,
+                    fillColor: AppColors.classicBg(isDark),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide:
+                          BorderSide(color: AppColors.classicBorder(isDark)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide:
+                          BorderSide(color: AppColors.classicBorder(isDark)),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide:
+                          const BorderSide(color: AppColors.gold, width: 1.4),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              );
+
+          Widget emptySearch() => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.search_off_rounded,
+                        size: 19, color: AppColors.classicHint(isDark)),
+                    const SizedBox(width: 7),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 240),
+                      child: Text(
+                        'لا توجد نتائج مطابقة لبحثك',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.classicHint(isDark),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+
+          // ── شريحة اختيار: المختار كحلي/ذهبي بعلامة صح واضحة ──
+          Widget choiceChip({
+            required String label,
+            required bool selected,
+            IconData? icon,
+            Color? dotColor,
+            required VoidCallback onTap,
+          }) {
+            final selBg = isDark ? AppColors.gold : AppColors.navy;
+            final selFg = isDark ? AppColors.navy : Colors.white;
+            return GestureDetector(
+              onTap: () {
+                AppHaptics.selection();
+                onTap();
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                constraints: const BoxConstraints(maxWidth: 280),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: selected ? selBg : AppColors.classicBg(isDark),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: selected
+                        ? (isDark ? AppColors.gold : AppColors.navy)
+                        : AppColors.classicBorder(isDark),
+                    width: selected ? 1.4 : 1,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (selected)
+                      Icon(Icons.check_rounded,
+                          size: 15,
+                          color: isDark
+                              ? AppColors.navy
+                              : AppColors.goldLight)
+                    else if (icon != null)
+                      Icon(icon,
+                          size: 15, color: AppColors.classicGold(isDark)),
+                    if (selected || icon != null) const SizedBox(width: 6),
+                    if (dotColor != null) ...[
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                            color: dotColor, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 220),
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight:
+                              selected ? FontWeight.w900 : FontWeight.w700,
+                          color: selected
+                              ? selFg
+                              : AppColors.classicText(isDark),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          Widget chipsWrap(List<Widget> chips) => chips.isEmpty
+              ? emptySearch()
+              : Wrap(spacing: 8, runSpacing: 8, children: chips);
+
+          // القوائم بعد بحثها النصي (القيم نفسها بلا أي تغيير)
+          final cityOptions = ['الكل', ..._cities]
+              .where((c) => matches(c, qCity))
+              .toList();
+          final projectOptions = ['الكل', ..._projectTypes]
+              .where((c) => matches(c, qProject))
+              .toList();
+          final sourceOptions = _sources
+              .where((src) => matches(
+                  (src['SourceNameAr'] ?? src['SourceName'] ?? '').toString(),
+                  qSource))
+              .toList();
+          final campaignOptions = _adTypes
+              .where((a) => matches(
+                  (a['AdTypeNameAr'] ?? a['AdTypeName'] ?? '').toString(),
+                  qCampaign))
+              .toList();
+          final empOptions = _employees.where((e) {
+            final m = e as Map;
+            return matches('${m['FullName'] ?? ''}', qEmp);
+          }).toList();
+
+          final tempActiveCount = (tempStatus != 'الكل' ? 1 : 0) +
+              (tempDate != 'الكل' ? 1 : 0) +
+              (tempCity != 'الكل' ? 1 : 0) +
+              (tempProject != 'الكل' ? 1 : 0) +
+              (tempSourceId != null ? 1 : 0) +
+              (tempAdTypeId != null ? 1 : 0) +
+              (_canPickEmployee && tempEmp != null ? 1 : 0);
+
           return DraggableScrollableSheet(
             initialChildSize: 0.78,
             maxChildSize: 0.92,
             minChildSize: 0.45,
             builder: (ctx, scrollController) => Container(
               decoration: BoxDecoration(
-                color: Theme.of(ctx).colorScheme.surface,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(AppRadius.xxxl),
-                ),
+                color: AppColors.classicBg(isDark),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
               ),
-              child: Column(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(top: 12, bottom: 8),
-                    decoration: BoxDecoration(
-                      color: Theme.of(ctx).colorScheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'فلاتر متقدمة',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                            color: Theme.of(ctx).colorScheme.onSurface,
-                          ),
+              child: ClipRRect(
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
+                child: Column(
+                  children: [
+                    // ── ترويسة كحلية بهوية كوكوبولو ──
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: AppGradients.identityHeader,
+                          begin: Alignment.topRight,
+                          end: Alignment.bottomLeft,
                         ),
-                        TextButton(
-                          onPressed: () {
-                            setSheetState(() {
-                              tempStatus = 'الكل';
-                              tempSort = 'الأحدث';
-                              tempDate = 'الكل';
-                              tempCity = 'الكل';
-                              tempProject = 'الكل';
-                              tempSourceId = null;
-                              tempAdTypeId = null;
-                              tempEmp = null;
-                            });
-                          },
-                          child: Text(
-                            'إعادة تعيين',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.error,
+                      ),
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.35),
+                              borderRadius: BorderRadius.circular(99),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  Expanded(
-                    child: ListView(
-                      controller: scrollController,
-                      padding: const EdgeInsets.all(20),
-                      children: [
-                        sectionTitle('الحالة'),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: _statuses.map((s) {
-                            final label = s['label'] as String;
-                            return choiceChip(
-                              label: label,
-                              selected: tempStatus == label,
-                              color: s['color'] as Color,
-                              icon: s['icon'] as IconData,
-                              onTap: () =>
-                                  setSheetState(() => tempStatus = label),
-                            );
-                          }).toList(),
-                        ),
-                        const SizedBox(height: 22),
-                        sectionTitle('المدينة'),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: ['الكل', ..._cities].map((c) {
-                            return choiceChip(
-                              label: c,
-                              selected: tempCity == c,
-                              color: AppColors.info,
-                              icon: Icons.location_city_rounded,
-                              onTap: () => setSheetState(() => tempCity = c),
-                            );
-                          }).toList(),
-                        ),
-                        const SizedBox(height: 22),
-                        sectionTitle('نوع المشروع'),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: ['الكل', ..._projectTypes].map((c) {
-                            return choiceChip(
-                              label: c,
-                              selected: tempProject == c,
-                              color: AppStatus.editPending,
-                              icon: Icons.category_rounded,
-                              onTap: () => setSheetState(() => tempProject = c),
-                            );
-                          }).toList(),
-                        ),
-                        const SizedBox(height: 22),
-                        sectionTitle('المصدر'),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            choiceChip(
-                              label: 'كل المصادر',
-                              selected: tempSourceId == null,
-                              color: AppColors.info,
-                              icon: Icons.contact_phone_rounded,
-                              onTap: () =>
-                                  setSheetState(() => tempSourceId = null),
-                            ),
-                            ..._sources.map((s) {
-                              final label = (s['SourceNameAr'] ??
-                                      s['SourceName'] ??
-                                      '')
-                                  .toString();
-                              return choiceChip(
-                                label: label,
-                                selected: tempSourceId ==
-                                    (s['SourceID'] as num?)?.toInt(),
-                                color: AppColors.info,
-                                icon: Icons.contact_phone_rounded,
-                                onTap: () => setSheetState(() =>
-                                    tempSourceId =
-                                        (s['SourceID'] as num?)?.toInt()),
-                              );
-                            }).toList(),
-                          ],
-                        ),
-                        const SizedBox(height: 22),
-                        sectionTitle('الحملة الإعلانية'),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            choiceChip(
-                              label: 'كل الحملات',
-                              selected: tempAdTypeId == null,
-                              color: AppStatus.editPending,
-                              icon: Icons.campaign_rounded,
-                              onTap: () =>
-                                  setSheetState(() => tempAdTypeId = null),
-                            ),
-                            ..._adTypes.map((a) {
-                              final label = (a['AdTypeNameAr'] ??
-                                      a['AdTypeName'] ??
-                                      '')
-                                  .toString();
-                              return choiceChip(
-                                label: label,
-                                selected: tempAdTypeId ==
-                                    (a['AdTypeID'] as num?)?.toInt(),
-                                color: AppStatus.editPending,
-                                icon: Icons.campaign_rounded,
-                                onTap: () => setSheetState(() =>
-                                    tempAdTypeId =
-                                        (a['AdTypeID'] as num?)?.toInt()),
-                              );
-                            }).toList(),
-                          ],
-                        ),
-                        const SizedBox(height: 22),
-                        if (_canPickEmployee) ...[
-                          sectionTitle('الموظف'),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
+                          const SizedBox(height: 12),
+                          Row(
                             children: [
-                              choiceChip(
-                                label: 'كل الموظفين',
-                                selected: tempEmp == null,
-                                color: AppStatus.profit,
-                                icon: Icons.groups_rounded,
-                                onTap: () =>
-                                    setSheetState(() => tempEmp = null),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Text(
+                                      'الفلاتر المتقدمة',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                    Container(
+                                      width: 34,
+                                      height: 3,
+                                      margin: const EdgeInsets.only(top: 5),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.gold,
+                                        borderRadius:
+                                            BorderRadius.circular(99),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      tempActiveCount == 0
+                                          ? 'لا فلاتر مختارة — كل النتائج ظاهرة'
+                                          : 'مختار حاليًا: $tempActiveCount فلتر',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                              ..._employees.map((e) {
-                                final m = e as Map;
-                                final id = m['EmployeeId'] ?? m['EmployeeID'];
-                                final idInt = id is int
-                                    ? id
-                                    : int.tryParse('$id');
-                                return choiceChip(
-                                  label: '${m['FullName'] ?? ''}',
-                                  selected: tempEmp != null && tempEmp == idInt,
-                                  color: AppStatus.profit,
-                                  icon: Icons.person_rounded,
-                                  onTap: () =>
-                                      setSheetState(() => tempEmp = idInt),
-                                );
-                              }),
+                              const SizedBox(width: 10),
+                              GestureDetector(
+                                onTap: () {
+                                  AppHaptics.tap();
+                                  Navigator.pop(ctx);
+                                },
+                                child: Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.35)),
+                                    color:
+                                        Colors.white.withValues(alpha: 0.06),
+                                  ),
+                                  child: const Icon(Icons.close_rounded,
+                                      color: Colors.white, size: 19),
+                                ),
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 22),
                         ],
-                        sectionTitle('الفترة الزمنية'),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: _dateFilters.map((df) {
-                            final label = df['label'] as String;
-                            final icon = df['icon'] as IconData;
-                            return choiceChip(
-                              label: label,
-                              selected: tempDate == label,
-                              color: AppColors.info,
-                              icon: icon,
-                              onTap: () {
-                                if (label == 'مخصص') {
-                                  Navigator.pop(ctx);
-                                  _pickCustomDateRange();
-                                } else {
-                                  setSheetState(() => tempDate = label);
-                                }
+                      ),
+                    ),
+                    Expanded(
+                      child: ListView(
+                        controller: scrollController,
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                        children: [
+                          section(
+                            icon: Icons.flag_outlined,
+                            title: 'الحالة',
+                            trailing: tempStatus == 'الكل' ? '' : tempStatus,
+                            child: chipsWrap(_statuses.map((st) {
+                              final label = st['label'] as String;
+                              return choiceChip(
+                                label: label,
+                                selected: tempStatus == label,
+                                dotColor: st['color'] as Color,
+                                onTap: () =>
+                                    setSheetState(() => tempStatus = label),
+                              );
+                            }).toList()),
+                          ),
+                          const SizedBox(height: 12),
+                          section(
+                            icon: Icons.location_on_outlined,
+                            title: 'المدينة',
+                            trailing: tempCity == 'الكل' ? '' : tempCity,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_cities.length >= 7)
+                                  searchField(
+                                    hint: 'ابحث في المدن...',
+                                    controller: qCityCtrl,
+                                    onChanged: (v) =>
+                                        setSheetState(() => qCity = v),
+                                  ),
+                                chipsWrap(cityOptions
+                                    .map((c) => choiceChip(
+                                          label: c,
+                                          selected: tempCity == c,
+                                          icon: Icons.location_city_rounded,
+                                          onTap: () => setSheetState(
+                                              () => tempCity = c),
+                                        ))
+                                    .toList()),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          section(
+                            icon: Icons.apartment_rounded,
+                            title: 'نوع المشروع',
+                            trailing:
+                                tempProject == 'الكل' ? '' : tempProject,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_projectTypes.length >= 7)
+                                  searchField(
+                                    hint: 'ابحث في أنواع المشاريع...',
+                                    controller: qProjectCtrl,
+                                    onChanged: (v) =>
+                                        setSheetState(() => qProject = v),
+                                  ),
+                                chipsWrap(projectOptions
+                                    .map((c) => choiceChip(
+                                          label: c,
+                                          selected: tempProject == c,
+                                          icon: Icons.category_rounded,
+                                          onTap: () => setSheetState(
+                                              () => tempProject = c),
+                                        ))
+                                    .toList()),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          section(
+                            icon: Icons.contact_phone_outlined,
+                            title: 'المصدر',
+                            trailing: sourceLabel(tempSourceId),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_sources.length >= 7)
+                                  searchField(
+                                    hint: 'ابحث في المصادر...',
+                                    controller: qSourceCtrl,
+                                    onChanged: (v) =>
+                                        setSheetState(() => qSource = v),
+                                  ),
+                                chipsWrap([
+                                  if (matches('كل المصادر', qSource))
+                                    choiceChip(
+                                      label: 'كل المصادر',
+                                      selected: tempSourceId == null,
+                                      icon: Icons.all_inclusive_rounded,
+                                      onTap: () => setSheetState(
+                                          () => tempSourceId = null),
+                                    ),
+                                  ...sourceOptions.map((src) {
+                                    final label = (src['SourceNameAr'] ??
+                                            src['SourceName'] ??
+                                            '')
+                                        .toString();
+                                    return choiceChip(
+                                      label: label,
+                                      selected: tempSourceId ==
+                                          (src['SourceID'] as num?)?.toInt(),
+                                      icon: Icons.contact_phone_rounded,
+                                      onTap: () => setSheetState(() =>
+                                          tempSourceId =
+                                              (src['SourceID'] as num?)
+                                                  ?.toInt()),
+                                    );
+                                  }),
+                                ]),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          section(
+                            icon: Icons.campaign_outlined,
+                            title: 'الحملة الإعلانية',
+                            trailing: campaignLabel(tempAdTypeId),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_adTypes.length >= 7)
+                                  searchField(
+                                    hint: 'ابحث في الحملات...',
+                                    controller: qCampaignCtrl,
+                                    onChanged: (v) =>
+                                        setSheetState(() => qCampaign = v),
+                                  ),
+                                chipsWrap([
+                                  if (matches('كل الحملات', qCampaign))
+                                    choiceChip(
+                                      label: 'كل الحملات',
+                                      selected: tempAdTypeId == null,
+                                      icon: Icons.all_inclusive_rounded,
+                                      onTap: () => setSheetState(
+                                          () => tempAdTypeId = null),
+                                    ),
+                                  ...campaignOptions.map((a) {
+                                    final label = (a['AdTypeNameAr'] ??
+                                            a['AdTypeName'] ??
+                                            '')
+                                        .toString();
+                                    return choiceChip(
+                                      label: label,
+                                      selected: tempAdTypeId ==
+                                          (a['AdTypeID'] as num?)?.toInt(),
+                                      icon: Icons.campaign_rounded,
+                                      onTap: () => setSheetState(() =>
+                                          tempAdTypeId =
+                                              (a['AdTypeID'] as num?)
+                                                  ?.toInt()),
+                                    );
+                                  }),
+                                ]),
+                              ],
+                            ),
+                          ),
+                          if (_canPickEmployee) ...[
+                            const SizedBox(height: 12),
+                            section(
+                              icon: Icons.badge_outlined,
+                              title: 'الموظف',
+                              trailing: empLabel(tempEmp),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (_employees.length >= 7)
+                                    searchField(
+                                      hint: 'ابحث في الموظفين...',
+                                      controller: qEmpCtrl,
+                                      onChanged: (v) =>
+                                          setSheetState(() => qEmp = v),
+                                    ),
+                                  chipsWrap([
+                                    if (matches('كل الموظفين', qEmp))
+                                      choiceChip(
+                                        label: 'كل الموظفين',
+                                        selected: tempEmp == null,
+                                        icon: Icons.groups_rounded,
+                                        onTap: () => setSheetState(
+                                            () => tempEmp = null),
+                                      ),
+                                    ...empOptions.map((e) {
+                                      final m = e as Map;
+                                      final id =
+                                          m['EmployeeId'] ?? m['EmployeeID'];
+                                      final idInt = id is int
+                                          ? id
+                                          : int.tryParse('$id');
+                                      return choiceChip(
+                                        label: '${m['FullName'] ?? ''}',
+                                        selected:
+                                            tempEmp != null && tempEmp == idInt,
+                                        icon: Icons.person_rounded,
+                                        onTap: () => setSheetState(
+                                            () => tempEmp = idInt),
+                                      );
+                                    }),
+                                  ]),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          section(
+                            icon: Icons.calendar_today_outlined,
+                            title: 'الفترة الزمنية',
+                            trailing: tempDate == 'الكل' ? '' : tempDate,
+                            child: chipsWrap(_dateFilters.map((df) {
+                              final label = df['label'] as String;
+                              return choiceChip(
+                                label: label,
+                                selected: tempDate == label,
+                                icon: df['icon'] as IconData,
+                                onTap: () {
+                                  if (label == 'مخصص') {
+                                    Navigator.pop(ctx);
+                                    _pickCustomDateRange();
+                                  } else {
+                                    setSheetState(() => tempDate = label);
+                                  }
+                                },
+                              );
+                            }).toList()),
+                          ),
+                          const SizedBox(height: 12),
+                          section(
+                            icon: Icons.swap_vert_rounded,
+                            title: 'ترتيب',
+                            trailing: tempSort == 'الأحدث' ? '' : tempSort,
+                            child: chipsWrap(_sortOptions
+                                .map((option) => choiceChip(
+                                      label: option,
+                                      selected: tempSort == option,
+                                      icon: Icons.sort_rounded,
+                                      onTap: () => setSheetState(
+                                          () => tempSort = option),
+                                    ))
+                                .toList()),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // ── أزرار واضحة: مسح الكل + تطبيق، فوق الكيبورد ──
+                    Container(
+                      padding: EdgeInsets.fromLTRB(16, 12, 16,
+                          14 + MediaQuery.of(ctx).viewInsets.bottom),
+                      decoration: BoxDecoration(
+                        color: AppColors.classicCard(isDark),
+                        border: Border(
+                          top: BorderSide(
+                              color: AppColors.classicBorder(isDark)),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () {
+                                AppHaptics.tap();
+                                setSheetState(() {
+                                  tempStatus = 'الكل';
+                                  tempSort = 'الأحدث';
+                                  tempDate = 'الكل';
+                                  tempCity = 'الكل';
+                                  tempProject = 'الكل';
+                                  tempSourceId = null;
+                                  tempAdTypeId = null;
+                                  tempEmp = null;
+                                  qCity = '';
+                                  qProject = '';
+                                  qSource = '';
+                                  qCampaign = '';
+                                  qEmp = '';
+                                  qCityCtrl.clear();
+                                  qProjectCtrl.clear();
+                                  qSourceCtrl.clear();
+                                  qCampaignCtrl.clear();
+                                  qEmpCtrl.clear();
+                                });
                               },
-                            );
-                          }).toList(),
-                        ),
-                        const SizedBox(height: 22),
-                        sectionTitle('ترتيب'),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: _sortOptions.map((option) {
-                            return choiceChip(
-                              label: option,
-                              selected: tempSort == option,
-                              color: AppColors.info,
-                              onTap: () =>
-                                  setSheetState(() => tempSort = option),
-                            );
-                          }).toList(),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        top: BorderSide(
-                          color: Theme.of(
-                            ctx,
-                          ).colorScheme.outlineVariant.withValues(alpha: 0.5),
-                        ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor:
+                                    AppColors.classicError(isDark),
+                                side: BorderSide(
+                                    color: AppColors.classicError(isDark)
+                                        .withValues(alpha: 0.55)),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              icon: const Icon(Icons.restart_alt_rounded,
+                                  size: 18),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'مسح الكل',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w900),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: ElevatedButton.icon(
+                              onPressed: () {
+                                AppHaptics.tap();
+                                setState(() {
+                                  _selectedStatus = tempStatus;
+                                  _sortBy = tempSort;
+                                  _dateFilter = tempDate;
+                                  _selectedCity = tempCity;
+                                  _selectedProjectType = tempProject;
+                                  _selectedSourceId = tempSourceId;
+                                  _selectedAdTypeId = tempAdTypeId;
+                                  _selectedEmployeeId = _canPickEmployee
+                                      ? tempEmp
+                                      : (_isMyLeads
+                                          ? _perms.employeeId
+                                          : tempEmp);
+                                  if (tempDate != 'مخصص') {
+                                    _customDateRange = null;
+                                  }
+                                });
+                                _fetchLeads();
+                                Navigator.pop(ctx);
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.navy,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              icon: Icon(Icons.check_rounded,
+                                  size: 18, color: AppColors.goldLight),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'تطبيق الفلاتر',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w900),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: 48,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          setState(() {
-                            _selectedStatus = tempStatus;
-                            _sortBy = tempSort;
-                            _dateFilter = tempDate;
-                            _selectedCity = tempCity;
-                            _selectedProjectType = tempProject;
-                            _selectedSourceId = tempSourceId;
-                            _selectedAdTypeId = tempAdTypeId;
-                            _selectedEmployeeId = _canPickEmployee
-                                ? tempEmp
-                                : (_isMyLeads ? _perms.employeeId : tempEmp);
-                            if (tempDate != 'مخصص') _customDateRange = null;
-                          });
-                          _fetchLeads();
-                          Navigator.pop(ctx);
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.navy,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                          ),
-                          elevation: 0,
-                        ),
-                        child: Text(
-                          'تطبيق الفلاتر',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );
         },
       ),
-    );
+    ).then((_) {
+      qCityCtrl.dispose();
+      qProjectCtrl.dispose();
+      qSourceCtrl.dispose();
+      qCampaignCtrl.dispose();
+      qEmpCtrl.dispose();
+    });
   }
 }
