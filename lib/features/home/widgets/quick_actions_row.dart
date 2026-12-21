@@ -114,7 +114,7 @@ class _QuickActionTile extends StatelessWidget {
                   // وليلًا سطح داخلي بحدّ شعري ذهبي وأيقونة ذهبية — فالدائرة
                   // الكحلية على الخلفية الكحلية الليلية كانت بلا تباين يُقرأ.
                   // الباقي دوائر فاتحة/مفرّغة بحدود رفيعة كما في التصميم.
-                  color: AppColors.navy,
+                  color: isDark ? AppColors.classicInner(true) : AppColors.navy,
                   border: Border.all(
                     color: AppColors.gold.withValues(alpha: 0.45),
                   ),
