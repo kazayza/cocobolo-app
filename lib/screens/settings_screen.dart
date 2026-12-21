@@ -22,6 +22,17 @@ import 'change_password_screen.dart';
 import 'login_screen.dart';
 
 import '../widgets/app_drawer.dart';
+
+/// حبر أيقونات/أقسام الإعدادات: الألوان الممررة (كحلي/ذهبي غامق)
+/// شبه غير مرئية على الأسطح الداكنة، فتُرفع داكنًا فقط لدرجات
+/// الخطة الفاتحة؛ الفاتح يبقى كما هو تمامًا.
+Color _settingsInk(Color color, bool isDark) {
+  if (!isDark) return color;
+  if (color == HomeAccent.navy) return AppColors.darkTextSecondary;
+  if (color == HomeAccent.goldDark) return AppColors.goldLight;
+  if (color == Colors.red) return AppColors.classicError(true);
+  return color;
+}
 /// ─────────────────────────────────────────────────────────────
 ///  الإعدادات — إعادة تصميم بهوية COCOBOLO (Navy × Gold)
 ///  - Theme-aware بالكامل (نهاري / ليلي)
@@ -101,7 +112,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Color _getRoleColor() => HomeAccent.goldDark;
+  Color _getRoleColor() =>
+      Theme.of(context).brightness == Brightness.dark
+          ? AppColors.goldLight
+          : HomeAccent.goldDark;
 
   void _showLogoutDialog() {
     final scheme = Theme.of(context).colorScheme;
@@ -110,29 +124,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: isDark ? AppColors.navy : Colors.white,
+        backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: Colors.red.withValues(alpha: 0.12),
+                color: AppColors.classicError(isDark).withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.logout_rounded,
-                color: Colors.red,
+                color: AppColors.classicError(isDark),
                 size: 24,
               ),
             ),
             const SizedBox(width: 12),
-            Text(
-              'تسجيل الخروج',
-              style: TextStyle(
-                color: scheme.onSurface,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
+            Expanded(
+              child: Text(
+                'تسجيل الخروج',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
               ),
             ),
           ],
@@ -211,7 +229,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
             expandedHeight: 72,
             pinned: true,
-            backgroundColor: isDark ? AppColors.navy : Colors.white,
+            backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
             foregroundColor: isDark ? Colors.white : HomeAccent.navy,
             elevation: 0,
             flexibleSpace: FlexibleSpaceBar(
@@ -479,6 +497,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required List<Widget> children,
   }) {
     final scheme = Theme.of(context).colorScheme;
+    final ink = _settingsInk(
+      color,
+      Theme.of(context).brightness == Brightness.dark,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -493,20 +515,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [color, color.withValues(alpha: 0.4)],
+                  colors: [ink, ink.withValues(alpha: 0.4)],
                 ),
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
             const SizedBox(width: 8),
-            Icon(icon, size: 17, color: color),
+            Icon(icon, size: 17, color: ink),
             const SizedBox(width: 6),
-            Text(
-              title,
-              style: TextStyle(
-                color: scheme.onSurface,
-                fontSize: 14.5,
-                fontWeight: FontWeight.w800,
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ],
@@ -600,6 +626,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         Expanded(
                           child: Text(
                             option.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: AppTextTheme.style(
                               option.family,
                               fontSize: 15,
@@ -607,12 +635,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                           ),
                         ),
-                        Text(
+                        Flexible(
+                          child: Text(
                           'نص تجريبي 123',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: AppTextTheme.style(
                             option.family,
                             fontSize: 13,
                             color: theme.colorScheme.onSurfaceVariant,
+                          ),
                           ),
                         ),
                         const SizedBox(width: AppSpacing.sm),
@@ -782,7 +814,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 18, color: selected ? HomeAccent.goldDark : null),
+            Icon(
+              icon,
+              size: 18,
+              color: selected
+                  ? AppColors.classicGold(
+                      Theme.of(context).brightness == Brightness.dark,
+                    )
+                  : null,
+            ),
             const SizedBox(width: AppSpacing.sm),
             Flexible(
               child: Text(
@@ -807,6 +847,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required ValueChanged<bool> onChanged,
   }) {
     final scheme = Theme.of(context).colorScheme;
+    final ink = _settingsInk(
+      color,
+      Theme.of(context).brightness == Brightness.dark,
+    );
 
     return SwitchListTile(
       value: value,
@@ -814,15 +858,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         AppHaptics.selection();
         onChanged(v);
       },
-      activeTrackColor: color.withValues(alpha: 0.6),
+      activeTrackColor: ink.withValues(alpha: 0.6),
       secondary: Container(
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.14),
+          color: ink.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(icon, color: color, size: 20),
+        child: Icon(icon, color: ink, size: 20),
       ),
       title: Text(
         title,
@@ -846,6 +890,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required VoidCallback onTap,
   }) {
     final scheme = Theme.of(context).colorScheme;
+    final ink = _settingsInk(
+      color,
+      Theme.of(context).brightness == Brightness.dark,
+    );
 
     return ListTile(
       onTap: () {
@@ -856,10 +904,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.14),
+          color: ink.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(icon, color: color, size: 20),
+        child: Icon(icon, color: ink, size: 20),
       ),
       title: Text(
         title,
@@ -884,10 +932,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // ═══════════════════════════════════════════════════════════
 
   Widget _buildLogoutButton() {
-    final scheme = Theme.of(context).colorScheme;
+    final ink = AppColors.classicError(
+      Theme.of(context).brightness == Brightness.dark,
+    );
 
     return Material(
-      color: Colors.red.withValues(alpha: 0.10),
+      color: ink.withValues(alpha: 0.10),
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: () {
@@ -900,19 +950,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.red.withValues(alpha: 0.30)),
+            border: Border.all(color: ink.withValues(alpha: 0.30)),
           ),
-          child: const Row(
+          child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.logout_rounded, color: Colors.red, size: 20),
-              SizedBox(width: 8),
-              Text(
+              Icon(Icons.logout_rounded, color: ink, size: 20),
+              const SizedBox(width: 8),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
                 'تسجيل الخروج',
+                maxLines: 1,
                 style: TextStyle(
-                  color: Colors.red,
+                  color: ink,
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
+                ),
+                  ),
                 ),
               ),
             ],
@@ -983,7 +1039,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: isDark ? AppColors.navy : Colors.white,
+      backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -1068,15 +1124,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       Navigator.pop(context);
                       avatarService.remove();
                     },
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.delete_outline_rounded,
-                      color: Colors.red,
+                      color: AppColors.classicError(isDark),
                       size: 20,
                     ),
-                    label: const Text(
+                    label: Text(
                       'إزالة الصورة',
                       style: TextStyle(
-                        color: Colors.red,
+                        color: AppColors.classicError(isDark),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -1114,37 +1170,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: isDark ? AppColors.navy : Colors.white,
+        backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: HomeAccent.navy.withValues(alpha: 0.15),
+                color: _settingsInk(HomeAccent.navy, isDark)
+                    .withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.privacy_tip_rounded,
-                color: HomeAccent.navy,
+                color: _settingsInk(HomeAccent.navy, isDark),
                 size: 24,
               ),
             ),
             const SizedBox(width: 12),
-            Text(
-              'سياسة الخصوصية',
-              style: TextStyle(
-                color: scheme.onSurface,
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
+            Expanded(
+              child: Text(
+                'سياسة الخصوصية',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ],
         ),
         content: SizedBox(
           width: double.maxFinite,
-          height: 420,
-          child: ListView(
+          child: ConstrainedBox(
+            // سقف نسبي حتى لا يتجاوز الحوار شاشة قصيرة/أفقية
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.55,
+            ),
+            child: ListView(
             children: [
               _PrivacySection(
                 title: '1. البيانات التي نجمعها',
@@ -1189,6 +1254,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 scheme: scheme,
               ),
             ],
+            ),
           ),
         ),
         actions: [
@@ -1218,29 +1284,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: isDark ? AppColors.navy : Colors.white,
+        backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: HomeAccent.goldDark.withValues(alpha: 0.15),
+                color: _settingsInk(HomeAccent.goldDark, isDark)
+                    .withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.support_agent_rounded,
-                color: HomeAccent.goldDark,
+                color: _settingsInk(HomeAccent.goldDark, isDark),
                 size: 24,
               ),
             ),
             const SizedBox(width: 12),
-            Text(
-              'المساعدة والدعم',
-              style: TextStyle(
-                color: scheme.onSurface,
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
+            Expanded(
+              child: Text(
+                'المساعدة والدعم',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ],
@@ -1302,7 +1373,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: isDark ? AppColors.navy : Colors.white,
+        backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: const Text(
           'الأسئلة الشائعة',
@@ -1310,8 +1381,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         content: SizedBox(
           width: double.maxFinite,
-          height: 380,
-          child: ListView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.55,
+            ),
+            child: ListView(
             children: [
               _FaqItem(
                 q: 'نسيت كلمة المرور، ماذا أفعل؟',
@@ -1334,6 +1408,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 scheme: scheme,
               ),
             ],
+            ),
           ),
         ),
         actions: [
@@ -1359,7 +1434,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: isDark ? AppColors.navy : Colors.white,
+        backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: const Text(
           'تواصل مع الدعم الفني',
@@ -1420,16 +1495,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       SnackBar(
         content: Row(
           children: [
-            const Icon(
+            Icon(
               Icons.construction_rounded,
-              color: Colors.amber,
+              color: AppColors.classicGold(isDark),
               size: 20,
             ),
             const SizedBox(width: 10),
-            Text('$feature - قريباً! 🚀'),
+            Expanded(
+              child: Text(
+                '$feature - قريباً! 🚀',
+                style: TextStyle(color: scheme.onSurface),
+              ),
+            ),
           ],
         ),
-        backgroundColor: isDark ? AppColors.navy : Colors.white,
+        backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         margin: const EdgeInsets.all(16),
@@ -1444,7 +1524,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: isDark ? AppColors.navy : Colors.white,
+        backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: Row(
           children: [
@@ -1552,18 +1632,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
             label,
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
           ),
-          Text(
-            value,
-            style: TextStyle(
-              color: scheme.onSurface,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: scheme.onSurface,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -1611,19 +1696,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: isDark ? AppColors.navy : Colors.white,
+        backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: HomeAccent.goldDark.withValues(alpha: 0.12),
+                color: _settingsInk(HomeAccent.goldDark, isDark)
+                    .withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.check_circle_rounded,
-                color: HomeAccent.goldDark,
+                color: _settingsInk(HomeAccent.goldDark, isDark),
                 size: 30,
               ),
             ),
@@ -1673,15 +1759,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const SizedBox(height: 4),
                       Text(
                         currentVersion,
-                        style: const TextStyle(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w900,
-                          color: HomeAccent.gold,
+                          color: AppColors.classicGold(isDark),
                         ),
                       ),
                     ],
                   ),
-                  const Icon(Icons.arrow_forward_rounded, size: 18, color: Colors.grey),
+                  Icon(Icons.arrow_forward_rounded, size: 18, color: scheme.onSurfaceVariant),
                   Column(
                     children: [
                       Text(
@@ -1694,10 +1782,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const SizedBox(height: 4),
                       Text(
                         latestVersion,
-                        style: const TextStyle(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w900,
-                          color: HomeAccent.goldDark,
+                          color: AppColors.classicGold(isDark),
                         ),
                       ),
                     ],
@@ -1742,9 +1832,13 @@ class _AvatarAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final ink = _settingsInk(
+      color,
+      Theme.of(context).brightness == Brightness.dark,
+    );
 
     return Material(
-      color: color.withValues(alpha: 0.10),
+      color: ink.withValues(alpha: 0.10),
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
@@ -1753,11 +1847,11 @@ class _AvatarAction extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: color.withValues(alpha: 0.3)),
+            border: Border.all(color: ink.withValues(alpha: 0.3)),
           ),
           child: Column(
             children: [
-              Icon(icon, color: color, size: 26),
+              Icon(icon, color: ink, size: 26),
               const SizedBox(height: 8),
               Text(
                 label,
@@ -1840,9 +1934,13 @@ class _HelpItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final ink = _settingsInk(
+      color,
+      Theme.of(context).brightness == Brightness.dark,
+    );
 
     return Material(
-      color: color.withValues(alpha: 0.08),
+      color: ink.withValues(alpha: 0.08),
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,
@@ -1851,7 +1949,7 @@ class _HelpItem extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: color.withValues(alpha: 0.25)),
+            border: Border.all(color: ink.withValues(alpha: 0.25)),
           ),
           child: Row(
             children: [
@@ -1859,10 +1957,10 @@ class _HelpItem extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.15),
+                  color: ink.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, color: color, size: 20),
+                child: Icon(icon, color: ink, size: 20),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1971,6 +2069,10 @@ class _ContactRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final ink = _settingsInk(
+      color,
+      Theme.of(context).brightness == Brightness.dark,
+    );
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -1985,10 +2087,10 @@ class _ContactRow extends StatelessWidget {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
+              color: ink.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, color: color, size: 18),
+            child: Icon(icon, color: ink, size: 18),
           ),
           const SizedBox(width: 12),
           Expanded(
