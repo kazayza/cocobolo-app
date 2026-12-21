@@ -78,7 +78,7 @@ class _SpeechTextFieldState extends State<SpeechTextField> {
               Expanded(
                 child: Text(
                   'الإدخال الصوتي غير متاح. تأكد من منح صلاحية الميكروفون.',
-                  style: TextStyle(),
+                  style: TextStyle(color: Colors.white),
                 ),
               ),
             ],
@@ -124,11 +124,12 @@ class _SpeechTextFieldState extends State<SpeechTextField> {
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
     final Color textColor = AppColors.text(isDark);
     final Color secondaryColor = AppColors.textSecondary(isDark);
+    final Color errorInk = AppColors.classicError(isDark);
     final Color fillColor = _isListening
-        ? Colors.red.withOpacity(isDark ? 0.10 : 0.06)
+        ? errorInk.withValues(alpha: isDark ? 0.10 : 0.06)
         : AppColors.inputFill(isDark);
     final Color borderColor = _isListening
-        ? Colors.red.withOpacity(0.48)
+        ? errorInk.withValues(alpha: 0.48)
         : AppColors.divider(isDark);
 
     final OutlineInputBorder border = OutlineInputBorder(
@@ -157,7 +158,7 @@ class _SpeechTextFieldState extends State<SpeechTextField> {
             fontSize: 12,
           ),
           hintStyle: TextStyle(
-            color: _isListening ? Colors.red.shade400 : AppColors.textHint(isDark),
+            color: _isListening ? errorInk : AppColors.textHint(isDark),
             fontSize: 11.5,
           ),
           prefixIcon: Padding(
@@ -193,7 +194,7 @@ class _SpeechTextFieldState extends State<SpeechTextField> {
                     child: Icon(
                       _isListening ? Icons.stop_rounded : Icons.mic_rounded,
                       key: ValueKey<bool>(_isListening),
-                      color: _isListening ? Colors.red : (isDark ? AppColors.goldLight : AppColors.navy),
+                      color: _isListening ? errorInk : (isDark ? AppColors.goldLight : AppColors.navy),
                       size: 21,
                     ),
                   ),
@@ -204,28 +205,28 @@ class _SpeechTextFieldState extends State<SpeechTextField> {
           filled: true,
           fillColor: fillColor,
           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-          errorStyle: const TextStyle(
+          errorStyle: TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w700,
-            color: AppColors.error,
+            color: errorInk,
           ),
           border: border,
           enabledBorder: border,
           focusedBorder: border.copyWith(
             borderSide: BorderSide(
-              color: _isListening ? Colors.red : AppColors.gold,
+              color: _isListening ? errorInk : AppColors.classicGold(isDark),
               width: 1.5,
             ),
           ),
           errorBorder: border.copyWith(
-            borderSide: BorderSide(color: Colors.red.shade500),
+            borderSide: BorderSide(color: errorInk),
           ),
           focusedErrorBorder: border.copyWith(
-            borderSide: BorderSide(color: Colors.red.shade500, width: 1.5),
+            borderSide: BorderSide(color: errorInk, width: 1.5),
           ),
           disabledBorder: border.copyWith(
             borderSide: BorderSide(
-              color: AppColors.divider(isDark).withOpacity(0.55),
+              color: AppColors.divider(isDark).withValues(alpha: 0.55),
             ),
           ),
         ),
