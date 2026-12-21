@@ -2,7 +2,6 @@ import 'dart:convert';
 import '../../widgets/app_snackbar.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import '../../constants.dart';
 import '../../services/app_colors.dart';
@@ -10,7 +9,8 @@ import '../../services/design_tokens.dart';
 import '../../widgets/design_kit.dart';
 import '../../services/inventory_service.dart';
 import '../../services/theme_service.dart';
-import '../../widgets/inventory_design.dart';
+import '../../services/app_haptics.dart';
+import '../../features/home/widgets/staggered_reveal.dart';
 import '../../core/auth/session_service.dart';
 
 import '../../widgets/app_drawer.dart';
@@ -155,7 +155,7 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
       builder: (context) => Container(
         height: MediaQuery.sizeOf(context).height * 0.70,
         decoration: BoxDecoration(
-          color: AppColors.card(_isDark),
+          color: AppColors.classicCard(_isDark),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
         ),
         child: Column(
@@ -165,7 +165,7 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
               width: 44,
               height: 4,
               decoration: BoxDecoration(
-                color: AppColors.neutralLight,
+                color: AppColors.classicHint(_isDark).withValues(alpha: 0.45),
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
@@ -173,13 +173,14 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  const Icon(Icons.inventory_2_rounded, color: AppColors.gold),
+                  Icon(Icons.inventory_2_rounded, color: AppColors.classicGold(_isDark)),
                   const SizedBox(width: 9),
-                  Text(
-                    'اختر المنتج',
-                    style: GoogleFonts.cairo(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
+                  Expanded(
+                    child: Text(
+                      'اختر المنتج',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.classicText(_isDark)),
                     ),
                   ),
                 ],
@@ -199,26 +200,29 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                       side: BorderSide(
-                        color: _isDark ? Colors.white10 : AppColors.lightDivider,
+                        color: AppColors.classicBorder(_isDark),
                       ),
                     ),
-                    tileColor: _isDark
-                        ? AppColors.darkSurface
-                        : AppColors.lightBackground,
+                    tileColor: AppColors.classicInner(_isDark),
                     leading: CircleAvatar(
                       backgroundColor: AppColors.navy.withValues(alpha: 0.08),
-                      child: Icon(Icons.chair_alt_rounded, color: AppColors.navy),
+                      child: Icon(Icons.chair_alt_rounded, color: _isDark ? AppColors.goldLight : AppColors.navy),
                     ),
                     title: Text(
                       product['ProductName'] ?? 'منتج بدون اسم',
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.w700),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.classicText(_isDark)),
                     ),
                     subtitle: Text(
                       'كود المنتج: $id',
-                      style: GoogleFonts.cairo(fontSize: 10.5),
+                      style: TextStyle(fontSize: 11, color: AppColors.classicText2(_isDark)),
                     ),
-                    trailing: const Icon(Icons.chevron_left_rounded),
-                    onTap: () => Navigator.pop(context, product),
+                    trailing: Icon(Icons.chevron_left_rounded, color: AppColors.classicText2(_isDark)),
+                    onTap: () {
+                      AppHaptics.selection();
+                      Navigator.pop(context, product);
+                    },
                   );
                 },
               ),
@@ -335,453 +339,484 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
     _resetEntry();
   }
 
+  // ══════════════════════════════════════════════════════════
+  // الواجهة بهوية «الكلاسي الهادئ» المعتمدة: هيدر كحلي مدمج،
+  // أقسام بيضاء مجمعة بخط ذهبي، حقول موحدة بأيقونات كحلية
+  // وتركيز ذهبي، ومعاينة رصيد كحلية بارزة. لا خط مفروض أبدًا —
+  // خط إعدادات المستخدم وحجمه يمشيان في كل نص.
+  // ══════════════════════════════════════════════════════════
+
+  bool get _largeText => MediaQuery.textScalerOf(context).scale(1) > 1.35;
+
   @override
   Widget build(BuildContext context) {
+    final isDark = _isDark;
     return Directionality(
       textDirection: ui.TextDirection.rtl,
       child: Scaffold(
         drawer: buildAppDrawer(currentRoute: 'frm_StockEntry'),
-        backgroundColor: AppColors.background(_isDark),
-        appBar: AppBar( leading: const AppDrawerMenuButton(),
-          backgroundColor: AppColors.navy,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          title: Text(
-            'إضافة رصيد',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.w800),
-          ),
-        ),
+        backgroundColor: AppColors.classicBg(isDark),
+        // شريط مسح/حفظ ثابت فوق الكيبورد بتسميات حقيقية
+        bottomNavigationBar: _loading ? null : _actionBar(isDark),
         body: Stack(
           children: [
-            if (_loading) const AppLoading()
-            else
-              ListView(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 28),
-                children: [
-                  InventoryHero(
-                    icon: Icons.add_box_rounded,
-                    title: 'إضافة رصيد للمخزن',
-                    subtitle:
-                        'سجل دخول كمية فعلية لمنتج داخل مخزن محدد مع توثيق سبب الحركة.',
-                    stats: [
-                      InventoryHeroStat(
-                        icon: Icons.inventory_rounded,
-                        label: 'الرصيد الحالي',
-                        value: '$_currentStock',
-                        color: Colors.white,
-                      ),
-                      InventoryHeroStat(
-                        icon: Icons.add_circle_outline_rounded,
-                        label: 'الكمية المضافة',
-                        value: '$_quantity',
-                        color: AppColors.gold,
-                      ),
-                      InventoryHeroStat(
-                        icon: Icons.assessment_outlined,
-                        label: 'الرصيد بعد الحفظ',
-                        value: '$_projectedStock',
-                        color: AppColors.successLight,
-                      ),
-                    ],
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    _errorBanner(),
-                  ],
-                  const SizedBox(height: 14),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final compact = constraints.maxWidth < 760;
-                      final form = _formSection();
-                      final preview = _previewSection();
-                      if (compact) {
-                        return Column(
-                          children: [
-                            form,
-                            const SizedBox(height: 14),
-                            preview,
-                          ],
-                        );
-                      }
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(flex: 3, child: form),
-                          const SizedBox(width: 14),
-                          Expanded(flex: 2, child: preview),
-                        ],
-                      );
-                    },
-                  ),
-                ],
-              ),
-            if (_saving)
-              Positioned.fill(
-                child: ColoredBox(
-                  color: Colors.black38,
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: AppColors.card(_isDark),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const CircularProgressIndicator(),
-                          const SizedBox(width: 12),
-                          Text('جاري تسجيل الرصيد...', style: GoogleFonts.cairo()),
-                        ],
-                      ),
-                    ),
-                  ),
+            Column(
+              children: [
+                StaggeredReveal(index: 0, child: _header(isDark)),
+                Expanded(
+                  child: _loading
+                      ? const AppLoading()
+                      : _body(isDark),
                 ),
-              ),
+              ],
+            ),
+            if (_saving) _savingOverlay(isDark),
           ],
         ),
       ),
     );
   }
 
-  Widget _formSection() {
-    return InventorySection(
-      title: 'بيانات حركة الدخول',
-      subtitle: 'أكمل البيانات بالترتيب لضمان تسجيل الرصيد في الموقع الصحيح.',
-      icon: Icons.playlist_add_rounded,
-      color: AppColors.gold,
-      child: Column(
+  // ── الهيدر الكحلي المتدرج المدمج ──
+  Widget _header(bool isDark) {
+    final topPad = MediaQuery.paddingOf(context).top;
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(16, topPad + 10, 16, 20),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: AppGradients.identityHeader,
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      child: Stack(
         children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final compact = constraints.maxWidth < 520;
-              if (compact) {
-                return Column(
+          Positioned(
+            left: -14,
+            bottom: -26,
+            child: Icon(
+              Icons.add_box_outlined,
+              size: 112,
+              color: Colors.white.withValues(alpha: 0.05),
+            ),
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const AppDrawerMenuButton(color: Colors.white),
+              Expanded(
+                child: Column(
                   children: [
-                    _branchDropdown(),
-                    const SizedBox(height: 10),
-                    _warehouseDropdown(),
+                    const Text(
+                      'إضافة رصيد',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    Container(
+                      width: 34,
+                      height: 3,
+                      margin: const EdgeInsets.only(top: 5),
+                      decoration: BoxDecoration(
+                        color: AppColors.gold,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.only(top: 5),
+                      child: Text(
+                        'سجل دخول كمية فعلية لمنتج داخل مخزن محدد مع توثيق سبب الحركة.',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white70, fontSize: 11, height: 1.45),
+                      ),
+                    ),
                   ],
-                );
-              }
-              return Row(
+                ),
+              ),
+              const SizedBox(width: 48),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _body(bool isDark) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      children: [
+        if (_error != null) ...[
+          _errorBanner(isDark),
+          const SizedBox(height: 14),
+        ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final form = _formSections(isDark);
+            final preview = _previewColumn(isDark);
+            if (constraints.maxWidth < 760) {
+              return Column(
                 children: [
-                  Expanded(child: _branchDropdown()),
-                  const SizedBox(width: 10),
-                  Expanded(child: _warehouseDropdown()),
+                  form,
+                  const SizedBox(height: 14),
+                  preview,
                 ],
               );
-            },
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 3, child: form),
+                const SizedBox(width: 14),
+                Expanded(flex: 2, child: preview),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  // ── أقسام النموذج مجمعة كما في الصورة المعتمدة ──
+  Widget _formSections(bool isDark) {
+    return Column(
+      children: [
+        StaggeredReveal(
+          index: 1,
+          child: _section(
+            isDark,
+            title: 'الفرع والمخزن',
+            subtitle: 'أكمل البيانات بالترتيب لضمان تسجيل الرصيد في الموقع الصحيح.',
+            icon: Icons.location_on_rounded,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final branch = _branchPicker(isDark);
+                final warehouse = _warehousePicker(isDark);
+                if (constraints.maxWidth < 340 || _largeText) {
+                  return Column(
+                    children: [
+                      branch,
+                      const SizedBox(height: 10),
+                      warehouse,
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: branch),
+                    const SizedBox(width: 10),
+                    Expanded(child: warehouse),
+                  ],
+                );
+              },
+            ),
           ),
-          const SizedBox(height: 11),
-          TextField(
-            controller: _productSearchController,
-            enabled: _warehouseId != null,
-            onSubmitted: (_) => _pickProduct(),
-            decoration: inventoryInputDecoration(
-              context,
-              label: _selectedProduct == null
-                  ? 'المنتج *'
-                  : _selectedProduct!['ProductName'] ?? 'المنتج',
-              hint: _warehouseId == null
-                  ? 'اختر المخزن أولاً'
-                  : 'اكتب حرفين على الأقل ثم ابحث',
-              icon: Icons.inventory_2_rounded,
-            ).copyWith(
-              suffixIcon: IconButton(
-                tooltip: 'اختيار المنتج',
-                onPressed: _warehouseId == null ? null : _pickProduct,
-                icon: const Icon(Icons.manage_search_rounded),
+        ),
+        const SizedBox(height: 14),
+        StaggeredReveal(
+          index: 2,
+          child: _section(
+            isDark,
+            title: 'المنتج',
+            icon: Icons.inventory_2_rounded,
+            child: Column(
+              children: [
+                Theme(
+                  // تباين صريح لنص الحقل المعطّل في الوضعين
+                  data: Theme.of(context).copyWith(
+                    disabledColor: AppColors.classicHint(isDark),
+                  ),
+                  child: TextField(
+                    controller: _productSearchController,
+                    enabled: _warehouseId != null,
+                    onSubmitted: (_) => _pickProduct(),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.classicText(isDark),
+                    ),
+                    decoration: _fieldDecoration(
+                      isDark,
+                      label: _selectedProduct == null
+                          ? 'المنتج *'
+                          : _selectedProduct!['ProductName'] ?? 'المنتج',
+                      hint: _warehouseId == null
+                          ? 'اختر المخزن أولاً'
+                          : 'اكتب حرفين على الأقل ثم ابحث',
+                      icon: Icons.inventory_2_rounded,
+                      suffixIcon: IconButton(
+                        tooltip: 'اختيار المنتج',
+                        onPressed: _warehouseId == null
+                            ? null
+                            : () {
+                                AppHaptics.tap();
+                                _pickProduct();
+                              },
+                        icon: Icon(
+                          Icons.manage_search_rounded,
+                          color: isDark
+                              ? AppColors.goldLight
+                              : AppColors.navy,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (_selectedProduct != null) ...[
+                  const SizedBox(height: 10),
+                  _selectedProductCard(isDark),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        StaggeredReveal(
+          index: 3,
+          child: _section(
+            isDark,
+            title: 'الكمية',
+            icon: Icons.numbers_rounded,
+            child: Column(
+              children: [
+                _quantityCounter(isDark, label: 'الكمية *'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _priceController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.classicText(isDark),
+                  ),
+                  decoration: _fieldDecoration(
+                    isDark,
+                    label: 'تكلفة مرجعية',
+                    icon: Icons.payments_outlined,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        StaggeredReveal(
+          index: 4,
+          child: _section(
+            isDark,
+            title: 'سبب الحركة *',
+            icon: Icons.description_outlined,
+            child: _reasonChips(isDark),
+          ),
+        ),
+        const SizedBox(height: 14),
+        StaggeredReveal(
+          index: 5,
+          child: _section(
+            isDark,
+            title: 'ملاحظات الحركة',
+            icon: Icons.notes_rounded,
+            child: TextField(
+              controller: _notesController,
+              minLines: 2,
+              maxLines: 4,
+              style: TextStyle(
+                fontSize: 14,
+                color: AppColors.classicText(isDark),
+              ),
+              decoration: _fieldDecoration(
+                isDark,
+                icon: Icons.notes_rounded,
               ),
             ),
           ),
-          const SizedBox(height: 11),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final compact = constraints.maxWidth < 520;
-              final quantity = _quantityField();
-              final price = TextField(
-                controller: _priceController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
+        ),
+      ],
+    );
+  }
+
+  // ── معاينة الرصيد الكحلية + ضوابط التسجيل ──
+  Widget _previewColumn(bool isDark) {
+    return Column(
+      children: [
+        StaggeredReveal(index: 6, child: _previewCard(isDark)),
+        const SizedBox(height: 14),
+        StaggeredReveal(
+          index: 7,
+          child: _section(
+            isDark,
+            title: 'ضوابط التسجيل',
+            icon: Icons.verified_user_outlined,
+            child: Column(
+              children: [
+                _rule(
+                  isDark,
+                  Icons.check_circle_outline_rounded,
+                  'تأكد أن الكمية موجودة فعليًا داخل الموقع المختار.',
                 ),
-                decoration: inventoryInputDecoration(
-                  context,
-                  label: 'تكلفة مرجعية',
-                  icon: Icons.payments_outlined,
+                _rule(
+                  isDark,
+                  Icons.receipt_long_outlined,
+                  'اكتب ملاحظة واضحة عند التسويات أو الرصيد الافتتاحي.',
                 ),
-              );
-              if (compact) {
-                return Column(
-                  children: [
-                    quantity,
-                    const SizedBox(height: 10),
-                    price,
-                  ],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: quantity),
-                  const SizedBox(width: 10),
-                  Expanded(child: price),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 11),
-          _reasonDropdown(),
-          const SizedBox(height: 11),
-          TextField(
-            controller: _notesController,
-            minLines: 2,
-            maxLines: 4,
-            decoration: inventoryInputDecoration(
-              context,
-              label: 'ملاحظات الحركة',
-              icon: Icons.notes_rounded,
+                _rule(
+                  isDark,
+                  Icons.history_rounded,
+                  'بعد الحفظ ستظهر الحركة في سجل حركة المخزون.',
+                ),
+              ],
             ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _previewCard(bool isDark) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: AppGradients.identityHeader,
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: AppColors.gold.withValues(alpha: isDark ? 0.40 : 0.25),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.navy.withValues(alpha: 0.22),
+            blurRadius: 16,
+            offset: const Offset(0, 7),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.assessment_rounded,
+                color: AppColors.goldLight,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'معاينة الرصيد',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Container(
+            width: 40,
+            height: 2.5,
+            margin: const EdgeInsets.only(top: 6),
+            decoration: BoxDecoration(
+              color: AppColors.gold,
+              borderRadius: BorderRadius.circular(99),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _selectedProduct == null
+                ? 'اختر منتجًا لعرض أثر الحركة.'
+                : '${_selectedProduct!['ProductName'] ?? ''}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.45),
           ),
           const SizedBox(height: 16),
           Row(
             children: [
-              OutlinedButton.icon(
-                onPressed: _saving ? null : _resetAll,
-                icon: const Icon(Icons.restart_alt_rounded),
-                label: const Text('مسح'),
+              Expanded(
+                child: _navyStat('الرصيد الحالي', '$_currentStock', Colors.white),
               ),
-              const Spacer(),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.navy,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 22,
-                    vertical: 13,
-                  ),
+              _navyDivider(),
+              Expanded(
+                child: _navyStat(
+                  'الكمية المضافة',
+                  '+$_quantity',
+                  AppColors.goldLight,
                 ),
-                onPressed: _saving ? null : _save,
-                icon: const Icon(Icons.save_rounded),
-                label: Text(
-                  'حفظ حركة الدخول',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.w800),
-                ),
+              ),
+              _navyDivider(),
+              Expanded(
+                child: _navyStat('الرصيد بعد الحفظ', '$_projectedStock', Colors.white),
               ),
             ],
+          ),
+          const SizedBox(height: 14),
+          Divider(color: Colors.white.withValues(alpha: 0.14), height: 1),
+          const SizedBox(height: 12),
+          _previewLine(Icons.business_rounded, 'الفرع', _selectedBranchName()),
+          _previewLine(Icons.warehouse_rounded, 'المخزن', _selectedWarehouseName()),
+          _previewLine(
+            Icons.description_outlined,
+            'سبب الحركة',
+            _reasonLabel(_entryReason),
           ),
         ],
       ),
     );
   }
 
-  Widget _previewSection() {
+  Widget _navyStat(String label, String value, Color valueColor) {
     return Column(
       children: [
-        InventorySection(
-          title: 'معاينة الرصيد',
-          subtitle: _selectedProduct == null
-              ? 'اختر منتجًا لعرض أثر الحركة.'
-              : _selectedProduct!['ProductName']?.toString(),
-          icon: Icons.assessment_rounded,
-          color: AppColors.info,
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: InventoryMetricCard(
-                      icon: Icons.inventory_outlined,
-                      label: 'قبل الإضافة',
-                      value: '$_currentStock',
-                      color: AppColors.neutral,
-                    ),
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: InventoryMetricCard(
-                      icon: Icons.inventory_rounded,
-                      label: 'بعد الإضافة',
-                      value: '$_projectedStock',
-                      color: AppStatus.profit,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _previewLine(
-                Icons.business_rounded,
-                'الفرع',
-                _selectedBranchName(),
-              ),
-              _previewLine(
-                Icons.warehouse_rounded,
-                'المخزن',
-                _selectedWarehouseName(),
-              ),
-              _previewLine(
-                Icons.description_outlined,
-                'سبب الحركة',
-                _reasonLabel(_entryReason),
-              ),
-            ],
-          ),
+        Text(
+          label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white60, fontSize: 11, height: 1.35),
         ),
-        const SizedBox(height: 14),
-        InventorySection(
-          title: 'ضوابط التسجيل',
-          icon: Icons.verified_user_outlined,
-          color: AppStatus.overdue,
-          child: Column(
-            children: [
-              _rule(
-                Icons.check_circle_outline_rounded,
-                'تأكد أن الكمية موجودة فعليًا داخل الموقع المختار.',
-              ),
-              _rule(
-                Icons.receipt_long_outlined,
-                'اكتب ملاحظة واضحة عند التسويات أو الرصيد الافتتاحي.',
-              ),
-              _rule(
-                Icons.history_rounded,
-                'بعد الحفظ ستظهر الحركة في سجل حركة المخزون.',
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _branchDropdown() {
-    return DropdownButtonFormField<int?>(
-      value: _branchId,
-      isExpanded: true,
-      decoration: inventoryInputDecoration(
-        context,
-        label: 'الفرع *',
-        icon: Icons.business_rounded,
-      ),
-      items: [
-        DropdownMenuItem<int?>(
-          value: null,
-          child: Text('اختر الفرع', style: GoogleFonts.cairo()),
-        ),
-        ..._branches.map(
-          (branch) => DropdownMenuItem<int?>(
-            value: branch['BranchId'] ?? branch['BranchID'],
-            child: Text(
-              branch['BranchNameAr'] ?? branch['BranchName'] ?? '',
-              style: GoogleFonts.cairo(),
+        const SizedBox(height: 4),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            maxLines: 1,
+            style: TextStyle(
+              color: valueColor,
+              fontSize: 27,
+              fontWeight: FontWeight.w900,
+              height: 1.15,
             ),
           ),
         ),
       ],
-      onChanged: _changeBranch,
     );
   }
 
-  Widget _warehouseDropdown() {
-    return DropdownButtonFormField<int?>(
-      value: _warehouseId,
-      isExpanded: true,
-      decoration: inventoryInputDecoration(
-        context,
-        label: 'المخزن *',
-        icon: Icons.warehouse_rounded,
-      ),
-      items: [
-        DropdownMenuItem<int?>(
-          value: null,
-          child: Text('اختر المخزن', style: GoogleFonts.cairo()),
-        ),
-        ..._warehouses.map(
-          (warehouse) => DropdownMenuItem<int?>(
-            value: warehouse['WarehouseID'] ?? warehouse['WarehouseId'],
-            child: Text(
-              warehouse['WarehouseName'] ?? '',
-              style: GoogleFonts.cairo(),
-            ),
-          ),
-        ),
-      ],
-      onChanged: _warehouses.isEmpty ? null : _changeWarehouse,
-    );
-  }
-
-  Widget _quantityField() {
-    return TextField(
-      controller: _quantityController,
-      keyboardType: TextInputType.number,
-      textAlign: TextAlign.center,
-      decoration: inventoryInputDecoration(
-        context,
-        label: 'الكمية *',
-        icon: Icons.numbers_rounded,
-      ).copyWith(
-        suffixIcon: IconButton(
-          onPressed: () => _changeQuantity(1),
-          icon: const Icon(Icons.add_circle_outline_rounded),
-        ),
-        prefixIcon: IconButton(
-          onPressed: () => _changeQuantity(-1),
-          icon: const Icon(Icons.remove_circle_outline_rounded),
-        ),
-      ),
-    );
-  }
-
-  Widget _reasonDropdown() {
-    return DropdownButtonFormField<String>(
-      value: _entryReason,
-      isExpanded: true,
-      decoration: inventoryInputDecoration(
-        context,
-        label: 'سبب الحركة *',
-        icon: Icons.description_outlined,
-      ),
-      items: [
-        DropdownMenuItem(
-          value: 'OpeningBalance',
-          child: Text('رصيد افتتاحي', style: GoogleFonts.cairo()),
-        ),
-        DropdownMenuItem(
-          value: 'ShowroomSupply',
-          child: Text('إدخال للمخزن أو صالة العرض', style: GoogleFonts.cairo()),
-        ),
-        DropdownMenuItem(
-          value: 'FactoryReceive',
-          child: Text('استلام من المصنع', style: GoogleFonts.cairo()),
-        ),
-        DropdownMenuItem(
-          value: 'Adjustment',
-          child: Text('تسوية مخزنية', style: GoogleFonts.cairo()),
-        ),
-      ],
-      onChanged: (value) {
-        setState(() => _entryReason = value ?? 'OpeningBalance');
-      },
-    );
-  }
-
-  Widget _errorBanner() {
+  Widget _navyDivider() {
     return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.error.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: AppColors.error.withValues(alpha: 0.20)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.error_outline_rounded, color: AppColors.error),
-          const SizedBox(width: 8),
-          Expanded(child: Text(_error ?? 'حدث خطأ')),
-          IconButton(
-            onPressed: () => setState(() => _error = null),
-            icon: const Icon(Icons.close_rounded, size: 18),
-          ),
-        ],
-      ),
+      width: 1,
+      height: 46,
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      color: Colors.white.withValues(alpha: 0.14),
     );
   }
 
@@ -790,17 +825,22 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
-          Icon(icon, size: 16, color: AppColors.gold),
+          Icon(icon, size: 16, color: AppColors.goldLight),
           const SizedBox(width: 7),
-          Text('$label:', style: GoogleFonts.cairo(fontSize: 11)),
-          const Spacer(),
-          Flexible(
+          Text(
+            '$label:',
+            style: const TextStyle(color: Colors.white70, fontSize: 11.5),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
             child: Text(
               value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.cairo(
-                fontSize: 11,
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -810,18 +850,621 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
     );
   }
 
-  Widget _rule(IconData icon, String text) {
+  // ── بطاقة المنتج المختار ببياناته الحقيقية ──
+  Widget _selectedProductCard(bool isDark) {
+    final product = _selectedProduct!;
+    final id = product['ProductID'] ?? product['ProductId'];
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.classicInner(isDark),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.classicBorder(isDark)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: AppColors.navy.withValues(alpha: isDark ? 0.35 : 0.08),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              Icons.chair_alt_rounded,
+              color: isDark ? AppColors.goldLight : AppColors.navy,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  product['ProductName'] ?? 'منتج بدون اسم',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.classicText(isDark),
+                  ),
+                ),
+                Text(
+                  'كود المنتج: $id',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: AppColors.classicText2(isDark),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(
+            Icons.check_circle_rounded,
+            color: AppColors.classicSuccess(isDark),
+            size: 22,
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── عدّاد كمية واضح +/− حول حقل قابل للتحرير ──
+  Widget _quantityCounter(bool isDark, {required String label}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: AppColors.classicText2(isDark),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            _stepButton(isDark, Icons.remove_rounded, -1),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppColors.classicInner(isDark),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.classicBorder(isDark)),
+                ),
+                child: TextField(
+                  controller: _quantityController,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.classicText(isDark),
+                  ),
+                  decoration: const InputDecoration(
+                    border: InputBorder.none,
+                    contentPadding: EdgeInsets.symmetric(vertical: 9),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            _stepButton(isDark, Icons.add_rounded, 1),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _stepButton(bool isDark, IconData icon, int delta) {
+    return PressScale(
+      child: Material(
+        color: isDark ? AppColors.classicInner(isDark) : AppColors.navy,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () {
+            AppHaptics.selection();
+            _changeQuantity(delta);
+          },
+          child: SizedBox(
+            width: 52,
+            height: 54,
+            child: Icon(
+              icon,
+              color: isDark ? AppColors.goldLight : Colors.white,
+              size: 24,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── سبب الحركة: نفس القيم الأربع الحقيقية كشرائح اختيار ──
+  Widget _reasonChips(bool isDark) {
+    const reasons = <(String, String)>[
+      ('OpeningBalance', 'رصيد افتتاحي'),
+      ('ShowroomSupply', 'إدخال للمخزن أو صالة العرض'),
+      ('FactoryReceive', 'استلام من المصنع'),
+      ('Adjustment', 'تسوية مخزنية'),
+    ];
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: reasons.map((reason) {
+        final selected = _entryReason == reason.$1;
+        return Material(
+          color: selected
+              ? AppColors.navy
+              : AppColors.classicInner(isDark),
+          borderRadius: BorderRadius.circular(99),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(99),
+            onTap: () {
+              AppHaptics.selection();
+              setState(() => _entryReason = reason.$1);
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(
+                  color: selected
+                      ? AppColors.gold
+                      : AppColors.classicBorder(isDark),
+                ),
+              ),
+              child: Text(
+                reason.$2,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: selected
+                      ? Colors.white
+                      : AppColors.classicText(isDark),
+                ),
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  // ── قوائم اختيار قابلة للبحث (الفرع/المخزن) ──
+  Widget _branchPicker(bool isDark) {
+    return _pickerField(
+      isDark,
+      label: 'الفرع *',
+      icon: Icons.business_rounded,
+      placeholder: 'اختر الفرع',
+      valueLabel: _branchId == null ? null : _selectedBranchName(),
+      onTap: () => _openPicker(
+        isDark,
+        title: 'الفرع *',
+        placeholder: 'اختر الفرع',
+        selected: _branchId,
+        options: _branches
+            .map(
+              (branch) => (
+                (branch['BranchId'] ?? branch['BranchID']) as int?,
+                '${branch['BranchNameAr'] ?? branch['BranchName'] ?? ''}',
+              ),
+            )
+            .toList(),
+        onChanged: _changeBranch,
+      ),
+    );
+  }
+
+  Widget _warehousePicker(bool isDark) {
+    return _pickerField(
+      isDark,
+      label: 'المخزن *',
+      icon: Icons.warehouse_rounded,
+      placeholder: 'اختر المخزن',
+      valueLabel: _warehouseId == null ? null : _selectedWarehouseName(),
+      onTap: _warehouses.isEmpty
+          ? null
+          : () => _openPicker(
+                isDark,
+                title: 'المخزن *',
+                placeholder: 'اختر المخزن',
+                selected: _warehouseId,
+                options: _warehouses
+                    .map(
+                      (warehouse) => (
+                        (warehouse['WarehouseID'] ??
+                            warehouse['WarehouseId']) as int?,
+                        '${warehouse['WarehouseName'] ?? ''}',
+                      ),
+                    )
+                    .toList(),
+                onChanged: _changeWarehouse,
+              ),
+    );
+  }
+
+  Widget _pickerField(
+    bool isDark, {
+    required String label,
+    required IconData icon,
+    required String placeholder,
+    required String? valueLabel,
+    required VoidCallback? onTap,
+  }) {
+    final enabled = onTap != null;
+    return Material(
+      color: AppColors.classicInner(isDark),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: enabled
+            ? () {
+                AppHaptics.tap();
+                onTap();
+              }
+            : null,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.classicBorder(isDark)),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 20,
+                color: enabled
+                    ? (isDark ? AppColors.goldLight : AppColors.navy)
+                    : AppColors.classicHint(isDark),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColors.classicText2(isDark),
+                      ),
+                    ),
+                    Text(
+                      valueLabel ?? placeholder,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: valueLabel == null || !enabled
+                            ? AppColors.classicHint(isDark)
+                            : AppColors.classicText(isDark),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.expand_more_rounded,
+                color: AppColors.classicText2(isDark),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openPicker(
+    bool isDark, {
+    required String title,
+    required String placeholder,
+    required int? selected,
+    required List<(int?, String)> options,
+    required ValueChanged<int?> onChanged,
+  }) async {
+    var query = '';
+    final picked = await showModalBottomSheet<(int?,)>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final filtered = query.trim().isEmpty
+              ? options
+              : options
+                  .where((o) => o.$2.contains(query.trim()))
+                  .toList();
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+            ),
+            child: Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.72,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.classicCard(isDark),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(26),
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 44,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.classicHint(isDark)
+                          .withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.list_alt_rounded,
+                          color: AppColors.classicGold(isDark),
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.classicText(isDark),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: TextField(
+                      onChanged: (value) =>
+                          setSheetState(() => query = value),
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: AppColors.classicText(isDark),
+                      ),
+                      decoration: _fieldDecoration(
+                        isDark,
+                        hint: 'ابحث...',
+                        icon: Icons.search_rounded,
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 18),
+                      itemCount: filtered.length + 1,
+                      separatorBuilder: (_, __) => const SizedBox(height: 7),
+                      itemBuilder: (_, index) {
+                        final option =
+                            index == 0 ? (null, placeholder) : filtered[index - 1];
+                        final isSelected = option.$1 == selected;
+                        return ListTile(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: BorderSide(
+                              color: isSelected
+                                  ? AppColors.gold
+                                  : AppColors.classicBorder(isDark),
+                            ),
+                          ),
+                          tileColor: AppColors.classicInner(isDark),
+                          title: Text(
+                            option.$2,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.classicText(isDark),
+                            ),
+                          ),
+                          trailing: isSelected
+                              ? Icon(
+                                  Icons.check_circle_rounded,
+                                  color: AppColors.classicGold(isDark),
+                                )
+                              : Icon(
+                                  Icons.chevron_left_rounded,
+                                  color: AppColors.classicText2(isDark),
+                                ),
+                          onTap: () {
+                            AppHaptics.selection();
+                            Navigator.pop(sheetContext, (option.$1,));
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (picked != null) onChanged(picked.$1);
+  }
+
+  // ── قسم أبيض مجمع بعنوان وخط ذهبي ──
+  Widget _section(
+    bool isDark, {
+    required String title,
+    String? subtitle,
+    required IconData icon,
+    required Widget child,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.classicCard(isDark),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.classicBorder(isDark)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.045),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppColors.classicInner(isDark)
+                      : AppColors.navy.withValues(alpha: 0.07),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(
+                  icon,
+                  size: 19,
+                  color: isDark ? AppColors.goldLight : AppColors.navy,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.classicText(isDark),
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.4,
+                          color: AppColors.classicText2(isDark),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Container(
+            width: 40,
+            height: 2.5,
+            margin: const EdgeInsets.only(top: 10, bottom: 14),
+            decoration: BoxDecoration(
+              color: AppColors.gold,
+              borderRadius: BorderRadius.circular(99),
+            ),
+          ),
+          child,
+        ],
+      ),
+    );
+  }
+
+  // ── زخرفة الحقول الموحدة: أيقونة كحلية وتركيز ذهبي ──
+  InputDecoration _fieldDecoration(
+    bool isDark, {
+    String? label,
+    String? hint,
+    required IconData icon,
+    Widget? suffixIcon,
+  }) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: AppColors.classicBorder(isDark)),
+    );
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      labelStyle: TextStyle(
+        fontSize: 12,
+        color: AppColors.classicText2(isDark),
+      ),
+      floatingLabelStyle: TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w700,
+        color: AppColors.classicGold(isDark),
+      ),
+      hintStyle: TextStyle(
+        fontSize: 12,
+        color: AppColors.classicHint(isDark),
+      ),
+      prefixIcon: Icon(
+        icon,
+        size: 20,
+        color: isDark ? AppColors.goldLight : AppColors.navy,
+      ),
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: AppColors.classicInner(isDark),
+      border: border,
+      enabledBorder: border,
+      disabledBorder: border,
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.gold, width: 1.5),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+    );
+  }
+
+  Widget _rule(bool isDark, IconData icon, String text) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 9),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 17, color: AppColors.gold),
+          Icon(icon, size: 17, color: AppColors.classicGold(isDark)),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
-              style: GoogleFonts.cairo(fontSize: 11, height: 1.45),
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.45,
+                color: AppColors.classicText2(isDark),
+              ),
             ),
           ),
         ],
@@ -829,7 +1472,149 @@ class _StockEntryScreenState extends State<StockEntryScreen> {
     );
   }
 
-  String _selectedBranchName() {
+  Widget _errorBanner(bool isDark) {
+    final errorColor = AppColors.classicError(isDark);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: errorColor.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: errorColor.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline_rounded, color: errorColor),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _error ?? 'حدث خطأ',
+              style: TextStyle(color: AppColors.classicText(isDark)),
+            ),
+          ),
+          IconButton(
+            onPressed: () {
+              AppHaptics.tap();
+              setState(() => _error = null);
+            },
+            icon: Icon(
+              Icons.close_rounded,
+              size: 18,
+              color: AppColors.classicText2(isDark),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── شريط مسح/حفظ الثابت ──
+  Widget _actionBar(bool isDark) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.classicCard(isDark),
+        border: Border(
+          top: BorderSide(color: AppColors.classicBorder(isDark)),
+        ),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        10,
+        16,
+        10 + MediaQuery.paddingOf(context).bottom,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 2,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.classicText(isDark),
+                side: BorderSide(color: AppColors.classicBorder(isDark)),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              onPressed: _saving
+                  ? null
+                  : () {
+                      AppHaptics.tap();
+                      _resetAll();
+                    },
+              icon: const Icon(Icons.restart_alt_rounded, size: 19),
+              label: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('مسح', maxLines: 1),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 3,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.navy,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              onPressed: _saving
+                  ? null
+                  : () {
+                      AppHaptics.tap();
+                      _save();
+                    },
+              icon: const Icon(Icons.save_rounded, size: 19),
+              label: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'حفظ حركة الدخول',
+                  maxLines: 1,
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _savingOverlay(bool isDark) {
+    return Positioned.fill(
+      child: ColoredBox(
+        color: Colors.black38,
+        child: Center(
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 32),
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: AppColors.classicCard(isDark),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.classicBorder(isDark)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CircularProgressIndicator(color: AppColors.gold),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(
+                    'جاري تسجيل الرصيد...',
+                    style: TextStyle(color: AppColors.classicText(isDark)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+String _selectedBranchName() {
     final id = _branchId;
     if (id == null) return 'لم يتم الاختيار';
     final value = _branches.firstWhere(
