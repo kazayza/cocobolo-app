@@ -293,6 +293,9 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
       child: Scaffold(
         drawer: buildAppDrawer(currentRoute: 'frmClientCard'),
         backgroundColor: AppColors.classicBg(_isDark),
+        bottomNavigationBar: (_hasData && _currentPartyId != null)
+            ? _buildBottomBar()
+            : null,
         body: Column(
           children: [
             StaggeredReveal(index: 0, child: _buildHeader()),
@@ -317,22 +320,34 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 30),
         children: [
-          StaggeredReveal(index: 1, child: _buildClientInfoCard()),
+          if (_quietChips().isNotEmpty) ...[
+            StaggeredReveal(
+              index: 1,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: _quietChips(),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          StaggeredReveal(index: 2, child: _buildClientInfoCard()),
           const SizedBox(height: 12),
-          StaggeredReveal(index: 2, child: _buildOpportunityInfoCard()),
+          StaggeredReveal(index: 3, child: _buildOpportunityInfoCard()),
           const SizedBox(height: 12),
-          StaggeredReveal(index: 3, child: _buildNextTaskCard()),
+          StaggeredReveal(index: 4, child: _buildNextTaskCard()),
           const SizedBox(height: 12),
-          StaggeredReveal(index: 4, child: _buildInteractionsCard()),
+          StaggeredReveal(index: 5, child: _buildInteractionsCard()),
           const SizedBox(height: 12),
-          StaggeredReveal(index: 5, child: _buildActionButtons()),
+          StaggeredReveal(index: 6, child: _buildQuoteButton()),
         ],
       ),
     );
   }
 
   // ===================================
-  // الهيدر الكحلي بعرض الشاشة: شريط علوي + هوية العميل + بحث
+  // الهيدر الكحلي الكامل: شريط علوي + بحث + هوية متمركزة + إجراءات
   // ===================================
   Widget _buildHeader() {
     final topPad = MediaQuery.of(context).padding.top;
@@ -345,81 +360,109 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
           end: Alignment.bottomLeft,
           colors: AppGradients.identityHeader,
         ),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(30)),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
       ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(16, topPad + 8, 16, 18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          // أقواس ذهبية هادئة في الخلفية كما في الصورة المعتمدة
+          PositionedDirectional(start: -70, top: 30, child: _headerArc(190)),
+          PositionedDirectional(start: -45, top: 55, child: _headerArc(190)),
+          PositionedDirectional(end: -80, top: -40, child: _headerArc(170)),
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, topPad + 8, 16, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (canPop)
-                  _headerIconButton(
-                    Icons.arrow_forward_rounded,
-                    'رجوع',
-                    () => Navigator.pop(context),
-                  )
-                else
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: AppColors.gold.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: const AppDrawerMenuButton(color: Color(0xFFF1EDE2)),
-                  ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Text(
-                    'بطاقة العميل',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 17,
-                      color: Color(0xFFF1EDE2),
-                    ),
-                  ),
-                ),
-                // إنشاء سريع: تكليف عام مربوط مسبقًا بهذا العميل (بلازور:
-                // زر «تكليف جديد» على ملف العميل من CreateGeneralTaskDialog)
-                if (_currentPartyId != null) ...[
-                  const SizedBox(width: 8),
-                  _headerIconButton(Icons.add_task_rounded, 'تكليف جديد', () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => GeneralTasksScreen(
-                          userId: widget.userId,
-                          username: widget.username,
-                          presetLinkedType: 'Customer',
-                          presetLinkedId: _currentPartyId,
-                          autoOpenCreate: true,
+                Row(
+                  children: [
+                    if (canPop)
+                      _headerIconButton(
+                        Icons.arrow_forward_rounded,
+                        'رجوع',
+                        () => Navigator.pop(context),
+                      )
+                    else
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.gold.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: const AppDrawerMenuButton(
+                          color: Color(0xFFF1EDE2),
                         ),
                       ),
-                    );
-                  }, gold: true),
-                  const SizedBox(width: 8),
-                  _headerIconButton(
-                    Icons.refresh_rounded,
-                    'تحديث',
-                    _isLoading ? null : _loadClientData,
-                    gold: true,
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'بطاقة العميل',
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 18,
+                          color: Color(0xFFF1EDE2),
+                        ),
+                      ),
+                    ),
+                    // إنشاء سريع: تكليف عام مربوط مسبقًا بهذا العميل (بلازور:
+                    // زر «تكليف جديد» على ملف العميل من CreateGeneralTaskDialog)
+                    if (_currentPartyId != null) ...[
+                      const SizedBox(width: 8),
+                      _headerIconButton(
+                        Icons.add_task_rounded,
+                        'تكليف جديد',
+                        () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => GeneralTasksScreen(
+                                userId: widget.userId,
+                                username: widget.username,
+                                presetLinkedType: 'Customer',
+                                presetLinkedId: _currentPartyId,
+                                autoOpenCreate: true,
+                              ),
+                            ),
+                          );
+                        },
+                        gold: true,
+                      ),
+                      const SizedBox(width: 8),
+                      _headerIconButton(
+                        Icons.refresh_rounded,
+                        'تحديث',
+                        _isLoading ? null : _loadClientData,
+                        gold: true,
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _buildSearchField(),
+                if (_showResults) _buildSearchResults(),
+                if (_hasData) ...[const SizedBox(height: 22), _buildIdentity()],
               ],
             ),
-            if (_hasData) ...[const SizedBox(height: 20), _buildIdentity()],
-            const SizedBox(height: 16),
-            _buildSearchField(),
-            if (_showResults) _buildSearchResults(),
-          ],
-        ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _headerArc(double size) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.16)),
       ),
     );
   }
@@ -457,7 +500,9 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
     );
   }
 
-  // هوية العميل: أفاتار بحلقة ذهبية / اسم كبير / رقم ذهبي LTR / شارات
+  // هوية العميل كما في الصورة: أفاتار متمركز بحلقة ذهبية مزدوجة /
+  // اسم كبير متمركز / رقم ذهبي LTR مع نسخ / شارات حالة ومصدر /
+  // ثلاث بطاقات إجراءات بيضاء متساوية (اتصال/واتساب/نسخ الرقم).
   Widget _buildIdentity() {
     final name = _clientName;
     final initial = name.trim().isEmpty
@@ -467,54 +512,85 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
     final stageNameAr = _s(_opportunity?['StageNameAr']);
     final currentStage = _s(_selectedClient?['CurrentStage']);
     final sourceName = _s(_opportunity?['SourceNameAr']);
-    final employeeName = _s(_opportunity?['EmployeeName']);
     final stageColor = _stageColor();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 62,
-              height: 62,
+        Center(
+          child: Container(
+            width: 88,
+            height: 88,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.gold, width: 2),
+            ),
+            child: Container(
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.14),
+                color: Colors.white.withValues(alpha: 0.10),
                 shape: BoxShape.circle,
-                border: Border.all(color: AppColors.gold, width: 2.5),
+                border: Border.all(
+                  color: AppColors.gold.withValues(alpha: 0.55),
+                ),
               ),
               child: Center(
                 child: Text(
                   initial,
                   style: const TextStyle(
-                    fontSize: 26,
+                    fontSize: 34,
                     fontWeight: FontWeight.w900,
                     color: AppColors.goldLight,
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                      height: 1.25,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          name,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.w900,
+            color: Colors.white,
+            height: 1.3,
+          ),
+        ),
+        if (phone.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Center(
+            child: InkWell(
+              onTap: () {
+                AppHaptics.tap();
+                _copyPhone(phone);
+              },
+              borderRadius: BorderRadius.circular(10),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(
+                          color: AppColors.gold.withValues(alpha: 0.5),
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.copy_rounded,
+                        size: 14,
+                        color: AppColors.goldLight,
+                      ),
                     ),
-                  ),
-                  if (phone.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
+                    const SizedBox(width: 8),
+                    Flexible(
                       child: Directionality(
                         textDirection: TextDirection.ltr,
                         child: Text(
@@ -522,103 +598,166 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 17,
                             fontWeight: FontWeight.w900,
-                            letterSpacing: 0.4,
+                            letterSpacing: 0.5,
                             color: AppColors.goldLight,
                           ),
                         ),
                       ),
                     ),
                   ],
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (stageNameAr.isNotEmpty)
-                        _badge(stageNameAr, stageColor, filled: true),
-                      if (currentStage.isNotEmpty &&
-                          currentStage != stageNameAr)
-                        _badge(currentStage, AppColors.goldLight),
-                      if (_currentOpportunityId == null)
-                        _badge('لا توجد فرصة مفتوحة', AppColors.goldLight),
-                      if (sourceName.isNotEmpty) _sourceChip(sourceName),
-                      if (employeeName.isNotEmpty)
-                        _metaChip(
-                          Icons.person_outline_rounded,
-                          'الموظف: $employeeName',
-                        ),
-                    ],
+                ),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (stageNameAr.isNotEmpty)
+              _badge(stageNameAr, stageColor, filled: true),
+            if (currentStage.isNotEmpty && currentStage != stageNameAr)
+              _badge(currentStage, AppColors.goldLight),
+            if (_currentOpportunityId == null)
+              _badge('لا توجد فرصة مفتوحة', AppColors.goldLight),
+            if (sourceName.isNotEmpty) _sourceChip(sourceName),
+          ],
+        ),
+        if (phone.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _quickAction(
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: const BoxDecoration(
+                        color: AppColors.navy,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.call_rounded,
+                        size: 20,
+                        color: AppColors.goldLight,
+                      ),
+                    ),
+                    'اتصال',
+                    () => _makeCall(phone),
                   ),
-                ],
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _quickAction(
+                    const SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: Center(
+                        child: FaIcon(
+                          FontAwesomeIcons.whatsapp,
+                          size: 34,
+                          color: AppColors.whatsapp,
+                        ),
+                      ),
+                    ),
+                    'واتساب',
+                    () => _openWhatsApp(phone),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _quickAction(
+                    SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: Center(
+                        child: Icon(
+                          Icons.copy_rounded,
+                          size: 28,
+                          color: _isDark ? AppColors.goldLight : AppColors.navy,
+                        ),
+                      ),
+                    ),
+                    'نسخ الرقم',
+                    () => _copyPhone(phone),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _copyPhone(String phone) async {
+    await Clipboard.setData(ClipboardData(text: phone));
+    if (mounted) {
+      AppSnackbar.show(
+        context,
+        'تم نسخ الرقم',
+        type: AppSnackType.info,
+        backgroundColor: AppColors.gold,
+      );
+    }
+  }
+
+  // رقائق هادئة تحت الهيدر ببيانات حقيقية فقط (الموظف/أول تواصل/العنوان)
+  List<Widget> _quietChips() {
+    final employeeName = _s(_opportunity?['EmployeeName']);
+    final firstContact = _opportunity?['FirstContactDate'];
+    final address = _s(_opportunity?['Address']);
+    return [
+      if (employeeName.isNotEmpty)
+        _quietChip(Icons.person_outline_rounded, 'الموظف: $employeeName'),
+      if (firstContact != null && _fmtDate(firstContact).isNotEmpty)
+        _quietChip(
+          Icons.calendar_month_rounded,
+          'أول تواصل: ${_fmtDate(firstContact)}',
+        ),
+      if (address.isNotEmpty) _quietChip(Icons.location_on_rounded, address),
+    ];
+  }
+
+  Widget _quietChip(IconData icon, String text) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.of(context).size.width - 28,
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppColors.card(_isDark),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.gold.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: AppColors.classicGold(_isDark)),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.text(_isDark),
+                ),
               ),
             ),
           ],
         ),
-        if (phone.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Divider(
-            height: 1,
-            thickness: 1,
-            color: AppColors.gold.withValues(alpha: 0.28),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _quickAction(
-                  const Icon(
-                    Icons.call_rounded,
-                    size: 20,
-                    color: AppColors.infoLight,
-                  ),
-                  'اتصال',
-                  AppColors.infoLight,
-                  () => _makeCall(phone),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _quickAction(
-                  const FaIcon(
-                    FontAwesomeIcons.whatsapp,
-                    size: 20,
-                    color: AppColors.whatsapp,
-                  ),
-                  'واتساب',
-                  AppColors.whatsapp,
-                  () => _openWhatsApp(phone),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _quickAction(
-                  const Icon(
-                    Icons.copy_rounded,
-                    size: 20,
-                    color: Colors.white70,
-                  ),
-                  'نسخ الرقم',
-                  Colors.white70,
-                  () async {
-                    await Clipboard.setData(ClipboardData(text: phone));
-                    if (mounted) {
-                      AppSnackbar.show(
-                        context,
-                        'تم نسخ الرقم',
-                        type: AppSnackType.info,
-                        backgroundColor: AppColors.gold,
-                      );
-                    }
-                  },
-                ),
-              ),
-            ],
-          ),
-        ],
-      ],
+      ),
     );
   }
 
@@ -632,52 +771,32 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
         maxWidth: MediaQuery.of(context).size.width - 32,
       ),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
           color: filled
-              ? ink.withValues(alpha: 0.22)
+              ? ink.withValues(alpha: 0.24)
               : Colors.white.withValues(alpha: 0.10),
           borderRadius: BorderRadius.circular(99),
-          border: Border.all(color: ink.withValues(alpha: 0.55)),
-        ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w900,
-            color: ink,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _metaChip(IconData icon, String text) {
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxWidth: MediaQuery.of(context).size.width - 32,
-      ),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+          border: Border.all(color: ink.withValues(alpha: 0.6)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 13, color: AppColors.goldLight),
-            const SizedBox(width: 5),
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: ink, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 7),
             Flexible(
               child: Text(
-                text,
-                style: const TextStyle(
-                  fontSize: 11,
-                  height: 1.3,
-                  color: Color(0xFFF1EDE2),
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w900,
+                  color: ink,
                 ),
               ),
             ),
@@ -687,18 +806,14 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
     );
   }
 
-  // خانة إجراء بالهيدر: الاسم يصغر بـ FittedBox ولا يُقص أبدًا
-  Widget _quickAction(
-    Widget icon,
-    String label,
-    Color color,
-    VoidCallback onTap,
-  ) {
+  // بطاقة إجراء بيضاء بالهيدر: الاسم يصغر بـ FittedBox ولا يُقص أبدًا،
+  // وفي الداكن سطح الكارت حتى لا تبهت على الكحلي.
+  Widget _quickAction(Widget icon, String label, VoidCallback onTap) {
     return Material(
-      color: color.withValues(alpha: 0.12),
+      color: _isDark ? AppColors.card(_isDark) : Colors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: color.withValues(alpha: 0.38)),
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: AppColors.gold.withValues(alpha: 0.35)),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -707,21 +822,22 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
           onTap();
         },
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               icon,
-              const SizedBox(height: 5),
+              const SizedBox(height: 7),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
                   label,
                   maxLines: 1,
                   style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    color: color,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w900,
+                    color: _isDark ? AppColors.text(_isDark) : AppColors.navy,
                   ),
                 ),
               ),
@@ -739,10 +855,15 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
     return TextField(
       controller: _searchController,
       textDirection: TextDirection.rtl,
-      style: const TextStyle(color: Color(0xFFF1EDE2)),
+      style: TextStyle(
+        color: _isDark ? const Color(0xFFF1EDE2) : AppColors.navy,
+        fontWeight: FontWeight.w700,
+      ),
       decoration: InputDecoration(
         hintText: 'ابحث بالاسم أو رقم التليفون...',
-        hintStyle: const TextStyle(color: Colors.white60),
+        hintStyle: TextStyle(
+          color: _isDark ? Colors.white60 : AppColors.textHint(_isDark),
+        ),
         prefixIcon: _isSearching
             ? const Padding(
                 padding: EdgeInsets.all(12),
@@ -755,10 +876,13 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
                   ),
                 ),
               )
-            : const Icon(Icons.search_rounded, color: AppColors.goldLight),
+            : Icon(Icons.search_rounded, color: AppColors.classicGold(_isDark)),
         suffixIcon: _searchController.text.isNotEmpty
             ? IconButton(
-                icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                icon: Icon(
+                  Icons.close_rounded,
+                  color: _isDark ? Colors.white70 : AppColors.textHint(_isDark),
+                ),
                 onPressed: () {
                   AppHaptics.tap();
                   _searchController.clear();
@@ -771,19 +895,21 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
               )
             : null,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: AppColors.gold.withValues(alpha: 0.35)),
+          borderRadius: BorderRadius.circular(99),
+          borderSide: BorderSide(color: AppColors.gold.withValues(alpha: 0.45)),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: AppColors.gold.withValues(alpha: 0.35)),
+          borderRadius: BorderRadius.circular(99),
+          borderSide: BorderSide(color: AppColors.gold.withValues(alpha: 0.45)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(99),
           borderSide: const BorderSide(color: AppColors.gold, width: 2),
         ),
         filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.08),
+        fillColor: _isDark
+            ? Colors.white.withValues(alpha: 0.08)
+            : const Color(0xFFF7F1E5),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 12,
@@ -990,12 +1116,13 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
   }
 
   // ===================================
-  // كارت بيانات الفرصة
+  // كارت الفرصة المفتوحة — كحلي كامل كما في الصورة: مرحلة وقيمة
+  // بارزتان، وباقي الحقول الحقيقية في شبكة موسومة عمودين.
   // ===================================
   Widget _buildOpportunityInfoCard() {
     if (_currentOpportunityId == null) {
       return _buildSection(
-        'بيانات الفرصة',
+        'الفرصة المفتوحة',
         Icons.analytics_rounded,
         const [],
         emptyText: 'لا توجد فرصة بيع مفتوحة',
@@ -1013,51 +1140,176 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
     final expectedValue = expectedRaw is num
         ? expectedRaw.toDouble()
         : double.tryParse('${expectedRaw ?? ''}') ?? 0;
+    final stageInk = _stageColor().computeLuminance() < 0.18
+        ? Color.lerp(_stageColor(), Colors.white, 0.45)!
+        : _stageColor();
 
-    return _buildSection(
-      'بيانات الفرصة',
-      Icons.analytics_rounded,
+    final gridRows = _infoRows(
       [
-        _info('المرحلة', stageNameAr),
         _info(
           'المصدر',
           sourceName.isEmpty ? '' : _platformOf(sourceName).label,
-          leading: sourceName.isEmpty ? null : _sourceIcon(sourceName),
+          leading: sourceName.isEmpty
+              ? null
+              : _sourceIcon(sourceName, onNavy: true),
+          onNavy: true,
         ),
-        _info('الإعلان', adTypeName),
-        _info('الموظف', employeeName),
-        _info('أول تواصل', firstContact == null ? '' : _fmtDate(firstContact)),
+        _info('الإعلان', adTypeName, onNavy: true),
+        _info('الموظف', employeeName, onNavy: true),
         _info(
-          'القيمة المتوقعة',
-          expectedValue > 0
-              ? '${NumberFormat('#,###').format(expectedValue)} ج.م'
-              : '',
+          'أول تواصل',
+          firstContact == null ? '' : _fmtDate(firstContact),
+          onNavy: true,
         ),
       ],
-      wide: [_info('ملاحظات', notes), _info('توجيهات', guidance)],
-      headerBadge: stageNameAr.isEmpty
-          ? null
-          : Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: _readable(_stageColor())
-                    .withValues(alpha: _isDark ? 0.2 : 0.1),
-                borderRadius: BorderRadius.circular(99),
-                border: Border.all(
-                  color: _readable(_stageColor()).withValues(alpha: 0.45),
+      [
+        _info('ملاحظات', notes, onNavy: true),
+        _info('توجيهات', guidance, onNavy: true),
+      ],
+      Colors.white.withValues(alpha: 0.12),
+    );
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: AppGradients.identityHeader,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.45)),
+      ),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 4,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: AppColors.gold,
+                  borderRadius: BorderRadius.circular(99),
                 ),
               ),
-              child: Text(
-                stageNameAr,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w900,
-                  color: _readable(_stageColor()),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'الفرصة المفتوحة',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFFF1EDE2),
+                  ),
                 ),
               ),
+              if (stageNameAr.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: stageInk.withValues(alpha: 0.20),
+                      borderRadius: BorderRadius.circular(99),
+                      border: Border.all(
+                        color: stageInk.withValues(alpha: 0.6),
+                      ),
+                    ),
+                    child: Text(
+                      stageNameAr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w900,
+                        color: stageInk,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 16),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _oppStat(
+                    'المرحلة الحالية',
+                    stageNameAr.isEmpty ? '—' : stageNameAr,
+                    const Color(0xFFF1EDE2),
+                  ),
+                ),
+                VerticalDivider(
+                  width: 25,
+                  thickness: 1,
+                  color: AppColors.gold.withValues(alpha: 0.35),
+                ),
+                Expanded(
+                  child: _oppStat(
+                    'القيمة المتوقعة',
+                    expectedValue > 0
+                        ? '${NumberFormat('#,###').format(expectedValue)} ج.م'
+                        : '—',
+                    AppColors.goldLight,
+                    big: true,
+                  ),
+                ),
+              ],
             ),
+          ),
+          if (gridRows.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: AppColors.gold.withValues(alpha: 0.30),
+            ),
+            const SizedBox(height: 14),
+            ...gridRows,
+          ] else
+            const SizedBox(height: 10),
+        ],
+      ),
+    );
+  }
+
+  Widget _oppStat(String label, String value, Color color, {bool big = false}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 11.5, color: Colors.white60),
+        ),
+        const SizedBox(height: 4),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            value,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: big ? 21 : 16,
+              fontWeight: FontWeight.w900,
+              color: color,
+              height: 1.3,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1102,68 +1354,115 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
     }
 
     return AppCard(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       radius: 18,
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: taskColor.withValues(alpha: _isDark ? 0.2 : 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(taskIcon, color: taskColor, size: 24),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'المتابعة القادمة',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary(_isDark),
-                  ),
+          Row(
+            children: [
+              Container(
+                width: 4,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: AppColors.gold,
+                  borderRadius: BorderRadius.circular(99),
                 ),
-                Text(
-                  nextFollowUp != null ? _fmtDate(nextFollowUp) : 'غير محددة',
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'متابعة قادمة',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: 16,
                     fontWeight: FontWeight.w900,
                     color: AppColors.text(_isDark),
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerEnd,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: taskColor.withValues(alpha: _isDark ? 0.2 : 0.1),
-                  borderRadius: BorderRadius.circular(99),
-                  border: Border.all(color: taskColor.withValues(alpha: 0.45)),
-                ),
-                child: Text(
-                  taskStatus,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    color: taskColor,
                   ),
                 ),
               ),
-            ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: taskColor.withValues(alpha: _isDark ? 0.2 : 0.1),
+                      borderRadius: BorderRadius.circular(99),
+                      border: Border.all(
+                        color: taskColor.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Text(
+                      taskStatus,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        color: taskColor,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: AppColors.gold.withValues(alpha: 0.30),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(
+                    alpha: _isDark ? 0.16 : 0.12,
+                  ),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppColors.gold.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Icon(taskIcon, color: taskColor, size: 24),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      nextFollowUp != null
+                          ? _fmtDate(nextFollowUp)
+                          : 'غير محددة',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.text(_isDark),
+                        height: 1.4,
+                      ),
+                    ),
+                    Text(
+                      'المتابعة القادمة',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary(_isDark),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1183,9 +1482,24 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
-            child: AppSectionHeader(
-              title: 'سجل التواصل (${_interactions.length})',
-              icon: Icons.timeline_rounded,
+            child: Row(
+              children: [
+                Container(
+                  width: 4,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: AppColors.gold,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: AppSectionHeader(
+                    title: 'سجل التواصل (${_interactions.length})',
+                    icon: Icons.timeline_rounded,
+                  ),
+                ),
+              ],
             ),
           ),
           Padding(
@@ -1268,22 +1582,16 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
           Column(
             children: [
               Container(
-                width: 34,
-                height: 34,
+                width: 38,
+                height: 38,
                 decoration: BoxDecoration(
-                  color: AppColors.gold.withValues(
-                    alpha: _isDark ? 0.18 : 0.12,
-                  ),
+                  color: AppColors.navy,
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: AppColors.gold.withValues(alpha: 0.45),
+                    color: AppColors.gold.withValues(alpha: 0.55),
                   ),
                 ),
-                child: Icon(
-                  _interactionIcon(sourceIcon),
-                  size: 16,
-                  color: gold,
-                ),
+                child: Center(child: _interactionNodeIcon(sourceIcon)),
               ),
               if (!isLast)
                 Expanded(
@@ -1396,6 +1704,18 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
     );
   }
 
+  // عقدة الخط الزمني: واتساب بأيقونته الأصلية، والباقي ذهبي على كحلي
+  Widget _interactionNodeIcon(String raw) {
+    if (raw.contains('💬') || raw.contains('واتس')) {
+      return const FaIcon(
+        FontAwesomeIcons.whatsapp,
+        size: 19,
+        color: AppColors.whatsapp,
+      );
+    }
+    return Icon(_interactionIcon(raw), size: 17, color: AppColors.goldLight);
+  }
+
   // SourceIcon يصل من الباك إيموجي — يُعرض أيقونة مهنية بدلًا منه
   IconData _interactionIcon(String raw) {
     if (raw.contains('📞') || raw.contains('☎')) return Icons.call_rounded;
@@ -1411,145 +1731,173 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
   }
 
   // ===================================
-  // أزرار الإجراءات
+  // الشريط السفلي الثابت كما في الصورة: تكليف جديد / تسجيل تواصل
+  // بنفس الوجهات الحالية حرفيًا.
   // ===================================
-  Widget _buildActionButtons() {
-    final phone = _phone;
-    return Column(
-      children: [
-        SizedBox(
-          width: double.infinity,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: _currentPartyId == null
-                  ? null
-                  : () {
-                      AppHaptics.tap();
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => AddOpportunityScreen(
-                            userId: widget.userId,
-                            username: widget.username,
-                          ),
-                        ),
-                      ).then((_) {
-                        if (mounted) _loadClientData();
-                      });
-                    },
-              borderRadius: BorderRadius.circular(14),
-              child: Ink(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: AppColors.classicGoldGradient(_isDark),
-                  ),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 14,
-                    horizontal: 12,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(
-                        Icons.add_call,
-                        size: 20,
-                        color: AppColors.navy,
+  Widget _buildBottomBar() {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.card(_isDark),
+        border: Border(
+          top: BorderSide(color: AppColors.gold.withValues(alpha: 0.35)),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Material(
+                    color: _isDark
+                        ? Colors.white.withValues(alpha: 0.06)
+                        : const Color(0xFFF7F1E5),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(
+                        color: AppColors.gold.withValues(alpha: 0.55),
                       ),
-                      const SizedBox(width: 8),
-                      const Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            'تسجيل تواصل جديد',
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 15,
-                              color: AppColors.navy,
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () {
+                        AppHaptics.tap();
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => GeneralTasksScreen(
+                              userId: widget.userId,
+                              username: widget.username,
+                              presetLinkedType: 'Customer',
+                              presetLinkedId: _currentPartyId,
+                              autoOpenCreate: true,
                             ),
                           ),
+                        );
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 14,
+                          horizontal: 8,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.person_add_alt_1_rounded,
+                              size: 20,
+                              color: _isDark
+                                  ? AppColors.goldLight
+                                  : AppColors.navy,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'تكليف جديد',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w900,
+                                    color: _isDark
+                                        ? const Color(0xFFF1EDE2)
+                                        : AppColors.navy,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () {
+                        AppHaptics.tap();
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => AddOpportunityScreen(
+                              userId: widget.userId,
+                              username: widget.username,
+                            ),
+                          ),
+                        ).then((_) {
+                          if (mounted) _loadClientData();
+                        });
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Ink(
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            begin: Alignment.topRight,
+                            end: Alignment.bottomLeft,
+                            colors: AppGradients.identityHeader,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: AppColors.gold.withValues(alpha: 0.5),
+                          ),
+                        ),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(
+                            vertical: 14,
+                            horizontal: 8,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.add_call_rounded,
+                                size: 20,
+                                color: AppColors.goldLight,
+                              ),
+                              SizedBox(width: 8),
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    'تسجيل تواصل',
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: Color(0xFFF1EDE2),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _secondaryButton(
-                Icon(
-                  Icons.call_rounded,
-                  size: 22,
-                  color: AppColors.classicSuccess(_isDark),
-                ),
-                'اتصال',
-                AppColors.classicSuccess(_isDark),
-                () {
-                  if (phone.isNotEmpty) _makeCall(phone);
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _secondaryButton(
-                const FaIcon(
-                  FontAwesomeIcons.whatsapp,
-                  size: 22,
-                  color: AppColors.whatsapp,
-                ),
-                'واتساب',
-                AppColors.whatsapp,
-                () {
-                  if (phone.isNotEmpty) _openWhatsApp(phone);
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _secondaryButton(
-                Icon(
-                  Icons.description_rounded,
-                  size: 22,
-                  color: AppColors.textHint(_isDark),
-                ),
-                'عرض سعر',
-                AppColors.textHint(_isDark),
-                () {
-                  AppSnackbar.show(
-                    context,
-                    'قريباً!',
-                    type: AppSnackType.info,
-                    backgroundColor: AppColors.gold,
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ],
+      ),
     );
   }
 
-  Widget _secondaryButton(
-    Widget icon,
-    String label,
-    Color color,
-    VoidCallback onTap,
-  ) {
+  // «عرض سعر» كما كان (قريباً) — زر هادئ آخر القائمة
+  Widget _buildQuoteButton() {
     return Material(
-      color: color.withValues(alpha: _isDark ? 0.15 : 0.1),
+      color: AppColors.card(_isDark),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: color.withValues(alpha: 0.35)),
+        side: BorderSide(color: AppColors.gold.withValues(alpha: 0.35)),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -1557,24 +1905,35 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
             ? null
             : () {
                 AppHaptics.tap();
-                onTap();
+                AppSnackbar.show(
+                  context,
+                  'قريباً!',
+                  type: AppSnackType.info,
+                  backgroundColor: AppColors.gold,
+                );
               },
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              icon,
-              const SizedBox(height: 4),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    color: color,
+              Icon(
+                Icons.description_rounded,
+                size: 20,
+                color: AppColors.classicGold(_isDark),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'عرض سعر',
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.text(_isDark),
+                    ),
                   ),
                 ),
               ),
@@ -1588,18 +1947,14 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
   // ===================================
   // قسم كارت: شبكة موسومة عمودين، خلايا فارغة مخفية
   // ===================================
-  Widget _buildSection(
-    String title,
-    IconData icon,
-    List<Widget> cells, {
-    List<Widget> wide = const [],
-    Widget? headerBadge,
-    String? emptyText,
-  }) {
+  // صفوف شبكة موسومة عمودين بخطوط فاصلة هادئة — الفارغ مخفي
+  List<Widget> _infoRows(
+    List<Widget> cells,
+    List<Widget> wide,
+    Color dividerColor,
+  ) {
     final visible = cells.where((w) => w is! SizedBox).toList();
     final visibleWide = wide.where((w) => w is! SizedBox).toList();
-    final dividerColor = AppColors.textSecondary(_isDark)
-        .withValues(alpha: 0.14);
     final rows = <Widget>[];
     for (var i = 0; i < visible.length; i += 2) {
       final pair = visible.skip(i).take(2).toList();
@@ -1636,6 +1991,20 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
       }
       rows.add(w);
     }
+    return rows;
+  }
+
+  Widget _buildSection(
+    String title,
+    IconData icon,
+    List<Widget> cells, {
+    List<Widget> wide = const [],
+    Widget? headerBadge,
+    String? emptyText,
+  }) {
+    final dividerColor = AppColors.textSecondary(_isDark)
+        .withValues(alpha: 0.14);
+    final rows = _infoRows(cells, wide, dividerColor);
 
     return SizedBox(
       width: double.infinity,
@@ -1647,16 +2016,31 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
-              child: AppSectionHeader(
-                title: title,
-                icon: icon,
-                trailing: headerBadge == null
-                    ? null
-                    : Flexible(child: headerBadge),
+              child: Row(
+                children: [
+                  Container(
+                    width: 4,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: AppColors.gold,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: AppSectionHeader(
+                      title: title,
+                      icon: icon,
+                      trailing: headerBadge == null
+                          ? null
+                          : Flexible(child: headerBadge),
+                    ),
+                  ),
+                ],
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
               child: Divider(
                 height: 1,
                 thickness: 1,
@@ -1692,6 +2076,7 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
     bool ltr = false,
     Widget? leading,
     Widget? trailing,
+    bool onNavy = false,
   }) {
     if (value == null || '$value'.trim().isEmpty) {
       return const SizedBox.shrink();
@@ -1711,7 +2096,9 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11,
-                    color: AppColors.textSecondary(_isDark),
+                    color: onNavy
+                        ? Colors.white60
+                        : AppColors.textSecondary(_isDark),
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -1736,7 +2123,9 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
                         fontSize: 13.5,
                         height: 1.35,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.text(_isDark),
+                        color: onNavy
+                            ? const Color(0xFFF1EDE2)
+                            : AppColors.text(_isDark),
                       ),
                     ),
                   ),
@@ -1855,9 +2244,13 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
     );
   }
 
-  Widget _sourceIcon(String raw) {
+  Widget _sourceIcon(String raw, {bool onNavy = false}) {
     final pl = _platformOf(raw);
-    final ink = _readable(pl.color);
+    final ink = onNavy
+        ? (pl.color.computeLuminance() < 0.18
+              ? Color.lerp(pl.color, Colors.white, 0.45)!
+              : pl.color)
+        : _readable(pl.color);
     return pl.fa != null
         ? FaIcon(pl.fa, size: 15, color: ink)
         : Icon(pl.icon, size: 15, color: ink);
