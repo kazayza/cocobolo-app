@@ -10,7 +10,7 @@ import '../features/home/widgets/staggered_reveal.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:excel/excel.dart' as excel; // ✅ أضف as excel
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
