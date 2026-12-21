@@ -324,6 +324,7 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
                 color: Colors.black38,
                 child: Center(
                   child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 24),
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
                         color: AppColors.card(_isDark),
@@ -331,8 +332,11 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       const CircularProgressIndicator(color: AppColors.gold),
                       const SizedBox(height: 12),
-                      const Text('جاري التنفيذ...',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      Text('جاري التنفيذ...',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.classicText(_isDark))),
                     ]),
                   ),
                 ),
@@ -510,9 +514,13 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
 
   Widget _summaryStat(
       String label, int n, Color color, IconData icon, String scopeKey) {
-    final c = _isDark && color == AppColors.navy
-        ? Colors.white
-        : color;
+    final c = color == AppColors.navy
+        ? (_isDark ? Colors.white : color)
+        : color == AppColors.error
+            ? AppColors.classicError(_isDark)
+            : color == AppColors.success
+                ? AppColors.classicSuccess(_isDark)
+                : color;
     return Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -588,7 +596,11 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11),
           decoration: BoxDecoration(
-            color: sel ? AppColors.navy : Colors.transparent,
+            color: sel
+                ? (_isDark
+                    ? AppColors.gold.withValues(alpha: 0.22)
+                    : AppColors.navy)
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(999),
           ),
           child: Row(
@@ -603,7 +615,7 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
                     fontSize: 14,
                     fontWeight: sel ? FontWeight.w900 : FontWeight.w700,
                     color: sel
-                        ? Colors.white
+                        ? (_isDark ? AppColors.goldLight : Colors.white)
                         : (_isDark ? Colors.white70 : AppColors.navy),
                   ),
                 ),
@@ -617,7 +629,9 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                     color: sel
-                        ? Colors.white70
+                        ? (_isDark
+                            ? AppColors.goldLight.withValues(alpha: 0.85)
+                            : Colors.white70)
                         : AppColors.textSecondary(_isDark),
                   ),
                 ),
@@ -640,7 +654,16 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
         children: _scopes.map((s) {
           final key = s.$1;
           final label = s.$2;
-          final color = s.$3;
+          final rawColor = s.$3;
+          final color = rawColor == AppColors.error
+              ? AppColors.classicError(_isDark)
+              : rawColor == AppColors.warning
+                  ? AppColors.classicWarning(_isDark)
+                  : rawColor == AppColors.info
+                      ? AppColors.classicInfo(_isDark)
+                      : rawColor == AppColors.success
+                          ? AppColors.classicSuccess(_isDark)
+                          : AppColors.classicText2(_isDark);
           final count = key == 'all' ? _kpi('total') : _kpi(key);
           final sel = _scope == key;
           return Padding(
@@ -702,7 +725,9 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         color: sel
-                            ? Colors.white
+                            ? (color.computeLuminance() > 0.30
+                                ? AppColors.navy
+                                : Colors.white)
                             : AppColors.textSecondary(_isDark),
                       ),
                     ),
@@ -723,14 +748,18 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
         controller: _searchCtrl,
         autofocus: true,
         onSubmitted: (_) => _load(),
-        style: const TextStyle(fontSize: 14),
+        style: TextStyle(
+            fontSize: 14, color: AppColors.classicText(_isDark)),
         decoration: InputDecoration(
           hintText: 'بحث: اسم، موبايل، حملة...',
-          hintStyle: const TextStyle(fontSize: 13),
-          prefixIcon: const Icon(Icons.search_rounded, size: 20),
+          hintStyle: TextStyle(
+              fontSize: 13, color: AppColors.classicHint(_isDark)),
+          prefixIcon: Icon(Icons.search_rounded,
+              size: 20, color: AppColors.classicGold(_isDark)),
           suffixIcon: _searchCtrl.text.isNotEmpty
               ? IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 18),
+                  icon: Icon(Icons.close_rounded,
+                      size: 18, color: AppColors.classicText2(_isDark)),
                   onPressed: () {
                     _searchCtrl.clear();
                     _load();
@@ -777,7 +806,9 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
                 _employeeId == null
                     ? Icons.radio_button_checked
                     : Icons.radio_button_unchecked,
-                color: AppColors.gold),
+                color: _employeeId == null
+                    ? AppColors.classicGold(_isDark)
+                    : AppColors.textSecondary(_isDark)),
             onTap: () {
               Navigator.pop(ctx);
               setState(() => _employeeId = null);
@@ -785,7 +816,8 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
             },
           ),
           SizedBox(
-            height: 320,
+            height: (MediaQuery.sizeOf(context).height * 0.45)
+                .clamp(0.0, 320.0),
             child: ListView.builder(
               itemCount: _employees.length,
               itemBuilder: (_, i) {
@@ -810,7 +842,9 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
                       sel
                           ? Icons.radio_button_checked
                           : Icons.radio_button_unchecked,
-                      color: sel ? AppColors.gold : AppColors.neutral),
+                      color: sel
+                          ? AppColors.classicGold(_isDark)
+                          : AppColors.textSecondary(_isDark)),
                   onTap: () {
                     Navigator.pop(ctx);
                     setState(() => _employeeId = idInt);
@@ -969,16 +1003,16 @@ class _FollowUpCardPro extends StatelessWidget {
   }
 
   Color get _stripColor {
-    if (_completed) return AppColors.success;
+    if (_completed) return AppColors.classicSuccess(isDark);
     switch ('${item['bucket']}') {
       case 'overdue':
-        return AppColors.error;
+        return AppColors.classicError(isDark);
       case 'today':
-        return AppColors.gold;
+        return AppColors.classicGold(isDark);
       case 'tomorrow':
-        return AppColors.info;
+        return AppColors.classicInfo(isDark);
       default:
-        return AppColors.success;
+        return AppColors.classicSuccess(isDark);
     }
   }
 
@@ -1024,7 +1058,9 @@ class _FollowUpCardPro extends StatelessWidget {
       }
     } catch (_) {}
 
-    final typeColor = _isLead ? AppPalette.pinkV : AppColors.info;
+    final typeColor = _isLead
+        ? (isDark ? AppPalette.pink300 : AppPalette.pinkV)
+        : AppColors.classicInfo(isDark);
 
     // Meta grid — only real fields from the original card face,
     // in mockup order; empty values are hidden, never invented.
@@ -1083,18 +1119,27 @@ class _FollowUpCardPro extends StatelessWidget {
                             height: 52,
                             decoration: BoxDecoration(
                               color: _isLead
-                                  ? AppColors.navy
+                                  ? (isDark
+                                      ? AppColors.darkCard
+                                      : AppColors.navy)
                                   : AppColors.gold,
                               shape: BoxShape.circle,
+                              border: _isLead && isDark
+                                  ? Border.all(
+                                      color: AppColors.gold
+                                          .withValues(alpha: 0.45))
+                                  : null,
                             ),
                             child: Center(
                               child: Text(
                                 initials,
                                 maxLines: 1,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.w900,
-                                  color: Colors.white,
+                                  color: _isLead
+                                      ? Colors.white
+                                      : AppColors.navy,
                                 ),
                               ),
                             ),
@@ -1148,8 +1193,9 @@ class _FollowUpCardPro extends StatelessWidget {
                           ),
                           if (_completed) ...[
                             const SizedBox(width: 8),
-                            const Icon(Icons.check_circle_rounded,
-                                color: AppColors.success, size: 24),
+                            Icon(Icons.check_circle_rounded,
+                                color: AppColors.classicSuccess(isDark),
+                                size: 24),
                           ],
                         ]),
                         const SizedBox(height: 10),
@@ -1181,7 +1227,15 @@ class _FollowUpCardPro extends StatelessWidget {
                           const SizedBox(height: 12),
                           Divider(height: 1, thickness: 1, color: _hairline),
                           const SizedBox(height: 12),
-                          _metaGrid(meta),
+                          LayoutBuilder(
+                            builder: (context, constraints) => _metaGrid(
+                              meta,
+                              single: constraints.maxWidth < 260 ||
+                                  MediaQuery.textScalerOf(context)
+                                          .scale(1) >
+                                      1.3,
+                            ),
+                          ),
                         ],
 
                         // ── Zone 4: actions ───────────────────────
@@ -1195,6 +1249,9 @@ class _FollowUpCardPro extends StatelessWidget {
                               icon: Icons.call_rounded,
                               bg: AppColors.navy,
                               fg: Colors.white,
+                              border: isDark
+                                  ? AppColors.gold.withValues(alpha: 0.45)
+                                  : null,
                               onTap: phone.isEmpty ? null : onCall,
                             ),
                           ),
@@ -1204,7 +1261,7 @@ class _FollowUpCardPro extends StatelessWidget {
                               label: 'واتساب',
                               icon: FontAwesomeIcons.whatsapp,
                               bg: AppColors.whatsapp,
-                              fg: Colors.white,
+                              fg: AppColors.navyDark,
                               onTap: phone.isEmpty ? null : onWa,
                             ),
                           ),
@@ -1224,9 +1281,7 @@ class _FollowUpCardPro extends StatelessWidget {
                                     bg: isDark
                                         ? AppColors.darkCard
                                         : Colors.white,
-                                    fg: isDark
-                                        ? AppColors.gold
-                                        : AppColors.goldDark,
+                                    fg: AppColors.classicGold(isDark),
                                     border: AppColors.gold,
                                     onTap: onCompleteLead,
                                   )
@@ -1236,9 +1291,7 @@ class _FollowUpCardPro extends StatelessWidget {
                                     bg: isDark
                                         ? AppColors.darkCard
                                         : Colors.white,
-                                    fg: isDark
-                                        ? AppColors.gold
-                                        : AppColors.goldDark,
+                                    fg: AppColors.classicGold(isDark),
                                     border: AppColors.gold,
                                     onTap: onOpen,
                                   ),
@@ -1256,20 +1309,24 @@ class _FollowUpCardPro extends StatelessWidget {
     );
   }
 
-  Widget _metaGrid(List<(String, String, IconData)> meta) {
+  Widget _metaGrid(List<(String, String, IconData)> meta,
+      {bool single = false}) {
     final rows = <Widget>[];
-    for (var i = 0; i < meta.length; i += 2) {
+    final step = single ? 1 : 2;
+    for (var i = 0; i < meta.length; i += step) {
       if (rows.isNotEmpty) rows.add(const SizedBox(height: 8));
       rows.add(Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: _metaCell(meta[i])),
-          const SizedBox(width: 8),
-          Expanded(
-            child: i + 1 < meta.length
-                ? _metaCell(meta[i + 1])
-                : const SizedBox.shrink(),
-          ),
+          if (!single) ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: i + 1 < meta.length
+                  ? _metaCell(meta[i + 1])
+                  : const SizedBox.shrink(),
+            ),
+          ],
         ],
       ));
     }
@@ -1409,20 +1466,22 @@ class _FollowUpCardPro extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: AppColors.error.withValues(alpha: isDark ? 0.22 : 0.10),
+        color: AppColors.classicError(isDark)
+            .withValues(alpha: isDark ? 0.22 : 0.10),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.schedule_rounded, size: 12, color: AppColors.error),
+        Icon(Icons.schedule_rounded,
+            size: 12, color: AppColors.classicError(isDark)),
         const SizedBox(width: 4),
         Text(
           _overdueLabel,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11.5,
             fontWeight: FontWeight.w800,
-            color: AppColors.error,
+            color: AppColors.classicError(isDark),
           ),
         ),
       ]),
