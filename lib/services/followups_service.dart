@@ -50,15 +50,14 @@ class FollowUpsService {
       }
       if (data is Map) {
         final map = Map<String, dynamic>.from(data);
-        final rawItems =
-            map['items'] ?? map['Items'] ?? map['data'] ?? map['Data'];
+        final rawItems = _extractItems(map);
         final rawSummary = map['summary'] ?? map['Summary'];
         return {
-          'items': rawItems is List ? rawItems : <dynamic>[],
+          'items': rawItems ?? <dynamic>[],
           'summary': rawSummary is Map
               ? Map<String, dynamic>.from(rawSummary)
               : _emptySummary(),
-          if (rawItems is! List)
+          if (rawItems == null)
             'error': 'تعذر قراءة بيانات المتابعات من الخادم',
         };
       }
@@ -80,10 +79,14 @@ class FollowUpsService {
   static Future<Map<String, dynamic>> getSummary({
     int? employeeId,
     String source = 'all',
+    String? search,
   }) async {
     try {
       final q = <String, String>{'source': source};
       if (employeeId != null && employeeId > 0) q['employeeId'] = '$employeeId';
+      if (search != null && search.trim().isNotEmpty) {
+        q['search'] = search.trim();
+      }
       final res = await http.get(
         _uri('/api/followups/summary', q),
         headers: SessionService.instance.authHeaders,
@@ -100,6 +103,40 @@ class FollowUpsService {
       print('❌ FollowUpsService.getSummary: $e');
     }
     return _emptySummary();
+  }
+
+  /// استخراج قائمة العناصر من أشكال التغليف الشائعة، بما فيها
+  /// تغليف متداخل مثل {data: {items: [...]}}، حتى لا تُسقط عناصر
+  /// رجعت فعلًا من الخادم لمجرد اختلاف اسم المفتاح أو مستوى التغليف.
+  static List<dynamic>? _extractItems(Map<String, dynamic> map) {
+    const keys = [
+      'items',
+      'Items',
+      'data',
+      'Data',
+      'results',
+      'Results',
+      'followUps',
+      'FollowUps',
+      'followups',
+      'tasks',
+      'Tasks',
+      'leads',
+      'Leads',
+    ];
+    for (final k in keys) {
+      final v = map[k];
+      if (v is List) return v;
+      if (v is Map) {
+        final nested = _extractItems(Map<String, dynamic>.from(v));
+        if (nested != null) return nested;
+      }
+    }
+    // آخر ملاذ: أي قيمة قائمة في الخريطة هي البيانات غالبًا.
+    for (final v in map.values) {
+      if (v is List && v.isNotEmpty) return v;
+    }
+    return null;
   }
 
   static Future<bool> completeLeadFollowUp(
