@@ -324,7 +324,12 @@ class _LeadsScreenState extends State<LeadsScreen> {
         return StatefulBuilder(
           builder: (ctx, setModal) {
             return Padding(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                16,
+                16,
+                16 + MediaQuery.of(ctx).padding.bottom,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -337,6 +342,8 @@ class _LeadsScreenState extends State<LeadsScreen> {
                   ),
                   Text(
                     lead['FullName'] ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13,
                       color: Theme.of(ctx).colorScheme.onSurfaceVariant,
@@ -344,7 +351,8 @@ class _LeadsScreenState extends State<LeadsScreen> {
                   ),
                   const SizedBox(height: 8),
                   SizedBox(
-                    height: 300,
+                    height: (MediaQuery.sizeOf(ctx).height * 0.42)
+                        .clamp(0.0, 300.0),
                     child: ListView.builder(
                       itemCount: _employees.length,
                       itemBuilder: (_, i) {
@@ -354,8 +362,13 @@ class _LeadsScreenState extends State<LeadsScreen> {
                         return RadioListTile<int>(
                           value: idInt ?? -1,
                           groupValue: selected,
+                          activeColor: AppColors.classicGold(
+                            Theme.of(ctx).brightness == Brightness.dark,
+                          ),
                           title: Text(
                             '${e['FullName']}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 13),
                           ),
                           onChanged: (v) => setModal(() => selected = v),
@@ -448,11 +461,42 @@ class _LeadsScreenState extends State<LeadsScreen> {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<int>(
                     value: empId,
+                    isExpanded: true,
+                    dropdownColor: AppColors.classicCard(
+                      Theme.of(ctx).brightness == Brightness.dark,
+                    ),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.classicText(
+                        Theme.of(ctx).brightness == Brightness.dark,
+                      ),
+                    ),
                     decoration: InputDecoration(
                       labelText: 'الموظف *',
-                      labelStyle: TextStyle(),
+                      labelStyle: TextStyle(
+                        color: AppColors.classicText2(
+                          Theme.of(ctx).brightness == Brightness.dark,
+                        ),
+                      ),
+                      filled: true,
+                      fillColor: AppColors.classicInner(
+                        Theme.of(ctx).brightness == Brightness.dark,
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(
+                          color: AppColors.classicBorder(
+                            Theme.of(ctx).brightness == Brightness.dark,
+                          ),
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(
+                          color: AppColors.classicBorder(
+                            Theme.of(ctx).brightness == Brightness.dark,
+                          ),
+                        ),
                       ),
                     ),
                     items: _employees.map((e) {
@@ -463,6 +507,8 @@ class _LeadsScreenState extends State<LeadsScreen> {
                         value: idInt,
                         child: Text(
                           '${m['FullName']}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 13),
                         ),
                       );
@@ -550,7 +596,8 @@ class _LeadsScreenState extends State<LeadsScreen> {
           _perms.canRejectLeadDirectly ? 'رفض Lead' : 'طلب رفض Lead',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
-        content: Column(
+        content: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (!_perms.canRejectLeadDirectly)
@@ -560,7 +607,9 @@ class _LeadsScreenState extends State<LeadsScreen> {
                   'سيتم إرسال طلب للمدير العام (GeneralManager) للموافقة على الرفض.',
                   style: TextStyle(
                     fontSize: 12,
-                    color: AppStatus.overdue,
+                    color: Theme.of(c).brightness == Brightness.dark
+                        ? AppColors.warningLight
+                        : AppColors.goldDark,
                   ),
                 ),
               ),
@@ -577,6 +626,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
               ),
             ),
           ],
+          ),
         ),
         actions: [
           TextButton(
@@ -927,8 +977,10 @@ class _LeadsScreenState extends State<LeadsScreen> {
           ),
       builder: (context, child) {
         return Theme(
+          // البدء من ثيم التطبيق حتى يرث المنتقي خط إعدادات
+          // المستخدم وحجمه، مع تجاوز الألوان فقط.
           data: isDark
-              ? ThemeData.dark().copyWith(
+              ? Theme.of(context).copyWith(
                   colorScheme: ColorScheme.dark(
                     primary: AppColors.infoLight,
                     onPrimary: AppColors.navyDark,
@@ -942,7 +994,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                     ),
                   ),
                 )
-              : ThemeData.light().copyWith(
+              : Theme.of(context).copyWith(
                   colorScheme: ColorScheme.light(
                     primary: AppColors.navy,
                     onPrimary: Colors.white,
@@ -1030,10 +1082,33 @@ class _LeadsScreenState extends State<LeadsScreen> {
   Color _platformColor(
       ({FaIconData? fa, IconData icon, String label, Color color}) pl,
       bool isDark) {
-    if (isDark && pl.color.computeLuminance() < 0.08) {
-      return const Color(0xFFF7F1E5);
-    }
+    if (!isDark) return pl.color;
+    final lum = pl.color.computeLuminance();
+    if (lum < 0.08) return const Color(0xFFF7F1E5);
+    // ألوان متوسطة العتمة (ذهبي غامق/أزرق) تُفتَّح تدريجيًا داكنًا
+    if (lum < 0.18) return Color.lerp(pl.color, Colors.white, 0.35)!;
     return pl.color;
+  }
+
+  /// حبر دلالي بدرجته الليلية على الأسطح الداكنة؛ الفاتح كما هو
+  /// (عدا الذهبي الصريح يُعمَّق نهارًا ليُقرأ على العاجي).
+  Color _leadInk(Color color, bool isDark) {
+    if (color == AppColors.gold) return AppColors.classicGold(isDark);
+    if (!isDark) return color;
+    if (color == AppColors.info) return AppColors.classicInfo(true);
+    if (color == AppColors.warning || color == AppStatus.overdue) {
+      return AppColors.classicWarning(true);
+    }
+    if (color == AppColors.success || color == AppStatus.profit) {
+      return AppColors.classicSuccess(true);
+    }
+    if (color == AppColors.error) return AppColors.classicError(true);
+    if (color == AppColors.neutral) return AppColors.classicText2(true);
+    if (color == AppStatus.editPending) return AppPalette.purple200;
+    if (color == AppColors.navy || color == AppColors.goldDark) {
+      return AppColors.goldLight;
+    }
+    return color;
   }
 
   // أيقونة المنصة داخل مربع ثابت العرض حتى تصطف مع بقية أيقونات الخلايا
@@ -1081,19 +1156,20 @@ class _LeadsScreenState extends State<LeadsScreen> {
   }
 
   Color _getStatusColor(String? status) {
+    final isDark = ThemeService().isDarkMode;
     switch (status) {
       case 'جديد':
-        return AppColors.info;
+        return AppColors.classicInfo(isDark);
       case 'تم التواصل':
-        return AppColors.warning;
+        return AppColors.classicWarning(isDark);
       case 'تم الإسناد':
-        return AppStatus.editPending;
+        return isDark ? AppPalette.purple200 : AppStatus.editPending;
       case 'محول':
-        return AppColors.success;
+        return AppColors.classicSuccess(isDark);
       case 'مرفوض':
-        return AppColors.error;
+        return AppColors.classicError(isDark);
       default:
-        return AppColors.neutral;
+        return AppColors.classicText2(isDark);
     }
   }
 
@@ -1500,7 +1576,8 @@ class _LeadsScreenState extends State<LeadsScreen> {
                   width: 7,
                   height: 7,
                   decoration: BoxDecoration(
-                    color: color,
+                    // سطح كحلي دائمًا: درجة ليلية حتى في الوضع الفاتح
+                    color: _leadInk(color, true),
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -1744,17 +1821,21 @@ class _LeadsScreenState extends State<LeadsScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: AppColors.warning.withValues(alpha: 0.12),
+                  color: AppColors.classicWarning(isDark)
+                      .withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: AppColors.warning.withValues(alpha: 0.4),
+                    color: AppColors.classicWarning(isDark)
+                        .withValues(alpha: 0.4),
                   ),
                 ),
-                child: const Text(
+                child: Text(
                   'حسابك غير مربوط بموظف (employeeID). تواصل مع الإدارة لربط المستخدم بموظف حتى تظهر My Leads.',
                   style: TextStyle(
                     fontSize: 11.5,
-                    color: AppStatus.overdue,
+                    color: isDark
+                        ? AppColors.warningLight
+                        : AppColors.goldDark,
                   ),
                 ),
               ),
@@ -1777,7 +1858,12 @@ class _LeadsScreenState extends State<LeadsScreen> {
             top: Radius.circular(24),
           ),
         ),
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          20 + MediaQuery.of(ctx).padding.bottom,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1866,7 +1952,11 @@ class _LeadsScreenState extends State<LeadsScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
         decoration: BoxDecoration(
-          color: sel ? AppColors.navy : Colors.transparent,
+          color: sel
+              ? (isDark
+                  ? AppColors.gold.withValues(alpha: 0.22)
+                  : AppColors.navy)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1876,7 +1966,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
               style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w900,
-                  color: sel ? Colors.white : AppColors.classicText2(isDark))),
+                  color: sel ? (isDark ? AppColors.goldLight : Colors.white) : AppColors.classicText2(isDark))),
         ]),
       ),
     );
@@ -1908,7 +1998,9 @@ class _LeadsScreenState extends State<LeadsScreen> {
           borderRadius: BorderRadius.circular(13),
           border: Border.all(
             color: navyFill
-                ? AppColors.navy
+                ? (isDark
+                    ? AppColors.gold.withValues(alpha: 0.45)
+                    : AppColors.navy)
                 : active
                     ? AppColors.gold
                     : AppColors.classicBorder(isDark),
@@ -2467,29 +2559,30 @@ class _LeadsScreenState extends State<LeadsScreen> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.error.withValues(
+                  color: AppColors.classicError(isDark).withValues(
                     alpha: isDark ? 0.18 : 0.08,
                   ),
                   borderRadius: BorderRadius.circular(99),
                   border: Border.all(
-                    color: AppColors.error.withValues(alpha: 0.35),
+                    color: AppColors.classicError(isDark)
+                        .withValues(alpha: 0.35),
                   ),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       Icons.restart_alt_rounded,
                       size: 13,
-                      color: AppColors.error,
+                      color: AppColors.classicError(isDark),
                     ),
-                    SizedBox(width: 3),
+                    const SizedBox(width: 3),
                     Text(
                       'مسح الكل',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.error,
+                        color: AppColors.classicError(isDark),
                       ),
                     ),
                   ],
@@ -2508,13 +2601,14 @@ class _LeadsScreenState extends State<LeadsScreen> {
     required bool isDark,
     required VoidCallback onRemove,
   }) {
+    final ink = _leadInk(color, isDark);
     return Container(
       margin: const EdgeInsetsDirectional.only(end: 6),
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.16 : 0.09),
+        color: ink.withValues(alpha: isDark ? 0.16 : 0.09),
         borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        border: Border.all(color: ink.withValues(alpha: 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -2524,7 +2618,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w800,
-              color: color,
+              color: ink,
             ),
           ),
           const SizedBox(width: 4),
@@ -2537,10 +2631,10 @@ class _LeadsScreenState extends State<LeadsScreen> {
               width: 16,
               height: 16,
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.16),
+                color: ink.withValues(alpha: 0.16),
                 shape: BoxShape.circle,
               ),
-              child: Icon(Icons.close_rounded, size: 10, color: color),
+              child: Icon(Icons.close_rounded, size: 10, color: ink),
             ),
           ),
         ],
@@ -2684,6 +2778,11 @@ class _LeadsScreenState extends State<LeadsScreen> {
                                 decoration: BoxDecoration(
                                   color: AppColors.navy,
                                   borderRadius: BorderRadius.circular(14),
+                                  border: isDark
+                                      ? Border.all(
+                                          color: AppColors.gold
+                                              .withValues(alpha: 0.45))
+                                      : null,
                                 ),
                                 child: Center(
                                   child: Text(
@@ -2963,7 +3062,12 @@ class _LeadsScreenState extends State<LeadsScreen> {
                             height: 38,
                             decoration: BoxDecoration(
                                 color: AppColors.navy,
-                                borderRadius: BorderRadius.circular(11)),
+                                borderRadius: BorderRadius.circular(11),
+                                border: isDark
+                                    ? Border.all(
+                                        color: AppColors.gold
+                                            .withValues(alpha: 0.45))
+                                    : null),
                             child: Center(
                               child: Text(
                                   name.isNotEmpty
@@ -3154,7 +3258,12 @@ class _LeadsScreenState extends State<LeadsScreen> {
                 height: 42,
                 decoration: BoxDecoration(
                     color: AppColors.navy,
-                    borderRadius: BorderRadius.circular(12)),
+                    borderRadius: BorderRadius.circular(12),
+                    border: isDark
+                        ? Border.all(
+                            color:
+                                AppColors.gold.withValues(alpha: 0.45))
+                        : null),
                 child: Center(
                   child: Text(name.isNotEmpty ? name[0].toUpperCase() : '?',
                       style: const TextStyle(
@@ -3432,6 +3541,10 @@ class _LeadsScreenState extends State<LeadsScreen> {
                 ? AppColors.navy
                 : color.withValues(alpha: isDark ? 0.16 : 0.10),
             borderRadius: BorderRadius.circular(13),
+            border: filled && isDark
+                ? Border.all(
+                    color: AppColors.gold.withValues(alpha: 0.45))
+                : null,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -3474,7 +3587,12 @@ class _LeadsScreenState extends State<LeadsScreen> {
             top: Radius.circular(AppRadius.xxxl),
           ),
         ),
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          20 + MediaQuery.of(ctx).padding.bottom,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -3503,7 +3621,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                       ? Icons.radio_button_checked
                       : Icons.radio_button_unchecked,
                   color: _sortBy == option
-                      ? AppColors.info
+                      ? AppColors.classicInfo(isDark)
                       : Theme.of(ctx).colorScheme.onSurfaceVariant,
                   size: 20,
                 ),
