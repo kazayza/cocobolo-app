@@ -11,17 +11,39 @@ import '../services/theme_service.dart';
 import 'package:flutter/services.dart';
 
 /// لفّة الاهتزاز الموحدة لأي إجراء (زر/لمسة) — تُمرَّر مكان callback
-/// الأصلي دون تغيير السلوك (null يبقى null).
+/// الأصلي دون تغيير السلوك (null يبقى null). موحّدة على [AppHaptics]
+/// حتى تحترم مفتاح «الاهتزاز عند اللمس» في الإعدادات ونبضته المباشرة
+/// المحسوسة على هاتف المالك، بدل نبضات HapticFeedback الخفيفة القديمة
+/// التي كانت تتجاهل المفتاح.
 VoidCallback? _hapticTap(VoidCallback? cb, {bool medium = false}) {
   if (cb == null) return null;
   return () {
     if (medium) {
-      HapticFeedback.mediumImpact();
+      AppHaptics.selection();
     } else {
-      HapticFeedback.lightImpact();
+      AppHaptics.tap();
     }
     cb();
   };
+}
+
+/// حبر مكوّنات المجموعة: الألوان الدلالية/الهوية الممررة من الشاشات
+/// (كحلي، ذهبي غامق، أحمر/أخضر/كهرماني/أزرق ثابت) باهتة أو شبه
+/// غير مرئية على الأسطح الداكنة، فتُرفع لدرجات الخطة الليلية؛
+/// والذهبي الصريح يُعمَّق نهارًا حتى يُقرأ على العاجي. غير ذلك
+/// (ألوان علامات تجارية كواتساب) يبقى كما هو.
+Color _kitInk(Color color, bool isDark) {
+  if (color == AppColors.gold) return AppColors.classicGold(isDark);
+  if (!isDark) return color;
+  if (color == AppColors.navy || color == AppColors.goldDark) {
+    return AppColors.goldLight;
+  }
+  if (color == AppColors.error) return AppColors.classicError(true);
+  if (color == AppColors.success) return AppColors.classicSuccess(true);
+  if (color == AppColors.warning) return AppColors.classicWarning(true);
+  if (color == AppColors.info) return AppColors.classicInfo(true);
+  if (color == AppColors.neutral) return AppColors.classicText2(true);
+  return color;
 }
 
 /// أسماء عامة للهيرو الموحّد (الاسم القديم InventoryHero ما زال متوافقًا).
@@ -121,6 +143,7 @@ class AppSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ink = _kitInk(accent, theme.brightness == Brightness.dark);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -129,13 +152,13 @@ class AppSectionHeader extends StatelessWidget {
           width: 4,
           height: 20,
           decoration: BoxDecoration(
-            color: accent,
+            color: ink,
             borderRadius: BorderRadius.circular(4),
           ),
         ),
         const SizedBox(width: 10),
         if (icon != null) ...[
-          Icon(icon, size: 18, color: accent),
+          Icon(icon, size: 18, color: ink),
           const SizedBox(width: AppSpacing.sm),
         ],
         Expanded(
@@ -144,6 +167,7 @@ class AppSectionHeader extends StatelessWidget {
             children: [
               Text(
                 title,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w800,
@@ -153,6 +177,8 @@ class AppSectionHeader extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   subtitle!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -191,6 +217,7 @@ class AppStatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ink = _kitInk(color, theme.brightness == Brightness.dark);
 
     final content = Container(
       padding: const EdgeInsets.symmetric(
@@ -199,14 +226,14 @@ class AppStatCard extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: selected
-            ? color.withValues(alpha: 0.18)
+            ? ink.withValues(alpha: 0.18)
             : (theme.brightness == Brightness.dark
                 ? AppColors.card(true)
                 : theme.colorScheme.surfaceContainerLow),
         borderRadius: AppRadius.all(AppRadius.md),
         border: Border.all(
           color: selected
-              ? color
+              ? ink
               : (theme.brightness == Brightness.dark
                   ? AppColors.premiumStroke(true)
                   : theme.colorScheme.outlineVariant.withValues(alpha: 0.4)),
@@ -216,15 +243,18 @@ class AppStatCard extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: color, size: 16),
+          Icon(icon, color: ink, size: 16),
           const SizedBox(height: 3),
           // القيمة تُصغَّر عند ضيق البطاقة بدل أن تُقتطع بنقاط (…)
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: AmountText(value: value, color: color, size: 14),
+            child: AmountText(value: value, color: ink, size: 14),
           ),
           Text(
             label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: TextStyle(
               color: theme.colorScheme.onSurfaceVariant,
               fontSize: 9.5,
@@ -264,7 +294,13 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = filled ? Colors.white : color;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = _kitInk(color, isDark);
+    // الممتلئة: النص كحلي فوق الألوان الفاتحة (ذهبي/كهرماني/واتساب)
+    // وأبيض فوق الغامقة، بدل أبيض دائمًا منخفض التباين على الفاتح.
+    final fg = filled
+        ? (color.computeLuminance() > 0.30 ? AppColors.navy : Colors.white)
+        : ink;
 
     return Container(
       padding: EdgeInsets.symmetric(
@@ -272,10 +308,10 @@ class StatusBadge extends StatelessWidget {
         vertical: small ? 3 : 5,
       ),
       decoration: BoxDecoration(
-        color: filled ? color : color.withValues(alpha: 0.12),
+        color: filled ? color : ink.withValues(alpha: 0.12),
         borderRadius: AppRadius.all(AppRadius.pill),
         border:
-            filled ? null : Border.all(color: color.withValues(alpha: 0.25)),
+            filled ? null : Border.all(color: ink.withValues(alpha: 0.25)),
         boxShadow: filled
             ? [
                 BoxShadow(
@@ -384,25 +420,35 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final style = FilledButton.styleFrom(
-      backgroundColor: AppColors.navy,
+      // داكنًا سطح كحلي أفتح بحد ذهبي حتى ينفصل الزر عن الخلفية
+      backgroundColor: isDark ? AppColors.darkCard : AppColors.navy,
       foregroundColor: Colors.white,
-      padding: const EdgeInsets.symmetric(vertical: 14),
+      side: isDark
+          ? BorderSide(color: AppColors.gold.withValues(alpha: 0.45))
+          : null,
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
       shape: RoundedRectangleBorder(borderRadius: AppRadius.all(AppRadius.md)),
+    );
+    // اسم الإجراء يُصغَّر عند الضيق/خط كبير ولا يُقصّ
+    final labelWidget = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(label, maxLines: 1),
     );
 
     if (icon == null) {
       return FilledButton(
         onPressed: _hapticTap(onPressed),
         style: style,
-        child: Text(label),
+        child: labelWidget,
       );
     }
     return FilledButton.icon(
       onPressed: _hapticTap(onPressed),
       style: style,
       icon: Icon(icon, size: 18),
-      label: Text(label),
+      label: Flexible(child: labelWidget),
     );
   }
 }
@@ -420,22 +466,26 @@ class GoldButton extends StatelessWidget {
     final style = FilledButton.styleFrom(
       backgroundColor: AppColors.gold,
       foregroundColor: AppColors.navy,
-      padding: const EdgeInsets.symmetric(vertical: 14),
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
       shape: RoundedRectangleBorder(borderRadius: AppRadius.all(AppRadius.md)),
+    );
+    final labelWidget = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(label, maxLines: 1),
     );
 
     if (icon == null) {
       return FilledButton(
         onPressed: _hapticTap(onPressed),
         style: style,
-        child: Text(label),
+        child: labelWidget,
       );
     }
     return FilledButton.icon(
       onPressed: _hapticTap(onPressed),
       style: style,
       icon: Icon(icon, size: 18),
-      label: Text(label),
+      label: Flexible(child: labelWidget),
     );
   }
 }
@@ -462,6 +512,7 @@ class AppIconChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = _kitInk(color, isDark);
 
     final chip = Semantics(
       button: true,
@@ -471,10 +522,10 @@ class AppIconChip extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
-            color: color.withValues(alpha: isDark ? 0.2 : 0.1),
+            color: ink.withValues(alpha: isDark ? 0.2 : 0.1),
             borderRadius: AppRadius.all(AppRadius.xs),
           ),
-          child: compatIcon(icon, size: size, color: color),
+          child: compatIcon(icon, size: size, color: ink),
         ),
       ),
     );
@@ -523,8 +574,12 @@ class AppButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ink = _kitInk(
+      color,
+      Theme.of(context).brightness == Brightness.dark,
+    );
     return Material(
-      color: color.withValues(alpha: 0.09),
+      color: ink.withValues(alpha: 0.09),
       borderRadius: AppRadius.all(AppRadius.lg),
       child: InkWell(
         onTap: _hapticTap(onTap),
@@ -534,21 +589,24 @@ class AppButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
             borderRadius: AppRadius.all(AppRadius.lg),
-            border: Border.all(color: color.withValues(alpha: 0.28)),
+            border: Border.all(color: ink.withValues(alpha: 0.28)),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 18, color: color),
+              Icon(icon, size: 18, color: ink),
               const SizedBox(width: 10),
               Flexible(
-                child: Text(
-                  label,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: ink,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ),
@@ -693,13 +751,13 @@ class AppError extends StatelessWidget {
               width: 84,
               height: 84,
               decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.12),
+                color: AppColors.classicError(isDark).withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.error_outline_rounded,
                 size: 42,
-                color: AppColors.error,
+                color: AppColors.classicError(isDark),
               ),
             ),
             const SizedBox(height: 24),
@@ -718,10 +776,20 @@ class AppError extends StatelessWidget {
             FilledButton.icon(
               onPressed: _hapticTap(onRetry),
               icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: Text(retryLabel ?? 'إعادة المحاولة'),
+              label: Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(retryLabel ?? 'إعادة المحاولة', maxLines: 1),
+                ),
+              ),
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.navy,
+                backgroundColor: isDark ? AppColors.darkCard : AppColors.navy,
                 foregroundColor: Colors.white,
+                side: isDark
+                    ? BorderSide(
+                        color: AppColors.gold.withValues(alpha: 0.45),
+                      )
+                    : null,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -771,7 +839,7 @@ class AppEmpty extends StatelessWidget {
               child: Icon(
                 icon ?? Icons.inbox_rounded,
                 size: 40,
-                color: AppColors.gold,
+                color: AppColors.classicGold(isDark),
               ),
             ),
             const SizedBox(height: 14),
@@ -792,10 +860,19 @@ class AppEmpty extends StatelessWidget {
               const SizedBox(height: 16),
               OutlinedButton.icon(
                 onPressed: _hapticTap(onRefresh),
-                icon: const Icon(Icons.refresh_rounded, color: AppColors.gold),
-                label: Text(refreshLabel ?? 'تحديث'),
+                icon: Icon(
+                  Icons.refresh_rounded,
+                  color: AppColors.classicGold(isDark),
+                ),
+                label: Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(refreshLabel ?? 'تحديث', maxLines: 1),
+                  ),
+                ),
                 style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: AppColors.gold),
+                  foregroundColor: AppColors.classicGold(isDark),
+                  side: BorderSide(color: AppColors.classicGold(isDark)),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -835,6 +912,7 @@ class AppBusyOverlay extends StatelessWidget {
       color: Colors.black.withValues(alpha: 0.55),
       child: Center(
         child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 24),
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: AppColors.card(dark),
@@ -853,7 +931,11 @@ class AppBusyOverlay extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 text,
-                style: TextStyle(fontWeight: FontWeight.bold),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.text(dark),
+                ),
               ),
             ],
           ),
@@ -884,6 +966,7 @@ class AppSectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = ThemeService().isDarkMode;
+    final ink = _kitInk(color, dark);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -909,15 +992,17 @@ class AppSectionCard extends StatelessWidget {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
+                  color: ink.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, size: 18, color: color),
+                child: Icon(icon, size: 18, color: ink),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
@@ -930,7 +1015,7 @@ class AppSectionCard extends StatelessWidget {
                 width: 4,
                 height: 18,
                 decoration: BoxDecoration(
-                  color: color,
+                  color: ink,
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
@@ -1036,6 +1121,8 @@ class PremiumHero extends StatelessWidget {
                           children: [
                             Text(
                               subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: AppColors.goldLight,
                                 fontSize: 10,
@@ -1045,6 +1132,8 @@ class PremiumHero extends StatelessWidget {
                             ),
                             Text(
                               title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 19,
@@ -1172,6 +1261,8 @@ class InventoryHero extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(
                           subtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: Colors.white70,
                             fontSize: 11,
@@ -1232,10 +1323,15 @@ class _HeroStatCard extends StatelessWidget {
             width: 30,
             height: 30,
             decoration: BoxDecoration(
-              color: stat.color.withValues(alpha: 0.17),
+              // السطح كحلي دائمًا: الحبر بدرجة ليلية حتى لو الوضع فاتح
+              color: _kitInk(stat.color, true).withValues(alpha: 0.17),
               borderRadius: BorderRadius.circular(9),
             ),
-            child: Icon(stat.icon, color: stat.color, size: 16),
+            child: Icon(
+              stat.icon,
+              color: _kitInk(stat.color, true),
+              size: 16,
+            ),
           ),
           const SizedBox(width: 8),
           Column(
@@ -1243,6 +1339,7 @@ class _HeroStatCard extends StatelessWidget {
             children: [
               Text(
                 stat.value,
+                maxLines: 1,
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 13,
@@ -1251,6 +1348,7 @@ class _HeroStatCard extends StatelessWidget {
               ),
               Text(
                 stat.label,
+                maxLines: 1,
                 style: TextStyle(
                   color: Colors.white60,
                   fontSize: 9.5,
@@ -1285,6 +1383,7 @@ class InventorySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = ThemeService().isDarkMode;
+    final ink = _kitInk(color, dark);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -1311,10 +1410,10 @@ class InventorySection extends StatelessWidget {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.11),
+                  color: ink.withValues(alpha: 0.11),
                   borderRadius: BorderRadius.circular(11),
                 ),
-                child: Icon(icon, color: color, size: 19),
+                child: Icon(icon, color: ink, size: 19),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -1323,6 +1422,8 @@ class InventorySection extends StatelessWidget {
                   children: [
                     Text(
                       title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
@@ -1332,6 +1433,8 @@ class InventorySection extends StatelessWidget {
                     if (subtitle != null)
                       Text(
                         subtitle!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 10.5,
                           color: AppColors.textSecondary(dark),
@@ -1368,12 +1471,13 @@ class InventoryMetricCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = ThemeService().isDarkMode;
+    final ink = _kitInk(color, dark);
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: dark ? 0.15 : 0.075),
+        color: ink.withValues(alpha: dark ? 0.15 : 0.075),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: color.withValues(alpha: 0.18)),
+        border: Border.all(color: ink.withValues(alpha: 0.18)),
       ),
       child: Row(
         children: [
@@ -1381,10 +1485,10 @@ class InventoryMetricCard extends StatelessWidget {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.14),
+              color: ink.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(11),
             ),
-            child: Icon(icon, color: color, size: 20),
+            child: Icon(icon, color: ink, size: 20),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -1399,7 +1503,7 @@ class InventoryMetricCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 19,
                       fontWeight: FontWeight.w900,
-                      color: color,
+                      color: ink,
                     ),
                   ),
                 ),
@@ -1431,23 +1535,29 @@ InputDecoration inventoryInputDecoration(
   return InputDecoration(
     labelText: label,
     hintText: hint,
-    labelStyle: TextStyle(fontSize: 11.5),
+    labelStyle: TextStyle(
+      fontSize: 11.5,
+      color: AppColors.textSecondary(dark),
+    ),
+    floatingLabelStyle: TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      color: AppColors.classicGold(dark),
+    ),
     hintStyle: TextStyle(
       fontSize: 11,
       color: AppColors.textSecondary(dark),
     ),
-    prefixIcon: Icon(icon, color: AppColors.gold, size: 19),
+    prefixIcon: Icon(icon, color: AppColors.classicGold(dark), size: 19),
     filled: true,
-    fillColor: dark ? AppPalette.navyCard : AppPalette.slate50,
+    fillColor: AppColors.classicInner(dark),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(13),
       borderSide: BorderSide.none,
     ),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(13),
-      borderSide: BorderSide(
-        color: dark ? Colors.white12 : AppPalette.slate200,
-      ),
+      borderSide: BorderSide(color: AppColors.classicBorder(dark)),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(13),
@@ -1939,7 +2049,8 @@ class AppListTile extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final base = theme.textTheme.bodyMedium ?? const TextStyle();
-    final accent = accentColor;
+    final accent =
+        accentColor == null ? null : _kitInk(accentColor!, isDark);
 
     final fill = selected
         ? Color.alphaBlend(
