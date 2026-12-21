@@ -2864,7 +2864,7 @@ Widget _buildWinRateBar(int won, int total) {
                           children: [
                             Expanded(
                               child: _actionButton(
-                                icon: const Icon(Icons.call_rounded,
+                                icon: Icon(Icons.call_rounded,
                                     size: 16,
                                     color: AppColors.classicInfo(isDark)),
                                 label: 'اتصال',
