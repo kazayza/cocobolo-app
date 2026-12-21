@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../features/home/widgets/staggered_reveal.dart';
 import '../../services/app_colors.dart';
 import '../../services/app_haptics.dart';
@@ -53,26 +55,23 @@ class _StockLevelsScreenState extends State<StockLevelsScreen> {
 
   List get _rows {
     final query = _searchController.text.trim().toLowerCase();
-    return _levels
-        .map((e) => Map<String, dynamic>.from(e as Map))
-        .where((row) {
-          final quantity = _toInt(row['Quantity']);
-          if (_stockFilter == 'available' && quantity <= 0) return false;
-          if (_stockFilter == 'low' && (quantity <= 0 || quantity > 5)) {
-            return false;
-          }
-          if (_stockFilter == 'out' && quantity != 0) return false;
-          if (query.isEmpty) return true;
-          final text = [
-            row['ProductName'],
-            row['ProductDescription'],
-            row['ProductID'],
-            row['WarehouseName'],
-            row['BranchNameAr'],
-          ].join(' ').toLowerCase();
-          return text.contains(query);
-        })
-        .toList();
+    return _levels.map((e) => Map<String, dynamic>.from(e as Map)).where((row) {
+      final quantity = _toInt(row['Quantity']);
+      if (_stockFilter == 'available' && quantity <= 0) return false;
+      if (_stockFilter == 'low' && (quantity <= 0 || quantity > 5)) {
+        return false;
+      }
+      if (_stockFilter == 'out' && quantity != 0) return false;
+      if (query.isEmpty) return true;
+      final text = [
+        row['ProductName'],
+        row['ProductDescription'],
+        row['ProductID'],
+        row['WarehouseName'],
+        row['BranchNameAr'],
+      ].join(' ').toLowerCase();
+      return text.contains(query);
+    }).toList();
   }
 
   int get _totalQuantity =>
@@ -80,7 +79,9 @@ class _StockLevelsScreenState extends State<StockLevelsScreen> {
   int get _availableCount =>
       _levels.where((row) => _toInt(row['Quantity']) > 0).length;
   int get _lowCount => _levels
-      .where((row) => _toInt(row['Quantity']) > 0 && _toInt(row['Quantity']) <= 5)
+      .where(
+        (row) => _toInt(row['Quantity']) > 0 && _toInt(row['Quantity']) <= 5,
+      )
       .length;
   int get _outCount =>
       _levels.where((row) => _toInt(row['Quantity']) == 0).length;
@@ -205,8 +206,7 @@ class _StockLevelsScreenState extends State<StockLevelsScreen> {
     _bootstrap();
   }
 
-  String _v(Map<String, dynamic> row, String key) =>
-      '${row[key] ?? ''}'.trim();
+  String _v(Map<String, dynamic> row, String key) => '${row[key] ?? ''}'.trim();
 
   String? get _selectedBranchName {
     for (final branch in _branches) {
@@ -284,6 +284,8 @@ class _StockLevelsScreenState extends State<StockLevelsScreen> {
         backgroundColor: AppColors.classicBg(isDark),
         // زر إضافة رصيد الذهبي بعرض الشاشة كما في الصورة المعتمدة،
         // بنفس وجهته الأصلية والرجوع محدّثًا كما كان.
+        // ملحوظة: لا Align/Stack داخل الزر؛ Align يتمدد لأقصى ارتفاع
+        // يتيحه الشريط السفلي فيغطي الزر الشاشة كلها.
         bottomNavigationBar: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
@@ -292,7 +294,8 @@ class _StockLevelsScreenState extends State<StockLevelsScreen> {
                 backgroundColor: AppColors.gold,
                 foregroundColor: AppColors.navy,
                 elevation: 3,
-                padding: const EdgeInsets.symmetric(vertical: 14),
+                minimumSize: const Size.fromHeight(54),
+                padding: const EdgeInsets.symmetric(vertical: 12),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
@@ -310,27 +313,24 @@ class _StockLevelsScreenState extends State<StockLevelsScreen> {
                 );
                 _loadLevels();
               },
-              child: Stack(
-                alignment: Alignment.center,
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      'إضافة رصيد',
-                      maxLines: 1,
-                      style: TextStyle(
-                        color: AppColors.navy,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
+                  Icon(Icons.add_box_rounded, color: AppColors.navy, size: 22),
+                  SizedBox(width: 8),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'إضافة رصيد',
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: AppColors.navy,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
-                    ),
-                  ),
-                  const Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: Icon(
-                      Icons.add_box_rounded,
-                      color: AppColors.navy,
-                      size: 21,
                     ),
                   ),
                 ],
@@ -634,9 +634,7 @@ class _StockLevelsScreenState extends State<StockLevelsScreen> {
         duration: const Duration(milliseconds: 220),
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
         decoration: BoxDecoration(
-          color: selected
-              ? AppColors.navy
-              : AppColors.classicCard(isDark),
+          color: selected ? AppColors.navy : AppColors.classicCard(isDark),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: selected
@@ -1091,11 +1089,7 @@ class _StockLevelsScreenState extends State<StockLevelsScreen> {
   // ── شرائح الفلاتر النشطة ──
   Widget _buildActiveChips(bool isDark) {
     if (!_hasActiveFilters) return const SizedBox(height: 4);
-    const stockLabels = {
-      'available': 'متاح',
-      'low': 'منخفض',
-      'out': 'نفد',
-    };
+    const stockLabels = {'available': 'متاح', 'low': 'منخفض', 'out': 'نفد'};
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
       child: SingleChildScrollView(
@@ -1238,33 +1232,33 @@ class _StockLevelsScreenState extends State<StockLevelsScreen> {
                 fit: BoxFit.scaleDown,
                 child: Container(
                   padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: AppColors.classicCard(isDark),
-              borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: AppColors.classicBorder(isDark)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _viewToggleBtn(
-                  'cards',
-                  Icons.view_agenda_rounded,
-                  'كروت',
-                  isDark,
-                ),
-                _viewToggleBtn(
-                  'grid',
-                  Icons.grid_view_rounded,
-                  'شبكة',
-                  isDark,
-                ),
-                _viewToggleBtn(
-                  'compact',
-                  Icons.view_list_rounded,
-                  'مضغوط',
-                  isDark,
-                ),
-              ],
+                  decoration: BoxDecoration(
+                    color: AppColors.classicCard(isDark),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(color: AppColors.classicBorder(isDark)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _viewToggleBtn(
+                        'cards',
+                        Icons.view_agenda_rounded,
+                        'كروت',
+                        isDark,
+                      ),
+                      _viewToggleBtn(
+                        'grid',
+                        Icons.grid_view_rounded,
+                        'شبكة',
+                        isDark,
+                      ),
+                      _viewToggleBtn(
+                        'compact',
+                        Icons.view_list_rounded,
+                        'مضغوط',
+                        isDark,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -1295,9 +1289,7 @@ class _StockLevelsScreenState extends State<StockLevelsScreen> {
             Icon(
               icon,
               size: 15,
-              color: sel
-                  ? AppColors.goldLight
-                  : AppColors.classicText2(isDark),
+              color: sel ? AppColors.goldLight : AppColors.classicText2(isDark),
             ),
             const SizedBox(width: 4),
             FittedBox(
@@ -1442,12 +1434,7 @@ class _StockLevelsScreenState extends State<StockLevelsScreen> {
       if (_v(row, 'BranchNameAr').isNotEmpty)
         (Icons.business_rounded, 'الفرع', _v(row, 'BranchNameAr'), false),
       if (_v(row, 'ProductDescription').isNotEmpty)
-        (
-          Icons.notes_rounded,
-          'الوصف',
-          _v(row, 'ProductDescription'),
-          false,
-        ),
+        (Icons.notes_rounded, 'الوصف', _v(row, 'ProductDescription'), false),
     ];
   }
 
@@ -1751,10 +1738,7 @@ class _StockLevelsScreenState extends State<StockLevelsScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Divider(
-                      height: 1,
-                      color: AppColors.classicBorder(isDark),
-                    ),
+                    Divider(height: 1, color: AppColors.classicBorder(isDark)),
                     const SizedBox(height: 8),
                     if (code.isNotEmpty)
                       line(Icons.tag_rounded, '#$code', ltr: true),
@@ -1769,10 +1753,7 @@ class _StockLevelsScreenState extends State<StockLevelsScreen> {
                         'الفرع: ${_v(row, 'BranchNameAr')}',
                       ),
                     if (_v(row, 'ProductDescription').isNotEmpty)
-                      line(
-                        Icons.notes_rounded,
-                        _v(row, 'ProductDescription'),
-                      ),
+                      line(Icons.notes_rounded, _v(row, 'ProductDescription')),
                     if (date.isNotEmpty) line(Icons.schedule_rounded, date),
                     const Spacer(),
                     const SizedBox(height: 6),
