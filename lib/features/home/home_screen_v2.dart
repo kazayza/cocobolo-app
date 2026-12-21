@@ -232,7 +232,13 @@ class _HomeViewState extends State<_HomeView>
                 size: 28,
               ),
               SizedBox(width: 10),
-              Text('تسجيل الحضور'),
+              Expanded(
+                child: Text(
+                  'تسجيل الحضور',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
           content: const Text(
@@ -247,6 +253,7 @@ class _HomeViewState extends State<_HomeView>
             FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: HomeAccent.teal,
+                foregroundColor: AppColors.navy,
               ),
               onPressed: () {
                 Navigator.pop(dialogContext);
@@ -797,6 +804,10 @@ class _OfflineBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // نص التحذير: درجة ليلية فاتحة داكنًا وذهبي غامق فاتحًا حتى
+    // يبقى مقروءًا على الصبغة الفاتحة في الوضعين.
+    final ink = isDark ? AppColors.warningLight : AppColors.goldDark;
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -808,20 +819,20 @@ class _OfflineBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.wifi_off_rounded, color: AppColors.warning, size: 20),
+          Icon(Icons.wifi_off_rounded, color: ink, size: 20),
           const SizedBox(width: 8),
-          const Expanded(
+          Expanded(
             child: Text(
               'أنت غير متصل الآن — البيانات المعروضة قد تكون قديمة',
-              style: TextStyle(color: AppColors.warning, fontSize: 12),
+              style: TextStyle(color: ink, fontSize: 12),
             ),
           ),
           TextButton(
             onPressed: onRetry,
-            child: const Text(
+            child: Text(
               'إعادة المحاولة',
               style: TextStyle(
-                color: AppColors.warning,
+                color: ink,
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
@@ -866,6 +877,7 @@ class _ErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
       body: Center(
@@ -878,13 +890,13 @@ class _ErrorView extends StatelessWidget {
                 width: 84,
                 height: 84,
                 decoration: BoxDecoration(
-                  color: AppColors.error.withValues(alpha: 0.12),
+                  color: AppColors.classicError(isDark).withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.cloud_off_rounded,
                   size: 42,
-                  color: AppColors.error,
+                  color: AppColors.classicError(isDark),
                 ),
               ),
               const SizedBox(height: 24),
@@ -1244,7 +1256,12 @@ class _DraggableDrawerButtonState extends State<_DraggableDrawerButton>
                               height: _size,
                               duration: const Duration(milliseconds: 150),
                               decoration: BoxDecoration(
-                                color: AppColors.navy,
+                                // داكنًا سطح كحلي أفتح من الخلفية حتى
+                                // ينفصل القرص عنها مع بقاء الحد الذهبي
+                                color: Theme.of(context).brightness ==
+                                        Brightness.dark
+                                    ? AppColors.classicCard(true)
+                                    : AppColors.navy,
                                 shape: BoxShape.circle,
                                 border: Border.all(
                                   color: AppColors.gold,
