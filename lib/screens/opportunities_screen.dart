@@ -700,26 +700,36 @@ Future<void> _loadMoreOpportunities() async {
 }
 
   Color _getStageColor(String? colorHex) {
-    if (colorHex == null || colorHex.isEmpty) return AppColors.neutral;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (colorHex == null || colorHex.isEmpty) {
+      return AppColors.classicText2(isDark);
+    }
     try {
-      return Color(int.parse(colorHex.replaceFirst('#', '0xFF')));
+      final color = Color(int.parse(colorHex.replaceFirst('#', '0xFF')));
+      // لون مرحلة داكن من الخادم يُفتَّح على الأسطح الداكنة حتى
+      // تُقرأ الشارة والأيقونة والنص
+      if (isDark && color.computeLuminance() < 0.18) {
+        return Color.lerp(color, Colors.white, 0.42)!;
+      }
+      return color;
     } catch (e) {
-      return AppColors.neutral;
+      return AppColors.classicText2(isDark);
     }
   }
 
   Color _getFollowUpStatusColor(String? status) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     switch (status) {
       case 'Overdue':
-        return AppColors.error;
+        return AppColors.classicError(isDark);
       case 'Today':
-        return AppColors.warning;
+        return AppColors.classicWarning(isDark);
       case 'Tomorrow':
-        return AppColors.info;
+        return AppColors.classicInfo(isDark);
       case 'Upcoming':
-        return AppColors.success;
+        return AppColors.classicSuccess(isDark);
       default:
-        return AppColors.neutral;
+        return AppColors.classicText2(isDark);
     }
   }
 
@@ -814,9 +824,10 @@ Future<void> _loadMoreOpportunities() async {
   Color _platformColor(
       ({FaIconData? fa, IconData icon, String label, Color color}) pl,
       bool isDark) {
-    if (isDark && pl.color.computeLuminance() < 0.08) {
-      return const Color(0xFFF7F1E5);
-    }
+    if (!isDark) return pl.color;
+    final lum = pl.color.computeLuminance();
+    if (lum < 0.08) return const Color(0xFFF7F1E5);
+    if (lum < 0.18) return Color.lerp(pl.color, Colors.white, 0.35)!;
     return pl.color;
   }
 
@@ -961,8 +972,14 @@ Future<void> _loadMoreOpportunities() async {
     required VoidCallback onTap,
     bool filled = false,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = color == AppColors.info
+        ? AppColors.classicInfo(isDark)
+        : color == AppColors.gold
+            ? AppColors.classicGold(isDark)
+            : color;
     return Material(
-      color: filled ? AppColors.navy : color.withValues(alpha: 0.09),
+      color: filled ? AppColors.navy : ink.withValues(alpha: 0.09),
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: () {
@@ -977,7 +994,7 @@ Future<void> _loadMoreOpportunities() async {
             border: Border.all(
                 color: filled
                     ? AppColors.gold.withValues(alpha: 0.55)
-                    : color.withValues(alpha: 0.3)),
+                    : ink.withValues(alpha: 0.3)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -992,7 +1009,7 @@ Future<void> _loadMoreOpportunities() async {
                   style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w800,
-                      color: filled ? const Color(0xFFF1EDE2) : color),
+                      color: filled ? const Color(0xFFF1EDE2) : ink),
                 ),
               ),
             ],
@@ -1716,7 +1733,7 @@ _buildArtisticCard(
               content: Column(
                 children: [
                   if (topSources.isEmpty)
-                    const Center(child: Text('لا توجد بيانات', style: TextStyle(color: Colors.grey)))
+                    const Center(child: Text('لا توجد بيانات', style: TextStyle(color: Colors.white70)))
                   else
                     ...topSources.take(3).map((s) => Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1763,7 +1780,7 @@ _buildArtisticCard(
   content: Column(
     children: [
       if (topCampaigns.isEmpty)
-        const Center(child: Text('لا توجد بيانات', style: TextStyle(color: Colors.grey)))
+        const Center(child: Text('لا توجد بيانات', style: TextStyle(color: Colors.white70)))
       else
         ...topCampaigns.take(3).map((c) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1948,7 +1965,7 @@ Widget _buildWinRateBar(int won, int total) {
             child: Text('${(rate * 100).toStringAsFixed(1)}%',
                 maxLines: 1,
                 style: TextStyle(
-                    color: AppColors.success,
+                    color: AppColors.successLight,
                     fontSize: 13,
                     fontWeight: FontWeight.bold)),
           ),
@@ -1958,7 +1975,7 @@ Widget _buildWinRateBar(int won, int total) {
       Stack(
         children: [
           Container(height: 8, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(4))),
-          FractionallySizedBox(widthFactor: rate, child: Container(height: 8, decoration: BoxDecoration(color: AppColors.success, borderRadius: BorderRadius.circular(4)))),
+          FractionallySizedBox(widthFactor: rate, child: Container(height: 8, decoration: BoxDecoration(color: AppColors.successLight, borderRadius: BorderRadius.circular(4)))),
         ],
       ),
     ],
@@ -2302,7 +2319,11 @@ Widget _buildWinRateBar(int won, int total) {
       final selected = _viewMode == mode;
       return Expanded(
         child: Material(
-          color: selected ? AppColors.navy : Colors.transparent,
+          color: selected
+              ? (isDark
+                  ? AppColors.gold.withValues(alpha: 0.22)
+                  : AppColors.navy)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
           child: InkWell(
             onTap: () => _setViewMode(mode),
@@ -2326,7 +2347,9 @@ Widget _buildWinRateBar(int won, int total) {
                             fontSize: 12.5,
                             fontWeight: FontWeight.w800,
                             color: selected
-                                ? const Color(0xFFF1EDE2)
+                                ? (isDark
+                                    ? AppColors.goldLight
+                                    : const Color(0xFFF1EDE2))
                                 : AppColors.classicText2(isDark))),
                   ),
                 ],
@@ -2531,12 +2554,13 @@ Widget _buildWinRateBar(int won, int total) {
   }
 
   Widget _oppActions(dynamic opportunity) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
       children: [
         Expanded(
           child: _actionButton(
-            icon: const Icon(Icons.call_rounded,
-                size: 18, color: AppColors.info),
+            icon: Icon(Icons.call_rounded,
+                size: 18, color: AppColors.classicInfo(isDark)),
             label: 'اتصال',
             color: AppColors.info,
             onTap: () => _makePhoneCall(opportunity['Phone1']),
@@ -2841,7 +2865,8 @@ Widget _buildWinRateBar(int won, int total) {
                             Expanded(
                               child: _actionButton(
                                 icon: const Icon(Icons.call_rounded,
-                                    size: 16, color: AppColors.info),
+                                    size: 16,
+                                    color: AppColors.classicInfo(isDark)),
                                 label: 'اتصال',
                                 color: AppColors.info,
                                 onTap: () =>
@@ -2974,8 +2999,8 @@ Widget _buildWinRateBar(int won, int total) {
                 ),
                 IconButton(
                   tooltip: 'اتصال',
-                  icon: const Icon(Icons.call_rounded,
-                      size: 19, color: AppColors.info),
+                  icon: Icon(Icons.call_rounded,
+                      size: 19, color: AppColors.classicInfo(isDark)),
                   onPressed: () {
                     AppHaptics.tap();
                     _makePhoneCall(opportunity['Phone1']);
@@ -3100,7 +3125,12 @@ Widget _buildWinRateBar(int won, int total) {
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xxl)),
       ),
       builder: (context) => Padding(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          20 + MediaQuery.of(context).padding.bottom,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -3118,7 +3148,10 @@ Widget _buildWinRateBar(int won, int total) {
             const SizedBox(height: 20),
             Row(
               children: [
-                const FaFaIcon(FontAwesomeIcons.arrowDownWideShort, color: AppColors.gold, size: 18),
+                FaFaIcon(FontAwesomeIcons.arrowDownWideShort,
+                    color: AppColors.classicGold(
+                        Theme.of(context).brightness == Brightness.dark),
+                    size: 18),
                 const SizedBox(width: 10),
                 Text(
                   'ترتيب حسب',
@@ -3148,8 +3181,15 @@ Widget _buildWinRateBar(int won, int total) {
                     Navigator.pop(context);
                     _fetchOpportunities();
                   },
-                  icon: const FaFaIcon(FontAwesomeIcons.rotateLeft, size: 14, color: AppColors.neutral),
-                  label: Text('إزالة الترتيب', style: TextStyle(color: AppColors.neutral)),
+                  icon: FaFaIcon(FontAwesomeIcons.rotateLeft,
+                      size: 14,
+                      color: AppColors.classicText2(
+                          Theme.of(context).brightness == Brightness.dark)),
+                  label: Text('إزالة الترتيب',
+                      style: TextStyle(
+                          color: AppColors.classicText2(
+                              Theme.of(context).brightness ==
+                                  Brightness.dark))),
                 ),
               ),
           ],
@@ -3160,16 +3200,28 @@ Widget _buildWinRateBar(int won, int total) {
 
   Widget _buildSortOption(String value, String label, dynamic icon) {
     final isSelected = sortBy == value;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return ListTile(
-      leading: compatIcon(icon, color: isSelected ? AppColors.gold : AppColors.neutral, size: 16),
+      leading: compatIcon(icon,
+          color: isSelected
+              ? AppColors.classicGold(isDark)
+              : AppColors.classicText2(isDark),
+          size: 16),
       title: Text(
         label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          color: isSelected ? AppColors.gold : Theme.of(context).colorScheme.onSurface,
+          color: isSelected
+              ? AppColors.classicGold(isDark)
+              : Theme.of(context).colorScheme.onSurface,
           fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
         ),
       ),
-      trailing: isSelected ? const FaFaIcon(FontAwesomeIcons.check, color: AppColors.gold, size: 16) : null,
+      trailing: isSelected
+          ? FaFaIcon(FontAwesomeIcons.check,
+              color: AppColors.classicGold(isDark), size: 16)
+          : null,
       onTap: () {
         AppHaptics.selection();
         setState(() => sortBy = value);
