@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:http/http.dart' as http;
+
 import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../constants.dart';
 import '../../features/home/widgets/staggered_reveal.dart';
 import '../../services/app_colors.dart';
@@ -156,8 +160,9 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
         startDate: _dateFrom == null
             ? null
             : DateFormat('yyyy-MM-dd').format(_dateFrom!),
-        endDate:
-            _dateTo == null ? null : DateFormat('yyyy-MM-dd').format(_dateTo!),
+        endDate: _dateTo == null
+            ? null
+            : DateFormat('yyyy-MM-dd').format(_dateTo!),
       );
       if (!mounted) return;
       setState(() {
@@ -197,9 +202,8 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
   Future<List<dynamic>> _searchProducts(String query) async {
     if (query.trim().length < 2) return const [];
     final response = await http.get(
-      Uri.parse('$baseUrl/api/products').replace(
-        queryParameters: {'search': query.trim()},
-      ),
+      Uri.parse('$baseUrl/api/products')
+          .replace(queryParameters: {'search': query.trim()}),
       headers: SessionService.instance.authHeaders,
     );
     if (response.statusCode != 200) return const [];
@@ -1068,9 +1072,7 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
                                   await _pickProduct();
                                   refreshSheet();
                                 },
-                                icon: const Icon(
-                                  Icons.manage_search_rounded,
-                                ),
+                                icon: const Icon(Icons.manage_search_rounded),
                               )
                             : IconButton(
                                 onPressed: () {
@@ -1104,8 +1106,7 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
                         (null, 'كل الفروع', Icons.business_rounded),
                         ..._branches.map(
                           (branch) => (
-                            (branch['BranchId'] ?? branch['BranchID'])
-                                as int?,
+                            (branch['BranchId'] ?? branch['BranchID']) as int?,
                             '${branch['BranchNameAr'] ?? branch['BranchName'] ?? ''}',
                             Icons.business_rounded,
                           ),
@@ -1196,9 +1197,7 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
                           label: 'من تاريخ',
                           value: _dateFrom == null
                               ? 'غير محدد'
-                              : DateFormat(
-                                  'yyyy/MM/dd',
-                                ).format(_dateFrom!),
+                              : DateFormat('yyyy/MM/dd').format(_dateFrom!),
                           onTap: () async {
                             await _pickDate(true);
                             refreshSheet();
@@ -1227,9 +1226,8 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.classicError(isDark),
                       side: BorderSide(
-                        color: AppColors.classicError(
-                          isDark,
-                        ).withValues(alpha: 0.45),
+                        color: AppColors.classicError(isDark)
+                            .withValues(alpha: 0.45),
                       ),
                       padding: const EdgeInsets.symmetric(vertical: 13),
                       shape: RoundedRectangleBorder(
@@ -1516,8 +1514,7 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
               ),
             if (_selectedProduct != null)
               _activeChip(
-                label:
-                    '${_selectedProduct!['ProductName'] ?? 'المنتج'}',
+                label: '${_selectedProduct!['ProductName'] ?? 'المنتج'}',
                 isDark: isDark,
                 onRemove: () {
                   setState(() {
@@ -1563,8 +1560,7 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
               ),
             if (_dateTo != null)
               _activeChip(
-                label:
-                    'إلى تاريخ ${DateFormat('yyyy/MM/dd').format(_dateTo!)}',
+                label: 'إلى تاريخ ${DateFormat('yyyy/MM/dd').format(_dateTo!)}',
                 isDark: isDark,
                 onRemove: () {
                   setState(() => _dateTo = null);
@@ -1578,18 +1574,16 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
               },
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
+                  horizontal: 16,
+                  vertical: 11,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.classicError(
-                    isDark,
-                  ).withValues(alpha: isDark ? 0.18 : 0.08),
+                  color: AppColors.classicError(isDark)
+                      .withValues(alpha: isDark ? 0.18 : 0.08),
                   borderRadius: BorderRadius.circular(99),
                   border: Border.all(
-                    color: AppColors.classicError(
-                      isDark,
-                    ).withValues(alpha: 0.35),
+                    color: AppColors.classicError(isDark)
+                        .withValues(alpha: 0.35),
                   ),
                 ),
                 child: Row(
@@ -1597,17 +1591,17 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
                   children: [
                     Icon(
                       Icons.restart_alt_rounded,
-                      size: 13,
+                      size: 18,
                       color: AppColors.classicError(isDark),
                     ),
-                    const SizedBox(width: 3),
+                    const SizedBox(width: 6),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
                         'مسح الكل',
                         maxLines: 1,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 14,
                           fontWeight: FontWeight.w800,
                           color: AppColors.classicError(isDark),
                         ),
@@ -1630,8 +1624,8 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
   }) {
     final ink = AppColors.classicGold(isDark);
     return Container(
-      margin: const EdgeInsetsDirectional.only(end: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      margin: const EdgeInsetsDirectional.only(end: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
       decoration: BoxDecoration(
         color: ink.withValues(alpha: isDark ? 0.16 : 0.09),
         borderRadius: BorderRadius.circular(99),
@@ -1641,32 +1635,32 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 180),
+            constraints: const BoxConstraints(maxWidth: 230),
             child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 14,
                 fontWeight: FontWeight.w800,
                 color: ink,
               ),
             ),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 8),
           GestureDetector(
             onTap: () {
               AppHaptics.selection();
               onRemove();
             },
             child: Container(
-              width: 16,
-              height: 16,
+              width: 24,
+              height: 24,
               decoration: BoxDecoration(
                 color: ink.withValues(alpha: 0.16),
                 shape: BoxShape.circle,
               ),
-              child: Icon(Icons.close_rounded, size: 10, color: ink),
+              child: Icon(Icons.close_rounded, size: 15, color: ink),
             ),
           ),
         ],
@@ -1723,33 +1717,33 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
                 fit: BoxFit.scaleDown,
                 child: Container(
                   padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: AppColors.classicCard(isDark),
-              borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: AppColors.classicBorder(isDark)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _viewToggleBtn(
-                  'cards',
-                  Icons.view_agenda_rounded,
-                  'كروت',
-                  isDark,
-                ),
-                _viewToggleBtn(
-                  'grid',
-                  Icons.grid_view_rounded,
-                  'شبكة',
-                  isDark,
-                ),
-                _viewToggleBtn(
-                  'compact',
-                  Icons.view_list_rounded,
-                  'مضغوط',
-                  isDark,
-                ),
-              ],
+                  decoration: BoxDecoration(
+                    color: AppColors.classicCard(isDark),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(color: AppColors.classicBorder(isDark)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _viewToggleBtn(
+                        'cards',
+                        Icons.view_agenda_rounded,
+                        'كروت',
+                        isDark,
+                      ),
+                      _viewToggleBtn(
+                        'grid',
+                        Icons.grid_view_rounded,
+                        'شبكة',
+                        isDark,
+                      ),
+                      _viewToggleBtn(
+                        'compact',
+                        Icons.view_list_rounded,
+                        'مضغوط',
+                        isDark,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -1780,9 +1774,7 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
             Icon(
               icon,
               size: 15,
-              color: sel
-                  ? AppColors.goldLight
-                  : AppColors.classicText2(isDark),
+              color: sel ? AppColors.goldLight : AppColors.classicText2(isDark),
             ),
             const SizedBox(width: 4),
             FittedBox(
@@ -1909,12 +1901,7 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
     return [
       if (code.isNotEmpty) (Icons.tag_rounded, 'الكود', '#$code', true),
       if (_v(item, 'WarehouseName').isNotEmpty)
-        (
-          Icons.warehouse_rounded,
-          'المخزن',
-          _v(item, 'WarehouseName'),
-          false,
-        ),
+        (Icons.warehouse_rounded, 'المخزن', _v(item, 'WarehouseName'), false),
       if (branch.isNotEmpty) (Icons.business_rounded, 'الفرع', branch, false),
       (
         Icons.label_outline_rounded,
@@ -1922,8 +1909,7 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
         _referenceLabel(item['ReferenceType']?.toString()),
         false,
       ),
-      if (reference.isNotEmpty)
-        (Icons.link_rounded, 'المرجع', reference, true),
+      if (reference.isNotEmpty) (Icons.link_rounded, 'المرجع', reference, true),
       if (_v(item, 'CreatedBy').isNotEmpty)
         (Icons.person_outline_rounded, 'المنشئ', _v(item, 'CreatedBy'), false),
     ];
@@ -2273,10 +2259,7 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Divider(
-                      height: 1,
-                      color: AppColors.classicBorder(isDark),
-                    ),
+                    Divider(height: 1, color: AppColors.classicBorder(isDark)),
                     const SizedBox(height: 8),
                     if (date.isNotEmpty) line(Icons.event_rounded, date),
                     line(
@@ -2295,10 +2278,7 @@ class _StockTransactionsScreenState extends State<StockTransactionsScreen> {
                     if (reference.isNotEmpty)
                       line(Icons.link_rounded, 'مرجع $reference'),
                     if (_v(item, 'CreatedBy').isNotEmpty)
-                      line(
-                        Icons.person_outline_rounded,
-                        _v(item, 'CreatedBy'),
-                      ),
+                      line(Icons.person_outline_rounded, _v(item, 'CreatedBy')),
                     const Spacer(),
                     if (notes.isNotEmpty) ...[
                       const SizedBox(height: 6),
