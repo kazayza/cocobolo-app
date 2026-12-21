@@ -120,6 +120,9 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
       : _navyInk.withValues(alpha: 0.18);
   Color get _errorInk => _isDark ? const Color(0xFFFF9E8A) : AppColors.error;
   Color get _goldInk => _isDark ? AppColors.goldLight : AppColors.goldDark;
+  Color get _warningInk =>
+      _isDark ? AppColors.warningLight : AppColors.goldDark;
+  Color get _successInk => AppColors.classicSuccess(_isDark);
 
   @override
   void initState() {
@@ -891,12 +894,13 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: AppColors.warning.withValues(alpha: 0.12),
+                  color: AppColors.classicWarning(_isDark)
+                      .withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.approval_rounded,
-                  color: AppColors.warning,
+                  color: _warningInk,
                 ),
               ),
               const SizedBox(width: 12),
@@ -919,9 +923,13 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text('رجوع', style: TextStyle()),
+              child: Text('رجوع', style: TextStyle(color: _inkSoft)),
             ),
             FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.gold,
+                foregroundColor: AppColors.navy,
+              ),
               onPressed: () => Navigator.pop(dialogContext, true),
               icon: const Icon(Icons.send_rounded, size: 18),
               label: Text('إرسال الطلب', style: TextStyle()),
@@ -1101,7 +1109,10 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               Expanded(
                 child: Text(
                   message,
-                  style: TextStyle(fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ],
@@ -1292,7 +1303,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                         ? AppStatus.overdue
                         : AppColors.navy,
                     foregroundColor: isApprovalAction
-                        ? Colors.white
+                        ? AppColors.navy
                         : AppColors.goldLight,
                     disabledBackgroundColor:
                         (isApprovalAction ? AppStatus.overdue : AppColors.navy)
@@ -1457,9 +1468,9 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  const Icon(
+                  Icon(
                     Icons.verified_rounded,
-                    color: AppColors.success,
+                    color: _successInk,
                     size: 16,
                   ),
                   const SizedBox(width: 6),
@@ -1495,7 +1506,9 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           decoration: BoxDecoration(
             color: _surfaceColor,
             borderRadius: AppRadius.all(AppRadius.xxl),
-            border: Border.all(color: AppColors.error.withValues(alpha: 0.25)),
+            border: Border.all(
+              color: AppColors.classicError(_isDark).withValues(alpha: 0.25),
+            ),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1504,12 +1517,13 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                 width: 58,
                 height: 58,
                 decoration: BoxDecoration(
-                  color: AppColors.error.withValues(alpha: 0.12),
+                  color: AppColors.classicError(_isDark)
+                      .withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   Icons.cloud_off_rounded,
-                  color: AppColors.errorLight,
+                  color: _errorInk,
                   size: 30,
                 ),
               ),
@@ -1538,8 +1552,13 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                 icon: const Icon(Icons.refresh_rounded),
                 label: Text('إعادة المحاولة', style: TextStyle()),
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.navy,
+                  backgroundColor:
+                      _isDark ? AppColors.darkCard : AppColors.navy,
                   foregroundColor: Colors.white,
+                  side: _isDark
+                      ? BorderSide(
+                          color: AppColors.gold.withValues(alpha: 0.45))
+                      : null,
                 ),
               ),
             ],
@@ -1819,6 +1838,16 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                 final Color stageColor = _parseColor(
                   (stage['StageColor'] ?? stage['stageColor'])?.toString(),
                 );
+                // حبر المرحلة مقروء على سطح البطاقة في الوضعين،
+                // ونص المختارة حسب إضاءة لونها (فاتح=كحلي)
+                final double stageLum = stageColor.computeLuminance();
+                final Color stageInk = _isDark && stageLum < 0.18
+                    ? Color.lerp(stageColor, Colors.white, 0.42)!
+                    : !_isDark && stageLum > 0.35
+                    ? Color.lerp(stageColor, Colors.black, 0.35)!
+                    : stageColor;
+                final Color selectedFg =
+                    stageLum > 0.30 ? AppColors.navy : Colors.white;
 
                 return Padding(
                   padding: const EdgeInsets.only(left: 8),
@@ -1840,14 +1869,14 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                         color: selected
                             ? stageColor
                             : completed
-                            ? stageColor.withValues(alpha: 0.16)
+                            ? stageInk.withValues(alpha: 0.16)
                             : _fieldFill,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
                           color: selected
                               ? stageColor
                               : completed
-                              ? stageColor.withValues(alpha: 0.35)
+                              ? stageInk.withValues(alpha: 0.35)
                               : AppColors.divider(_isDark),
                         ),
                       ),
@@ -1858,7 +1887,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                             Icon(
                               Icons.check_circle_rounded,
                               size: 14,
-                              color: selected ? Colors.white : stageColor,
+                              color: selected ? selectedFg : stageInk,
                             ),
                             const SizedBox(width: 5),
                           ],
@@ -1867,9 +1896,9 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                                 .toString(),
                             style: TextStyle(
                               color: selected
-                                  ? Colors.white
+                                  ? selectedFg
                                   : completed
-                                  ? stageColor
+                                  ? stageInk
                                   : _secondaryTextColor,
                               fontSize: 11,
                               fontWeight: selected
@@ -2064,15 +2093,15 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.success.withValues(alpha: 0.10),
+        color: _successInk.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.success.withValues(alpha: 0.30)),
+        border: Border.all(color: _successInk.withValues(alpha: 0.30)),
       ),
       child: Row(
         children: <Widget>[
-          const Icon(
+          Icon(
             Icons.verified_user_rounded,
-            color: AppColors.success,
+            color: _successInk,
             size: 20,
           ),
           const SizedBox(width: 9),
@@ -2115,7 +2144,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(icon, color: AppColors.goldDark, size: 14),
+            Icon(icon, color: _goldInk, size: 14),
             const SizedBox(width: 5),
             Text(
               'إضافة $label',
@@ -2323,8 +2352,8 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               : _fmtDate(_buildFollowUpDateTime()),
           icon: Icons.event_note_rounded,
           accent: selectedFollowUpDate == null
-              ? AppStatus.overdue
-              : AppColors.success,
+              ? _warningInk
+              : _successInk,
           onTap: _pickFollowUpDate,
           trailing: selectedFollowUpDate == null
               ? null
@@ -2342,7 +2371,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               children: <Widget>[
                 Icon(
                   Icons.error_outline_rounded,
-                  color: AppStatus.overdue,
+                  color: _warningInk,
                   size: 17,
                 ),
                 const SizedBox(width: 7),
@@ -2350,7 +2379,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                   child: Text(
                     'موعد المتابعة مطلوب ما دامت الفرصة في مرحلة مفتوحة.',
                     style: TextStyle(
-                      color: AppStatus.overdue,
+                      color: _warningInk,
                       fontSize: 10.5,
                       fontWeight: FontWeight.w600,
                     ),
@@ -2372,15 +2401,15 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           decoration: BoxDecoration(
             color:
                 (_canDirectCloseOpportunity
-                        ? AppColors.error
-                        : AppColors.warning)
+                        ? AppColors.classicError(_isDark)
+                        : AppColors.classicWarning(_isDark))
                     .withValues(alpha: 0.09),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color:
                   (_canDirectCloseOpportunity
-                          ? AppColors.error
-                          : AppColors.warning)
+                          ? AppColors.classicError(_isDark)
+                          : AppColors.classicWarning(_isDark))
                       .withValues(alpha: 0.26),
             ),
           ),
@@ -2391,8 +2420,8 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                     ? Icons.info_outline_rounded
                     : Icons.approval_rounded,
                 color: _canDirectCloseOpportunity
-                    ? AppColors.errorLight
-                    : AppStatus.overdue,
+                    ? _errorInk
+                    : _warningInk,
                 size: 20,
               ),
               const SizedBox(width: 9),
@@ -2403,8 +2432,8 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                       : 'سيتم حفظ البيانات وإرسال طلب اعتماد للإدارة، ولن تتغير المرحلة قبل الموافقة.',
                   style: TextStyle(
                     color: _canDirectCloseOpportunity
-                        ? AppColors.errorLight
-                        : AppStatus.overdue,
+                        ? _errorInk
+                        : _warningInk,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     height: 1.45,
