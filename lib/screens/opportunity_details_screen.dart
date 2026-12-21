@@ -1,8 +1,4 @@
-import 'package:http/http.dart' as http;
-
 import '../services/app_colors.dart';
-
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -13,25 +9,31 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
 
-import '../constants.dart';
 import '../services/icon_utils.dart';
 import '../services/opportunities_service.dart';
+import '../services/permission_service.dart';
+import '../services/pipeline_service.dart';
+import '../widgets/app_snackbar.dart';
 import 'add_interaction_screen.dart';
 import 'add_opportunity_screen.dart';
-import '../core/auth/session_service.dart';
 import '../widgets/design_kit.dart';
 import '../services/design_tokens.dart';
 import '../services/app_haptics.dart';
 import '../features/home/widgets/staggered_reveal.dart';
 
+/// شاشة تفاصيل الفرصة الموحدة لكل المداخل.
+/// تفتح بخريطة جاهزة من «متابعة الفرص» أو برقم الفرصة فقط من باقي الشاشات،
+/// وفي الحالة الثانية تجلب بياناتها من نفس endpoint النسخة القديمة.
 class OpportunityDetailsScreen extends StatefulWidget {
   final Map<String, dynamic> opportunity;
+  final int? opportunityId;
   final int userId;
   final String username;
 
   const OpportunityDetailsScreen({
     super.key,
-    required this.opportunity,
+    this.opportunity = const {},
+    this.opportunityId,
     required this.userId,
     required this.username,
   });
@@ -47,6 +49,12 @@ class _OpportunityDetailsScreenState extends State<OpportunityDetailsScreen> {
   bool _isLoading = true;
   bool _timelineError = false;
   late Map<String, dynamic> currentOpp;
+  Map<String, dynamic>? _pendingClosure;
+  List<dynamic> _stages = [];
+  bool _busy = false;
+  bool _loadingOpportunity = false;
+  bool _opportunityError = false;
+  final _perms = PermissionService();
   int _selectedTab = 0;
   final _pageController = PageController();
   bool _dateFormattingInitialized = false;
@@ -55,9 +63,14 @@ class _OpportunityDetailsScreenState extends State<OpportunityDetailsScreen> {
   void initState() {
     super.initState();
     currentOpp = Map<String, dynamic>.from(widget.opportunity);
+    if (_opportunityId != null) {
+      currentOpp['OpportunityID'] ??= _opportunityId;
+    }
+    _loadingOpportunity = widget.opportunity.isEmpty;
     _loadTimeline();
     _initializeDateFormatting();
     _refreshOpportunityData();
+    _loadClosureState();
   }
 
   Future<void> _initializeDateFormatting() async {
@@ -73,6 +86,24 @@ class _OpportunityDetailsScreenState extends State<OpportunityDetailsScreen> {
     super.dispose();
   }
 
+  int? get _opportunityId {
+    final raw =
+        widget.opportunityId ??
+        currentOpp['OpportunityID'] ??
+        currentOpp['OpportunityId'];
+    if (raw is int) return raw > 0 ? raw : null;
+    final parsed = int.tryParse('$raw');
+    return parsed != null && parsed > 0 ? parsed : null;
+  }
+
+  bool get _canDirectCloseOpportunity =>
+      _perms.isAdmin || _perms.isSalesManager || _perms.isGeneralManager;
+
+  bool get _canApproveClosure =>
+      _perms.isAdmin || _perms.isSalesManager || _perms.isGeneralManager;
+
+  bool get _canEditOpportunity => !_isLost || _canDirectCloseOpportunity;
+
   // ══════════════════════════════════════
   //  🔄 تحميل البيانات
   // ══════════════════════════════════════
@@ -85,9 +116,9 @@ class _OpportunityDetailsScreenState extends State<OpportunityDetailsScreen> {
       _timelineError = false;
     });
     try {
-      final data = await _service.getOpportunityTimeline(
-        currentOpp['OpportunityID'],
-      );
+      final id = _opportunityId;
+      if (id == null) throw Exception('Missing opportunity id');
+      final data = await _service.getOpportunityTimeline(id);
       if (mounted) {
         setState(() {
           timeline = data;
@@ -104,22 +135,81 @@ class _OpportunityDetailsScreenState extends State<OpportunityDetailsScreen> {
     }
   }
 
-  /// ✅ إعادة تحميل بيانات الفرصة بعد التعديل
+  /// إعادة تحميل بيانات الفرصة من نفس endpoint النسخة المفردة القديمة:
+  /// GET /api/opportunities/{id} عبر PipelineService.getOpportunityById.
   Future<void> _refreshOpportunityData() async {
+    final id = _opportunityId;
+    if (id == null) {
+      if (mounted) {
+        setState(() {
+          _loadingOpportunity = false;
+          _opportunityError = widget.opportunity.isEmpty;
+        });
+      }
+      return;
+    }
     try {
-      final res = await http.get(
-        Uri.parse('$baseUrl/api/opportunities/${currentOpp['OpportunityID']}'),
-        headers: SessionService.instance.authHeaders,
-      );
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        if (data != null && mounted) {
-          setState(() => currentOpp = Map<String, dynamic>.from(data));
-        }
+      final data = await PipelineService.getOpportunityById(id);
+      if (!mounted) return;
+      if (data != null && data.isNotEmpty) {
+        setState(() {
+          // الدمج يحفظ أي حقل جاء من قائمة الفرص ولم يرجع في التفاصيل.
+          currentOpp = {...currentOpp, ...data};
+          currentOpp['OpportunityID'] ??= id;
+          _loadingOpportunity = false;
+          _opportunityError = false;
+        });
+      } else if (widget.opportunity.isEmpty) {
+        setState(() {
+          _loadingOpportunity = false;
+          _opportunityError = true;
+        });
       }
     } catch (e) {
       debugPrint('Error refreshing opportunity: $e');
+      if (mounted && widget.opportunity.isEmpty) {
+        setState(() {
+          _loadingOpportunity = false;
+          _opportunityError = true;
+        });
+      }
     }
+  }
+
+  Future<void> _loadClosureState() async {
+    final id = _opportunityId;
+    if (id == null) return;
+    try {
+      final results = await Future.wait([
+        PipelineService.getStages(),
+        _service.getPendingClosureRequest(id),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _stages = results[0] as List<dynamic>;
+        _pendingClosure = results[1] as Map<String, dynamic>?;
+      });
+    } catch (e) {
+      debugPrint('Error loading closure state: $e');
+    }
+  }
+
+  Future<void> _reloadAll() async {
+    await Future.wait([
+      _refreshOpportunityData(),
+      _loadTimeline(),
+      _loadClosureState(),
+    ]);
+  }
+
+  void _showSnack(String msg, {bool isError = false}) {
+    if (!mounted) return;
+    AppSnackbar.show(
+      context,
+      msg,
+      type: AppSnackbar.typeFor(isError ? AppColors.error : AppColors.success),
+      backgroundColor: isError ? AppColors.error : AppColors.success,
+    );
   }
 
   // ══════════════════════════════════════
@@ -127,20 +217,35 @@ class _OpportunityDetailsScreenState extends State<OpportunityDetailsScreen> {
   // ══════════════════════════════════════
 
   /// هل الفرصة خاسرة؟
+  int get _stageId {
+    final raw = currentOpp['StageID'] ?? currentOpp['StageId'];
+    return raw is int ? raw : int.tryParse('$raw') ?? 0;
+  }
+
+  bool get _isWon => _stageId == 3;
+
+  bool get _isClosed => _stageId == 3 || _stageId == 4 || _stageId == 5;
+
   bool get _isLost {
+    if (_stageId == 4 || _stageId == 5) return true;
     final stageAr = (currentOpp['StageNameAr'] ?? '').toString().toLowerCase();
     final stageEn = (currentOpp['StageName'] ?? '').toString().toLowerCase();
+    final status = (currentOpp['Status'] ?? '').toString().toLowerCase();
     return stageAr.contains('خسارة') ||
         stageAr.contains('خسار') ||
+        stageAr.contains('غير مهتم') ||
         stageAr.contains('مغلق') ||
         stageEn.contains('lost') ||
-        stageEn.contains('closed lost');
+        stageEn.contains('closed lost') ||
+        status.contains('lost') ||
+        status.contains('خسارة');
   }
 
   /// سبب الخسارة
   String get _lossReason {
     return (currentOpp['LostReasonNameAr'] ??
             currentOpp['LostReasonName'] ??
+            currentOpp['LostReason'] ??
             '')
         .toString()
         .trim();
@@ -285,9 +390,12 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
 
   Color _getStatusColor(String? status) {
     final s = (status ?? '').toLowerCase();
-    if (s.contains('مكتمل') || s.contains('closed')) return AppColors.classicSuccess(_isDark);
-    if (s.contains('معلق') || s.contains('pending')) return AppColors.classicWarning(_isDark);
-    if (s.contains('ملغي') || s.contains('cancelled')) return AppColors.classicError(_isDark);
+    if (s.contains('مكتمل') || s.contains('closed'))
+      return AppColors.classicSuccess(_isDark);
+    if (s.contains('معلق') || s.contains('pending'))
+      return AppColors.classicWarning(_isDark);
+    if (s.contains('ملغي') || s.contains('cancelled'))
+      return AppColors.classicError(_isDark);
     return AppColors.classicInfo(_isDark);
   }
 
@@ -295,12 +403,694 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
   //  📱 بناء الواجهة الرئيسية
   // ══════════════════════════════════════
 
+  // ══════════════════════════════════════
+  //  طلبات الإغلاق (منقولة من النسخة المفردة الملغاة)
+  // ══════════════════════════════════════
+
+  Future<void> _approveClosure() async {
+    if (_pendingClosure == null) return;
+    final requestId =
+        _pendingClosure!['RequestID'] ?? _pendingClosure!['RequestId'] ?? 0;
+    if (requestId == 0) return;
+    final ctrl = TextEditingController();
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'اعتماد طلب الإغلاق',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'سيتم اعتماد الطلب وإرسال إشعار للمندوب لتنفيذ الإغلاق بنفسه',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: 'ملاحظات المراجعة (اختياري)',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.classicSuccess(_isDark),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text(
+              'اعتماد',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final res = await _service.approveClosureRequest(
+        requestId: requestId is int
+            ? requestId
+            : int.tryParse('$requestId') ?? 0,
+        userName: widget.username,
+        actorRole: _perms.role,
+        reviewNotes: ctrl.text.trim().isEmpty ? null : ctrl.text.trim(),
+      );
+      final ok = res['success'] == true;
+      _showSnack(
+        '${res['message'] ?? (ok ? 'تم الاعتماد وإرسال إشعار للمندوب' : 'فشل')}',
+        isError: !ok,
+      );
+      if (ok) await _reloadAll();
+    } catch (e) {
+      _showSnack('خطأ: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _rejectClosure() async {
+    if (_pendingClosure == null) return;
+    final requestId =
+        _pendingClosure!['RequestID'] ?? _pendingClosure!['RequestId'] ?? 0;
+    if (requestId == 0) return;
+    final ctrl = TextEditingController();
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'رفض طلب الإغلاق',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('سيتم رفض الطلب وإرسال إشعار للمندوب'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: 'سبب الرفض *',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.classicError(_isDark),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('رفض الطلب'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    if (ctrl.text.trim().isEmpty) {
+      _showSnack('اكتب سبب الرفض', isError: true);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final res = await _service.rejectClosureRequest(
+        requestId: requestId is int
+            ? requestId
+            : int.tryParse('$requestId') ?? 0,
+        userName: widget.username,
+        actorRole: _perms.role,
+        reviewNotes: ctrl.text.trim(),
+      );
+      final ok = res['success'] == true;
+      _showSnack(
+        '${res['message'] ?? (ok ? 'تم الرفض' : 'فشل')}',
+        isError: !ok,
+      );
+      if (ok) await _reloadAll();
+    } catch (e) {
+      _showSnack('خطأ: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _executeClosure() async {
+    final oppId = _opportunityId;
+    if (oppId == null) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'تنفيذ الإغلاق المعتمد',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        content: const Text(
+          'تم اعتماد طلبك من الإدارة. سيتم الآن تحويل الفرصة إلى المرحلة المطلوبة وإغلاق جميع المهام المعلقة.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.classicInfo(_isDark),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text(
+              'تنفيذ الآن',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final res = await _service.executeClosure(
+        opportunityId: oppId,
+        userName: widget.username,
+      );
+      final ok = res['success'] == true;
+      _showSnack(
+        '${res['message'] ?? (ok ? 'تم تنفيذ الإغلاق بنجاح' : 'فشل التنفيذ')}',
+        isError: !ok,
+      );
+      if (ok) await _reloadAll();
+    } catch (e) {
+      _showSnack('خطأ: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _stageNameById(dynamic rawId, String fallback) {
+    final id = rawId is int ? rawId : int.tryParse('$rawId') ?? 0;
+    for (final s in _stages) {
+      if (s is Map) {
+        final sid = s['StageID'] ?? s['StageId'];
+        final sidInt = sid is int ? sid : int.tryParse('$sid') ?? 0;
+        if (sidInt == id) {
+          return '${s['StageNameAr'] ?? s['StageName'] ?? fallback}';
+        }
+      }
+    }
+    return fallback;
+  }
+
+  Widget _closureInfoRow(
+    IconData icon,
+    String label,
+    String value, {
+    bool highlight = false,
+    Color? color,
+  }) {
+    if (value.trim().isEmpty || value.trim() == '—') {
+      return const SizedBox.shrink();
+    }
+    final c = color ?? AppColors.classicText2(_isDark);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 17, color: c),
+          const SizedBox(width: 8),
+          Text(
+            '$label: ',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: AppColors.classicText2(_isDark),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: highlight ? FontWeight.w900 : FontWeight.w600,
+                color: highlight ? c : AppColors.classicText(_isDark),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPendingClosureBanner() {
+    if (_pendingClosure == null) return const SizedBox.shrink();
+    final status = '${_pendingClosure!['Status'] ?? 'Pending'}';
+    final isPending = status == 'Pending';
+    final isApproved = status == 'Approved';
+    final isRejected = status == 'Rejected';
+
+    final Color bannerColor;
+    final IconData bannerIcon;
+    final String bannerTitle;
+    final String bannerSub;
+    if (isPending) {
+      bannerColor = AppColors.classicWarning(_isDark);
+      bannerIcon = Icons.hourglass_top_rounded;
+      bannerTitle = 'طلب إغلاق معلق بانتظار موافقة الإدارة';
+      bannerSub = 'المندوب طلب تحويل الفرصة - بانتظار اعتماد مدير المبيعات أو المدير العام';
+    } else if (isApproved) {
+      bannerColor = AppColors.classicSuccess(_isDark);
+      bannerIcon = Icons.verified_rounded;
+      bannerTitle = 'تم اعتماد طلب الإغلاق - بانتظار تنفيذك';
+      bannerSub = 'وافقت الإدارة على الإغلاق - برجاء تنفيذ الإغلاق بنفسك الآن';
+    } else if (isRejected) {
+      bannerColor = AppColors.classicError(_isDark);
+      bannerIcon = Icons.block_rounded;
+      bannerTitle = 'تم رفض طلب الإغلاق';
+      bannerSub = 'رفضت الإدارة طلب الإغلاق - راجع ملاحظات المراجعة';
+    } else {
+      bannerColor = AppColors.classicInfo(_isDark);
+      bannerIcon = Icons.check_circle_rounded;
+      bannerTitle = 'تم تنفيذ الإغلاق';
+      bannerSub = 'تم إغلاق الفرصة بعد موافقة الإدارة';
+    }
+
+    final requestedStageId =
+        _pendingClosure!['RequestedStageID'] ??
+        _pendingClosure!['RequestedStageId'];
+    final currentStageId =
+        _pendingClosure!['CurrentStageID'] ??
+        _pendingClosure!['CurrentStageId'];
+    final requestedStageName = _stageNameById(
+      requestedStageId,
+      requestedStageId == 3 ? 'تم البيع' : 'خسارة',
+    );
+    final currentStageName = _stageNameById(currentStageId, '—');
+    final requestedBy = '${_pendingClosure!['RequestedBy'] ?? ''}';
+    final reviewedBy = '${_pendingClosure!['ReviewedBy'] ?? ''}';
+    final reasonNotes = '${_pendingClosure!['RequestReasonNotes'] ?? ''}';
+    final reviewNotes = '${_pendingClosure!['ReviewNotes'] ?? ''}';
+    final lostReason =
+        '${_pendingClosure!['LostReasonName'] ?? _pendingClosure!['ReasonNameAr'] ?? ''}';
+    final isRequester =
+        requestedBy.toLowerCase() == widget.username.toLowerCase();
+
+    return AppCard(
+      color: bannerColor.withValues(alpha: _isDark ? 0.16 : 0.08),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: bannerColor.withValues(alpha: 0.16),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(bannerIcon, color: bannerColor, size: 22),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      bannerTitle,
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w900,
+                        color: bannerColor,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      bannerSub,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        color: AppColors.classicText2(_isDark),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          _closureInfoRow(
+            Icons.swap_horiz_rounded,
+            'من مرحلة',
+            currentStageName,
+          ),
+          _closureInfoRow(
+            Icons.flag_rounded,
+            'إلى مرحلة',
+            requestedStageName,
+            highlight: true,
+            color: bannerColor,
+          ),
+          _closureInfoRow(
+            Icons.info_outline_rounded,
+            'سبب الخسارة',
+            lostReason,
+            color: AppColors.classicError(_isDark),
+          ),
+          _closureInfoRow(Icons.notes_rounded, 'ملاحظات الطلب', reasonNotes),
+          _closureInfoRow(Icons.person_rounded, 'مقدم الطلب', requestedBy),
+          _closureInfoRow(
+            Icons.event_rounded,
+            'تاريخ الطلب',
+            _pendingClosure!['RequestedAt'] == null
+                ? ''
+                : _fmtDate(_pendingClosure!['RequestedAt']),
+          ),
+          if (reviewedBy.isNotEmpty)
+            _closureInfoRow(
+              Icons.verified_user_rounded,
+              'راجع بواسطة',
+              '$reviewedBy • ${_pendingClosure!['ReviewedAt'] == null ? '' : _fmtDate(_pendingClosure!['ReviewedAt'])}',
+            ),
+          _closureInfoRow(
+            Icons.comment_rounded,
+            'ملاحظات المراجعة',
+            reviewNotes,
+          ),
+          if (isPending && _canApproveClosure) ...[
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _busy ? null : _approveClosure,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.classicSuccess(_isDark),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                    ),
+                    icon: const Icon(Icons.verified_rounded, size: 18),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'اعتماد وإشعار المندوب',
+                        maxLines: 1,
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _rejectClosure,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.classicError(_isDark),
+                      side: BorderSide(color: AppColors.classicError(_isDark)),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                    ),
+                    icon: const Icon(Icons.block_rounded, size: 18),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'رفض الطلب',
+                        maxLines: 1,
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ] else if (isPending) ...[
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'طلبك قيد المراجعة لدى مدير المبيعات والمدير العام - سيصلك إشعار عند الاعتماد',
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                color: AppColors.classicText2(_isDark),
+              ),
+            ),
+          ],
+          if (isApproved && (isRequester || _canDirectCloseOpportunity)) ...[
+            const SizedBox(height: AppSpacing.md),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _busy ? null : _executeClosure,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.classicInfo(_isDark),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                icon: const Icon(Icons.play_arrow_rounded, size: 19),
+                label: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'تنفيذ الإغلاق الآن - إغلاق المهام وتحويل الحالة',
+                    maxLines: 1,
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ),
+          ] else if (isApproved) ...[
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'تم اعتماد الطلب - بانتظار تنفيذ المندوب مقدم الطلب',
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                color: AppColors.classicText2(_isDark),
+              ),
+            ),
+          ],
+          if (isRejected) ...[
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'تم رفض الطلب - يمكنك تعديل الفرصة أو إعادة الطلب بسبب جديد',
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                color: AppColors.classicText2(_isDark),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPipelineProgress() {
+    if (_stages.isEmpty || _stageId == 0) return const SizedBox.shrink();
+    final stages = _stages.whereType<Map>().toList()
+      ..sort((a, b) {
+        final ao = a['StageOrder'] is int
+            ? a['StageOrder'] as int
+            : int.tryParse('${a['StageOrder']}') ?? 0;
+        final bo = b['StageOrder'] is int
+            ? b['StageOrder'] as int
+            : int.tryParse('${b['StageOrder']}') ?? 0;
+        return ao.compareTo(bo);
+      });
+    if (stages.isEmpty) return const SizedBox.shrink();
+    var currentOrder = 0;
+    var maxOrder = 1;
+    for (final s in stages) {
+      final order = s['StageOrder'] is int
+          ? s['StageOrder'] as int
+          : int.tryParse('${s['StageOrder']}') ?? 0;
+      if (order > maxOrder) maxOrder = order;
+      final sid = s['StageID'] ?? s['StageId'];
+      final sidInt = sid is int ? sid : int.tryParse('$sid') ?? 0;
+      if (sidInt == _stageId) currentOrder = order;
+    }
+    final pct = maxOrder == 0 ? 0.0 : (currentOrder / maxOrder).clamp(0.0, 1.0);
+    final scale = MediaQuery.of(context).textScaler.scale(1);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.timeline_rounded,
+                color: AppColors.classicGold(_isDark),
+                size: 19,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'مراحل البيع - التقدم',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900),
+                ),
+              ),
+              Text(
+                '${(pct * 100).toStringAsFixed(0)}% مكتمل',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.classicGold(_isDark),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: pct,
+              minHeight: 7,
+              backgroundColor: AppColors.classicGold(_isDark)
+                  .withValues(alpha: 0.14),
+              valueColor: AlwaysStoppedAnimation<Color>(
+                AppColors.classicGold(_isDark),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          SizedBox(
+            height: 54 * scale.clamp(1.0, 1.6),
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: stages.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, i) {
+                final s = stages[i];
+                final sid = s['StageID'] ?? s['StageId'];
+                final sidInt = sid is int ? sid : int.tryParse('$sid') ?? 0;
+                final order = s['StageOrder'] is int
+                    ? s['StageOrder'] as int
+                    : int.tryParse('${s['StageOrder']}') ?? 0;
+                final done = order < currentOrder;
+                final current = sidInt == _stageId;
+                final c = current
+                    ? AppColors.classicGold(_isDark)
+                    : done
+                    ? AppColors.classicSuccess(_isDark)
+                    : AppColors.classicText2(_isDark);
+                return Container(
+                  constraints: const BoxConstraints(
+                    minWidth: 92,
+                    maxWidth: 150,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.withValues(alpha: current ? 0.16 : 0.08),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: c.withValues(alpha: current ? 0.75 : 0.3),
+                      width: current ? 1.5 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        done
+                            ? Icons.check_circle_rounded
+                            : current
+                            ? Icons.radio_button_checked_rounded
+                            : Icons.radio_button_unchecked_rounded,
+                        size: 16,
+                        color: c,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          '${s['StageNameAr'] ?? s['StageName'] ?? ''}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: current
+                                ? FontWeight.w900
+                                : FontWeight.w700,
+                            color: c,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (!_dateFormattingInitialized) {
+    if (!_dateFormattingInitialized || _loadingOpportunity) {
       return Scaffold(
         backgroundColor: AppColors.classicBg(_isDark),
         body: const AppLoading(message: 'جاري التحميل...'),
+      );
+    }
+    if (_opportunityError) {
+      return Scaffold(
+        backgroundColor: AppColors.classicBg(_isDark),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: IconButton(
+                  tooltip: 'رجوع',
+                  onPressed: () => Navigator.pop(context, true),
+                  icon: const Icon(Icons.arrow_forward_rounded),
+                ),
+              ),
+              Expanded(
+                child: AppError(
+                  message: 'تعذر تحميل بيانات الفرصة',
+                  onRetry: () {
+                    setState(() {
+                      _loadingOpportunity = true;
+                      _opportunityError = false;
+                    });
+                    _reloadAll();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
       );
     }
 
@@ -310,20 +1100,57 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
 
     return Scaffold(
       backgroundColor: AppColors.classicBg(_isDark),
-      body: Column(
-        children: [
-          StaggeredReveal(index: 0, child: _buildEnhancedHeader(stageColor)),
-          _buildTabBar(),
-          Expanded(
-            child: PageView(
-              controller: _pageController,
-              onPageChanged: (i) => setState(() => _selectedTab = i),
-              children: [_buildDetailsTab(), _buildActivitiesTab()],
+      body: _withBusyOverlay(
+        Column(
+          children: [
+            StaggeredReveal(index: 0, child: _buildEnhancedHeader(stageColor)),
+            _buildTabBar(),
+            Expanded(
+              child: PageView(
+                controller: _pageController,
+                onPageChanged: (i) => setState(() => _selectedTab = i),
+                children: [_buildDetailsTab(), _buildActivitiesTab()],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
       bottomNavigationBar: _buildBottomBar(),
+    );
+  }
+
+  Widget _withBusyOverlay(Widget child) {
+    if (!_busy) return child;
+    return Stack(
+      children: [
+        child,
+        Container(
+          color: Colors.black38,
+          child: Center(
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 24),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: AppColors.classicCard(_isDark),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(
+                    color: AppColors.classicGold(_isDark),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'جاري التنفيذ...',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -334,15 +1161,17 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
   Widget _headerIconBtn(
     IconData icon,
     String tooltip,
-    VoidCallback onTap, {
+    VoidCallback? onTap, {
     Color color = const Color(0xFFF1EDE2),
   }) {
     return IconButton(
       tooltip: tooltip,
-      onPressed: () {
-        AppHaptics.tap();
-        onTap();
-      },
+      onPressed: onTap == null
+          ? null
+          : () {
+              AppHaptics.tap();
+              onTap();
+            },
       style: IconButton.styleFrom(
         fixedSize: const Size(40, 40),
         backgroundColor: Colors.white.withValues(alpha: 0.12),
@@ -413,7 +1242,8 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
 
     final stageLabel =
         (currentOpp['StageNameAr'] ?? currentOpp['StageName'] ?? '').toString();
-    final phone = (currentOpp['Phone1'] ?? '').toString();
+    final phone = (currentOpp['Phone1'] ?? currentOpp['Phone'] ?? '')
+        .toString();
     final sourceRaw =
         (currentOpp['SourceNameAr'] ?? currentOpp['SourceName'] ?? '')
             .toString()
@@ -466,22 +1296,29 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                   color: AppColors.goldLight,
                 ),
                 const SizedBox(width: 8),
-                _headerIconBtn(Icons.edit_rounded, 'تعديل', () async {
-                  final result = await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => AddOpportunityScreen(
-                        userId: widget.userId,
-                        username: widget.username,
-                        opportunityToEdit: currentOpp,
-                      ),
-                    ),
-                  );
-                  if (result == true) {
-                    await _refreshOpportunityData();
-                    await _loadTimeline();
-                  }
-                }),
+                _headerIconBtn(
+                  Icons.edit_rounded,
+                  _canEditOpportunity
+                      ? 'تعديل'
+                      : 'لا يمكن تعديل فرصة خاسرة إلا بصلاحية إدارية',
+                  !_canEditOpportunity
+                      ? null
+                      : () async {
+                          final result = await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => AddOpportunityScreen(
+                                userId: widget.userId,
+                                username: widget.username,
+                                opportunityToEdit: currentOpp,
+                              ),
+                            ),
+                          );
+                          if (result == true) {
+                            await _reloadAll();
+                          }
+                        },
+                ),
               ],
             ),
             const SizedBox(height: 18),
@@ -505,7 +1342,10 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                           )
                         : Text(
                             _getInitials(
-                              (currentOpp['ClientName'] ?? 'CL').toString(),
+                              (currentOpp['ClientName'] ??
+                                      currentOpp['PartyName'] ??
+                                      'CL')
+                                  .toString(),
                             ),
                             style: const TextStyle(
                               fontSize: 20,
@@ -521,7 +1361,10 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        (currentOpp['ClientName'] ?? 'بدون اسم').toString(),
+                        (currentOpp['ClientName'] ??
+                                currentOpp['PartyName'] ??
+                                'بدون اسم')
+                            .toString(),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -701,7 +1544,8 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: AppColors.classicError(_isDark).withValues(alpha: 0.14),
+                  color: AppColors.classicError(_isDark)
+                      .withValues(alpha: 0.14),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -790,16 +1634,22 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
               width: double.infinity,
               padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
-                color: AppColors.classicWarning(_isDark).withValues(alpha: 0.07),
+                color: AppColors.classicWarning(_isDark)
+                    .withValues(alpha: 0.07),
                 borderRadius: AppRadius.all(AppRadius.md),
                 border: Border.all(
-                  color: AppColors.classicWarning(_isDark).withValues(alpha: 0.2),
+                  color: AppColors.classicWarning(_isDark)
+                      .withValues(alpha: 0.2),
                 ),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.notes_rounded, size: 16, color: AppColors.classicWarning(_isDark)),
+                  Icon(
+                    Icons.notes_rounded,
+                    size: 16,
+                    color: AppColors.classicWarning(_isDark),
+                  ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Column(
@@ -840,10 +1690,12 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                 vertical: AppSpacing.sm,
               ),
               decoration: BoxDecoration(
-                color: AppColors.classicWarning(_isDark).withValues(alpha: 0.08),
+                color: AppColors.classicWarning(_isDark)
+                    .withValues(alpha: 0.08),
                 borderRadius: AppRadius.all(AppRadius.sm),
                 border: Border.all(
-                  color: AppColors.classicWarning(_isDark).withValues(alpha: 0.3),
+                  color: AppColors.classicWarning(_isDark)
+                      .withValues(alpha: 0.3),
                 ),
               ),
               child: Row(
@@ -857,7 +1709,10 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                   Expanded(
                     child: Text(
                       'لم يتم تسجيل سبب الخسارة',
-                      style: TextStyle(fontSize: 12, color: AppColors.classicWarning(_isDark)),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.classicWarning(_isDark),
+                      ),
                     ),
                   ),
                 ],
@@ -1038,79 +1893,143 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
       } catch (_) {}
     }
 
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ✅ بانر الخسارة
-          if (_isLost) ...[
-            _buildLossBanner(),
-            const SizedBox(height: AppSpacing.lg),
-          ],
+    return RefreshIndicator(
+      color: AppColors.classicGold(_isDark),
+      onRefresh: _reloadAll,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ✅ بانر الخسارة
+            if (_isLost) ...[
+              _buildLossBanner(),
+              const SizedBox(height: AppSpacing.lg),
+            ],
 
-          // ✅ تنبيه بدون تواصل
-          if (!_isLost) _buildNoContactWarning(),
+            if (_pendingClosure != null) ...[
+              _buildPendingClosureBanner(),
+              const SizedBox(height: AppSpacing.lg),
+            ],
 
-          // ✅ نسبة اكتمال البيانات
-          _buildCompletionBar(),
+            if (_stages.isNotEmpty) ...[
+              _buildPipelineProgress(),
+              const SizedBox(height: AppSpacing.lg),
+            ],
 
-          // الإحصائيات
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: AppStatCard(
-                    value: '${currentOpp['ExpectedValue'] ?? '0'}',
-                    label: 'القيمة المتوقعة',
-                    icon: Icons.payments_rounded,
-                    color: AppColors.gold,
+            // ✅ تنبيه بدون تواصل
+            if (!_isLost) _buildNoContactWarning(),
+
+            // ✅ نسبة اكتمال البيانات
+            _buildCompletionBar(),
+
+            // الإحصائيات
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: AppStatCard(
+                      value: '${currentOpp['ExpectedValue'] ?? '0'}',
+                      label: 'القيمة المتوقعة',
+                      icon: Icons.payments_rounded,
+                      color: AppColors.gold,
+                    ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: AppStatCard(
-                    value: timeline.length.toString(),
-                    label: 'التواصلات',
-                    icon: Icons.forum_rounded,
-                    color: AppColors.classicInfo(_isDark),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: AppStatCard(
+                      value: timeline.length.toString(),
+                      label: 'التواصلات',
+                      icon: Icons.forum_rounded,
+                      color: AppColors.classicInfo(_isDark),
+                    ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: AppStatCard(
-                    value: currentOpp['FirstContactDate'] != null
-                        ? _fmtDateShort(currentOpp['FirstContactDate'])
-                        : '-',
-                    label: 'أول تواصل',
-                    icon: Icons.event_available_rounded,
-                    color: AppColors.classicInfo(_isDark),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: AppStatCard(
+                      value: currentOpp['FirstContactDate'] != null
+                          ? _fmtDateShort(currentOpp['FirstContactDate'])
+                          : '-',
+                      label: 'أول تواصل',
+                      icon: Icons.event_available_rounded,
+                      color: AppColors.classicInfo(_isDark),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
 
-          const SizedBox(height: AppSpacing.xl),
+            const SizedBox(height: AppSpacing.xl),
 
-          // موعد المتابعة
-          if (!_isLost)
+            // موعد المتابعة
+            if (!_isLost)
+              AppCard(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                color: followUpColor.withValues(alpha: 0.08),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: followUpColor.withValues(alpha: 0.15),
+                        borderRadius: AppRadius.all(AppRadius.sm),
+                      ),
+                      child: compatIcon(
+                        followUpIcon,
+                        color: followUpColor,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'موعد المتابعة القادمة',
+                            style: TextStyle(
+                              color: followUpColor,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            followUpText,
+                            style: TextStyle(
+                              color: followUpColor,
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+            if (!_isLost) const SizedBox(height: AppSpacing.md),
+
+            // آخر تواصل
             AppCard(
               padding: const EdgeInsets.all(AppSpacing.md),
-              color: followUpColor.withValues(alpha: 0.08),
+              color: AppColors.classicWarning(_isDark).withValues(alpha: 0.08),
               child: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: followUpColor.withValues(alpha: 0.15),
+                      color: AppColors.classicWarning(_isDark)
+                          .withValues(alpha: 0.15),
                       borderRadius: AppRadius.all(AppRadius.sm),
                     ),
-                    child: compatIcon(
-                      followUpIcon,
-                      color: followUpColor,
+                    child: FaIcon(
+                      FontAwesomeIcons.clockRotateLeft,
+                      color: AppColors.classicWarning(_isDark),
                       size: 18,
                     ),
                   ),
@@ -1120,14 +2039,17 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'موعد المتابعة القادمة',
-                          style: TextStyle(color: followUpColor, fontSize: 12),
+                          'آخر تواصل',
+                          style: TextStyle(
+                            color: AppColors.classicWarning(_isDark),
+                            fontSize: 12,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          followUpText,
+                          lastContactText,
                           style: TextStyle(
-                            color: followUpColor,
+                            color: AppColors.classicWarning(_isDark),
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                           ),
@@ -1139,151 +2061,129 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
               ),
             ),
 
-          if (!_isLost) const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.xl),
 
-          // آخر تواصل
-          AppCard(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            color: AppColors.classicWarning(_isDark).withValues(alpha: 0.08),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.classicWarning(_isDark).withValues(alpha: 0.15),
-                    borderRadius: AppRadius.all(AppRadius.sm),
-                  ),
-                  child: FaIcon(
-                    FontAwesomeIcons.clockRotateLeft,
-                    color: AppColors.classicWarning(_isDark),
-                    size: 18,
-                  ),
+            // ✅ بيانات العميل (عنوان + إيميل)
+            if (_hasValue(currentOpp['Address']) ||
+                _hasValue(currentOpp['Email']))
+              _buildDetailSection(
+                'بيانات العميل',
+                FontAwesomeIcons.addressCard,
+                [
+                  if (_hasValue(currentOpp['Address']))
+                    _buildDetailRow(
+                      'العنوان',
+                      currentOpp['Address'].toString(),
+                      FontAwesomeIcons.locationDot,
+                    ),
+                  if (_hasValue(currentOpp['Email']))
+                    _buildDetailRow(
+                      'البريد الإلكتروني',
+                      currentOpp['Email'].toString(),
+                      FontAwesomeIcons.envelope,
+                      ltr: true,
+                    ),
+                ],
+              ),
+
+            if (_hasValue(currentOpp['Address']) ||
+                _hasValue(currentOpp['Email']))
+              const SizedBox(height: AppSpacing.xl),
+
+            // معلومات الفرصة
+            _buildDetailSection('معلومات الفرصة', FontAwesomeIcons.infoCircle, [
+              _buildDetailRow(
+                'المنتج المهتم به',
+                (currentOpp['InterestedProduct'] ?? '-').toString(),
+                FontAwesomeIcons.box,
+              ),
+              _buildDetailRow(
+                'الموقع',
+                (currentOpp['Location'] ?? '-').toString(),
+                FontAwesomeIcons.locationDot,
+              ),
+              _buildDetailRow(
+                'فئة الاهتمام',
+                (currentOpp['CategoryNameAr'] ??
+                        currentOpp['CategoryName'] ??
+                        '-')
+                    .toString(),
+                FontAwesomeIcons.tags,
+              ),
+              _buildAmountDetailRow(
+                'القيمة المتوقعة',
+                '${currentOpp['ExpectedValue'] ?? '0'} ج.م',
+                FontAwesomeIcons.coins,
+              ),
+            ]),
+
+            const SizedBox(height: AppSpacing.xl),
+
+            // الحالة
+            _buildDetailSection('الحالة', FontAwesomeIcons.timeline, [
+              _buildStatusRow(
+                'المرحلة',
+                (currentOpp['StageNameAr'] ?? '-').toString(),
+                _isLost
+                    ? AppColors.classicError(_isDark)
+                    : _getStageColor(currentOpp['StageColor']),
+              ),
+              _buildStatusRow(
+                'حالة التواصل',
+                (currentOpp['StatusNameAr'] ?? currentOpp['StatusName'] ?? '-')
+                    .toString(),
+                _getStatusColor(
+                  (currentOpp['StatusNameAr'] ?? currentOpp['StatusName'])
+                      ?.toString(),
                 ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'آخر تواصل',
-                        style: TextStyle(
-                          color: AppColors.classicWarning(_isDark),
-                          fontSize: 12,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        lastContactText,
-                        style: TextStyle(
-                          color: AppColors.classicWarning(_isDark),
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
+              ),
+              _buildDetailRow(
+                'الموظف المسؤول',
+                (currentOpp['EmployeeName'] ?? '-').toString(),
+                FontAwesomeIcons.userTie,
+              ),
+              if (_isWon)
+                _buildStatusRow(
+                  'حالة الإغلاق',
+                  'مكتملة - تم البيع',
+                  AppColors.classicSuccess(_isDark),
                 ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: AppSpacing.xl),
-
-          // ✅ بيانات العميل (عنوان + إيميل)
-          if (_hasValue(currentOpp['Address']) ||
-              _hasValue(currentOpp['Email']))
-            _buildDetailSection('بيانات العميل', FontAwesomeIcons.addressCard, [
-              if (_hasValue(currentOpp['Address']))
+              if (currentOpp['ClosedAt'] != null)
                 _buildDetailRow(
-                  'العنوان',
-                  currentOpp['Address'].toString(),
-                  FontAwesomeIcons.locationDot,
-                ),
-              if (_hasValue(currentOpp['Email']))
-                _buildDetailRow(
-                  'البريد الإلكتروني',
-                  currentOpp['Email'].toString(),
-                  FontAwesomeIcons.envelope,
-                  ltr: true,
+                  'تاريخ الإغلاق',
+                  _hasValue(currentOpp['ClosedBy'])
+                      ? '${_fmtDate(currentOpp['ClosedAt'])} بواسطة ${currentOpp['ClosedBy']}'
+                      : _fmtDate(currentOpp['ClosedAt']),
+                  FontAwesomeIcons.lock,
                 ),
             ]),
 
-          if (_hasValue(currentOpp['Address']) ||
-              _hasValue(currentOpp['Email']))
             const SizedBox(height: AppSpacing.xl),
 
-          // معلومات الفرصة
-          _buildDetailSection('معلومات الفرصة', FontAwesomeIcons.infoCircle, [
-            _buildDetailRow(
-              'المنتج المهتم به',
-              (currentOpp['InterestedProduct'] ?? '-').toString(),
-              FontAwesomeIcons.box,
-            ),
-            _buildDetailRow(
-              'الموقع',
-              (currentOpp['Location'] ?? '-').toString(),
-              FontAwesomeIcons.locationDot,
-            ),
-            _buildDetailRow(
-              'فئة الاهتمام',
-              (currentOpp['CategoryNameAr'] ?? '-').toString(),
-              FontAwesomeIcons.tags,
-            ),
-            _buildAmountDetailRow(
-              'القيمة المتوقعة',
-              '${currentOpp['ExpectedValue'] ?? '0'} ج.م',
-              FontAwesomeIcons.coins,
-            ),
-          ]),
+            // ✅ الملاحظات
+            if (_hasValue(currentOpp['Notes']))
+              _buildNotesCard(
+                title: 'ملخص التواصل',
+                icon: FontAwesomeIcons.commentDots,
+                color: AppColors.classicWarning(_isDark),
+                text: currentOpp['Notes'].toString(),
+              ),
 
-          const SizedBox(height: AppSpacing.xl),
+            if (_hasValue(currentOpp['Notes']))
+              const SizedBox(height: AppSpacing.lg),
 
-          // الحالة
-          _buildDetailSection('الحالة', FontAwesomeIcons.timeline, [
-            _buildStatusRow(
-              'المرحلة',
-              (currentOpp['StageNameAr'] ?? '-').toString(),
-              _isLost
-                  ? AppColors.classicError(_isDark)
-                  : _getStageColor(currentOpp['StageColor']),
-            ),
-            _buildStatusRow(
-              'حالة التواصل',
-              (currentOpp['StatusNameAr'] ?? '-').toString(),
-              _getStatusColor(currentOpp['StatusNameAr']),
-            ),
-            _buildDetailRow(
-              'الموظف المسؤول',
-              (currentOpp['EmployeeName'] ?? '-').toString(),
-              FontAwesomeIcons.userTie,
-            ),
-          ]),
+            // ✅ التوجيهات
+            if (_hasValue(currentOpp['Guidance']))
+              _buildNotesCard(
+                title: 'توجيهات المتابعة',
+                icon: FontAwesomeIcons.compass,
+                color: AppColors.classicInfo(_isDark),
+                text: currentOpp['Guidance'].toString(),
+              ),
 
-          const SizedBox(height: AppSpacing.xl),
-
-          // ✅ الملاحظات
-          if (_hasValue(currentOpp['Notes']))
-            _buildNotesCard(
-              title: 'ملخص التواصل',
-              icon: FontAwesomeIcons.commentDots,
-              color: AppColors.classicWarning(_isDark),
-              text: currentOpp['Notes'].toString(),
-            ),
-
-          if (_hasValue(currentOpp['Notes']))
-            const SizedBox(height: AppSpacing.lg),
-
-          // ✅ التوجيهات
-          if (_hasValue(currentOpp['Guidance']))
-            _buildNotesCard(
-              title: 'توجيهات المتابعة',
-              icon: FontAwesomeIcons.compass,
-              color: AppColors.classicInfo(_isDark),
-              text: currentOpp['Guidance'].toString(),
-            ),
-
-          const SizedBox(height: 80),
-        ],
+            const SizedBox(height: 80),
+          ],
+        ),
       ),
     );
   }
@@ -1325,25 +2225,26 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
 
   Widget _buildTimelineCard(dynamic item, int index) {
     final theme = Theme.of(context);
-    final date = DateTime.parse(item['InteractionDate']);
+    final date = _parseDate(item['InteractionDate']) ?? DateTime.now();
+    final stageBefore = item['StageBefore'] ?? item['StageBeforeName'];
+    final stageAfter = item['StageAfter'] ?? item['StageAfterName'];
     final bool hasStageChange =
-        item['StageBefore'] != null &&
-        item['StageAfter'] != null &&
-        item['StageBefore'] != item['StageAfter'];
+        stageBefore != null && stageAfter != null && stageBefore != stageAfter;
 
     String contactType = 'تواصل';
     dynamic contactIcon = FontAwesomeIcons.comment;
     Color contactColor = AppColors.classicInfo(_isDark);
 
     final statusId = item['StatusID'];
-    final statusNameAr = item['StatusNameAr'] ?? '';
+    final statusNameAr = item['StatusNameAr'] ?? item['StatusName'] ?? '';
 
     switch (statusId) {
       case 1:
         contactType = 'أول تواصل';
         contactIcon = FontAwesomeIcons.starOfLife;
-        contactColor =
-            _isDark ? AppColors.infoLight : AppColors.classicInfo(false);
+        contactColor = _isDark
+            ? AppColors.infoLight
+            : AppColors.classicInfo(false);
         break;
       case 2:
         contactType = 'تم الاتصال';
@@ -1358,8 +2259,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
       case 5:
         contactType = 'زيارة المعرض';
         contactIcon = FontAwesomeIcons.store;
-        contactColor =
-            _isDark ? AppPalette.purple200 : AppStatus.editPending;
+        contactColor = _isDark ? AppPalette.purple200 : AppStatus.editPending;
         break;
       case 6:
         contactType = 'رسالة واتساب';
@@ -1529,7 +2429,10 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  (item['EmployeeName'] ?? 'النظام').toString(),
+                                  (item['EmployeeName'] ??
+                                          item['CreatedBy'] ??
+                                          'النظام')
+                                      .toString(),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -1555,10 +2458,12 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                             Container(
                               padding: const EdgeInsets.all(AppSpacing.sm),
                               decoration: BoxDecoration(
-                                color: AppColors.classicInfo(_isDark).withValues(alpha: 0.08),
+                                color: AppColors.classicInfo(_isDark)
+                                    .withValues(alpha: 0.08),
                                 borderRadius: AppRadius.all(AppRadius.sm),
                                 border: Border.all(
-                                  color: AppColors.classicInfo(_isDark).withValues(alpha: 0.25),
+                                  color: AppColors.classicInfo(_isDark)
+                                      .withValues(alpha: 0.25),
                                 ),
                               ),
                               child: Wrap(
@@ -1577,13 +2482,12 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                                       vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.classicInfo(_isDark).withValues(
-                                        alpha: 0.15,
-                                      ),
+                                      color: AppColors.classicInfo(_isDark)
+                                          .withValues(alpha: 0.15),
                                       borderRadius: AppRadius.all(AppRadius.xs),
                                     ),
                                     child: Text(
-                                      item['StageBefore']!,
+                                      stageBefore.toString(),
                                       style: TextStyle(
                                         color: AppColors.classicInfo(_isDark),
                                         fontSize: 10,
@@ -1606,15 +2510,16 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                                       vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.classicSuccess(_isDark).withValues(
-                                        alpha: 0.15,
-                                      ),
+                                      color: AppColors.classicSuccess(_isDark)
+                                          .withValues(alpha: 0.15),
                                       borderRadius: AppRadius.all(AppRadius.xs),
                                     ),
                                     child: Text(
-                                      item['StageAfter']!,
+                                      stageAfter.toString(),
                                       style: TextStyle(
-                                        color: AppColors.classicSuccess(_isDark),
+                                        color: AppColors.classicSuccess(
+                                          _isDark,
+                                        ),
                                         fontSize: 10,
                                       ),
                                     ),
@@ -1628,9 +2533,8 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                             Container(
                               padding: const EdgeInsets.all(AppSpacing.sm),
                               decoration: BoxDecoration(
-                                color: AppColors.classicWarning(_isDark).withValues(
-                                  alpha: 0.06,
-                                ),
+                                color: AppColors.classicWarning(_isDark)
+                                    .withValues(alpha: 0.06),
                                 borderRadius: AppRadius.all(AppRadius.sm),
                               ),
                               child: Row(
@@ -1677,23 +2581,28 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
     Widget icon,
     String label,
     Color color,
-    VoidCallback onTap,
+    VoidCallback? onTap,
   ) {
+    final effectiveColor = onTap == null
+        ? AppColors.classicText2(_isDark)
+        : color;
     return Material(
-      color: color.withValues(alpha: 0.09),
+      color: effectiveColor.withValues(alpha: 0.09),
       borderRadius: AppRadius.all(AppRadius.lg),
       child: InkWell(
-        onTap: () {
-          AppHaptics.tap();
-          onTap();
-        },
+        onTap: onTap == null
+            ? null
+            : () {
+                AppHaptics.tap();
+                onTap();
+              },
         borderRadius: AppRadius.all(AppRadius.lg),
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 6),
           decoration: BoxDecoration(
             borderRadius: AppRadius.all(AppRadius.lg),
-            border: Border.all(color: color.withValues(alpha: 0.28)),
+            border: Border.all(color: effectiveColor.withValues(alpha: 0.28)),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -1707,7 +2616,7 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                     label,
                     maxLines: 1,
                     style: TextStyle(
-                      color: color,
+                      color: effectiveColor,
                       fontSize: 13.5,
                       fontWeight: FontWeight.w800,
                     ),
@@ -1746,7 +2655,9 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                 ),
                 'اتصال',
                 AppColors.classicSuccess(_isDark),
-                () => _makePhoneCall(currentOpp['Phone1']?.toString()),
+                () => _makePhoneCall(
+                  (currentOpp['Phone1'] ?? currentOpp['Phone'])?.toString(),
+                ),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
@@ -1759,7 +2670,9 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                 ),
                 'واتساب',
                 AppColors.whatsapp,
-                () => _openWhatsApp(currentOpp['Phone1']?.toString()),
+                () => _openWhatsApp(
+                  (currentOpp['Phone1'] ?? currentOpp['Phone'])?.toString(),
+                ),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
@@ -1772,23 +2685,26 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? '�
                 ),
                 'تواصل',
                 AppColors.classicGold(_isDark),
-                () async {
-                  final result = await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => AddInteractionScreen(
-                        userId: widget.userId,
-                        username: widget.username,
-                        preSelectedPartyId: currentOpp['PartyID'],
-                        preSelectedOpportunityId: currentOpp['OpportunityID'],
-                      ),
-                    ),
-                  );
-                  if (result == true) {
-                    await _refreshOpportunityData();
-                    await _loadTimeline();
-                  }
-                },
+                !_canEditOpportunity
+                    ? null
+                    : () async {
+                        final result = await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => AddInteractionScreen(
+                              userId: widget.userId,
+                              username: widget.username,
+                              preSelectedPartyId:
+                                  currentOpp['PartyID'] ??
+                                  currentOpp['PartyId'],
+                              preSelectedOpportunityId: _opportunityId,
+                            ),
+                          ),
+                        );
+                        if (result == true) {
+                          await _reloadAll();
+                        }
+                      },
               ),
             ),
           ],
