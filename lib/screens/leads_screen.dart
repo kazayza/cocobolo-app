@@ -56,6 +56,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
   String _sortBy = 'الأحدث';
   String _dateFilter = 'الكل';
   String _selectedCity = 'الكل';
+  String _viewMode = 'cards'; // cards | grid | compact
   String _selectedProjectType = 'الكل';
   int? _selectedEmployeeId; // null = الكل
   // فلاتر المصدر والحملة (جديدة — زي بلازور)
@@ -196,6 +197,8 @@ class _LeadsScreenState extends State<LeadsScreen> {
       _dateFilter = (m['dateFilter'] ?? 'الكل').toString();
       _selectedCity = (m['city'] ?? 'الكل').toString();
       _selectedProjectType = (m['projectType'] ?? 'الكل').toString();
+      final vm = (m['viewMode'] ?? 'cards').toString();
+      if (['cards', 'grid', 'compact'].contains(vm)) _viewMode = vm;
       final srcId = m['sourceId'];
       if (srcId is int) {
         _selectedSourceId = srcId;
@@ -241,6 +244,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
           'dateFilter': _dateFilter,
           'city': _selectedCity,
           'projectType': _selectedProjectType,
+          'viewMode': _viewMode,
           'sourceId': _selectedSourceId,
           'adTypeId': _selectedAdTypeId,
           'employeeId': _selectedEmployeeId,
@@ -976,6 +980,67 @@ class _LeadsScreenState extends State<LeadsScreen> {
     }
   }
 
+
+  // ── المنصة: تسمية عربية موحدة + أيقونة احترافية ──
+  ({FaIconData? fa, IconData icon, String label, Color color}) _platformOf(
+      String raw) {
+    final v = raw.trim().toLowerCase();
+    bool has(List<String> ks) => ks.any(v.contains);
+    if (has(['facebook', 'فيسبوك', 'فيس بوك', 'meta', 'ميتا']))
+      return (fa: FontAwesomeIcons.facebookF, icon: Icons.facebook, label: 'فيسبوك', color: const Color(0xFF1877F2));
+    if (has(['whatsapp', 'واتساب', 'واتس']))
+      return (fa: FontAwesomeIcons.whatsapp, icon: Icons.chat_rounded, label: 'واتساب', color: const Color(0xFF25D366));
+    if (has(['instagram', 'انستجرام', 'إنستجرام', 'انستا']))
+      return (fa: FontAwesomeIcons.instagram, icon: Icons.camera_alt_rounded, label: 'إنستجرام', color: const Color(0xFFE1306C));
+    if (has(['tiktok', 'تيك توك', 'تيكتوك']))
+      return (fa: FontAwesomeIcons.tiktok, icon: Icons.music_note_rounded, label: 'تيك توك', color: const Color(0xFF111111));
+    if (has(['google', 'جوجل', 'قوقل']))
+      return (fa: FontAwesomeIcons.google, icon: Icons.search_rounded, label: 'جوجل', color: const Color(0xFF4285F4));
+    if (has(['snapchat', 'سناب']))
+      return (fa: FontAwesomeIcons.snapchat, icon: Icons.camera_rounded, label: 'سناب شات', color: const Color(0xFFB7A600));
+    if (has(['telegram', 'تليجرام', 'تلغرام']))
+      return (fa: FontAwesomeIcons.telegram, icon: Icons.send_rounded, label: 'تليجرام', color: const Color(0xFF229ED9));
+    if (has(['youtube', 'يوتيوب']))
+      return (fa: FontAwesomeIcons.youtube, icon: Icons.play_circle_rounded, label: 'يوتيوب', color: const Color(0xFFFF0000));
+    if (has(['twitter', 'تويتر']) || v == 'x')
+      return (fa: FontAwesomeIcons.xTwitter, icon: Icons.alternate_email_rounded, label: 'إكس', color: const Color(0xFF111111));
+    if (has(['website', 'web', 'موقع', 'الموقع']))
+      return (fa: FontAwesomeIcons.globe, icon: Icons.language_rounded, label: 'الموقع الإلكتروني', color: AppColors.navy);
+    if (has(['manual', 'يدوي', 'يدوى']))
+      return (fa: null, icon: Icons.edit_note_rounded, label: 'إدخال يدوي', color: AppColors.navy);
+    if (has(['phone', 'call', 'اتصال', 'هاتف', 'مكالمة']))
+      return (fa: null, icon: Icons.call_rounded, label: 'اتصال هاتفي', color: AppColors.navy);
+    return (fa: null, icon: Icons.public_rounded, label: raw.trim(), color: AppColors.navy);
+  }
+
+  Widget _platformChip(String raw, bool isDark) {
+    final pl = _platformOf(raw);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: pl.color.withValues(alpha: isDark ? 0.20 : 0.10),
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: pl.color.withValues(alpha: 0.45)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (pl.fa != null)
+          FaIcon(pl.fa, size: 13, color: pl.color)
+        else
+          Icon(pl.icon, size: 13, color: pl.color),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(pl.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                  color: pl.color)),
+        ),
+      ]),
+    );
+  }
+
   Color _getStatusColor(String? status) {
     switch (status) {
       case 'جديد':
@@ -1065,6 +1130,39 @@ class _LeadsScreenState extends State<LeadsScreen> {
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: _buildEmptyState(isDark),
+                )
+              else if (_viewMode == 'grid')
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  sliver: SliverGrid(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 12,
+                      mainAxisExtent: 332,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) => StaggeredReveal(
+                        index: index + 2,
+                        child: _buildLeadGridCard(_leads[index], isDark),
+                      ),
+                      childCount: _leads.length,
+                    ),
+                  ),
+                )
+              else if (_viewMode == 'compact')
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) => StaggeredReveal(
+                        index: index + 2,
+                        child: _buildLeadCompactRow(_leads[index], isDark),
+                      ),
+                      childCount: _leads.length,
+                    ),
+                  ),
                 )
               else
                 SliverPadding(
@@ -1570,6 +1668,31 @@ class _LeadsScreenState extends State<LeadsScreen> {
               ],
             ),
           ),
+
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Text('طريقة العرض',
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.classicText2(isDark))),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: AppColors.classicCard(isDark),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(color: AppColors.classicBorder(isDark)),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  _viewToggleBtn('cards', Icons.view_agenda_rounded, 'كروت', isDark),
+                  _viewToggleBtn('grid', Icons.grid_view_rounded, 'شبكة', isDark),
+                  _viewToggleBtn('compact', Icons.view_list_rounded, 'مضغوط', isDark),
+                ]),
+              ),
+            ],
+          ),
           if (_isMyLeads && _perms.employeeId == null)
             Padding(
               padding: const EdgeInsets.only(top: 10),
@@ -1688,6 +1811,33 @@ class _LeadsScreenState extends State<LeadsScreen> {
     );
   }
 
+  Widget _viewToggleBtn(String mode, IconData icon, String label, bool isDark) {
+    final sel = _viewMode == mode;
+    return GestureDetector(
+      onTap: () {
+        AppHaptics.selection();
+        setState(() => _viewMode = mode);
+        _persistFilters();
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        decoration: BoxDecoration(
+          color: sel ? AppColors.navy : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 15, color: sel ? AppColors.goldLight : AppColors.classicText2(isDark)),
+          const SizedBox(width: 4),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w900,
+                  color: sel ? Colors.white : AppColors.classicText2(isDark))),
+        ]),
+      ),
+    );
+  }
+
   Widget _buildDropdownFilterChip({
     required bool isDark,
     required IconData icon,
@@ -1767,72 +1917,144 @@ class _LeadsScreenState extends State<LeadsScreen> {
     required ValueChanged<String> onSelected,
   }) async {
     final isDark = ThemeService().isDarkMode;
+    var query = '';
     await showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (ctx) => Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(ctx).size.height * 0.65,
-        ),
-        decoration: BoxDecoration(
-          color: Theme.of(ctx).colorScheme.surface,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(AppRadius.xxl),
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Theme.of(ctx).colorScheme.outlineVariant,
-                borderRadius: BorderRadius.circular(99),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final filtered = options
+              .where((o) =>
+                  query.trim().isEmpty ||
+                  o.toLowerCase().contains(query.trim().toLowerCase()))
+              .toList();
+          return Padding(
+            padding: EdgeInsets.only(
+                bottom: MediaQuery.of(ctx).viewInsets.bottom),
+            child: Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.72,
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                title,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
+              decoration: BoxDecoration(
+                color: AppColors.classicCard(isDark),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
                 ),
               ),
-            ),
-            Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: options.length,
-                itemBuilder: (_, i) {
-                  final v = options[i];
-                  final sel = v == current;
-                  return ListTile(
-                    title: Text(
-                      v,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.classicBorder(isDark),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                    child: Text(
+                      title,
                       style: TextStyle(
-                        fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.classicText(isDark),
                       ),
                     ),
-                    trailing: sel
-                        ? const Icon(
-                            Icons.check_circle,
-                            color: AppColors.info,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: TextField(
+                      autofocus: false,
+                      onChanged: (v) => setSheetState(() => query = v),
+                      style: TextStyle(
+                          fontSize: 13.5,
+                          color: AppColors.classicText(isDark)),
+                      decoration: InputDecoration(
+                        hintText: 'ابحث في $title...',
+                        hintStyle: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.classicHint(isDark)),
+                        prefixIcon: Icon(Icons.search_rounded,
+                            size: 20, color: AppColors.classicGold(isDark)),
+                        filled: true,
+                        fillColor: AppColors.classicBg(isDark),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                              color: AppColors.classicBorder(isDark)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                              color: AppColors.classicBorder(isDark)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide:
+                              const BorderSide(color: AppColors.gold, width: 1.4),
+                        ),
+                        contentPadding:
+                            const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    child: filtered.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text('لا توجد نتائج مطابقة',
+                                style: TextStyle(
+                                    color: AppColors.classicHint(isDark),
+                                    fontWeight: FontWeight.w700)),
                           )
-                        : null,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      onSelected(v);
-                    },
-                  );
-                },
+                        : ListView.builder(
+                            shrinkWrap: true,
+                            itemCount: filtered.length,
+                            itemBuilder: (_, i) {
+                              final v = filtered[i];
+                              final sel = v == current;
+                              return ListTile(
+                                leading: Icon(
+                                  sel
+                                      ? Icons.check_circle_rounded
+                                      : Icons.circle_outlined,
+                                  size: 20,
+                                  color: sel
+                                      ? AppColors.classicGold(isDark)
+                                      : AppColors.classicHint(isDark),
+                                ),
+                                title: Text(
+                                  v,
+                                  style: TextStyle(
+                                    fontWeight: sel
+                                        ? FontWeight.w900
+                                        : FontWeight.w600,
+                                    color: AppColors.classicText(isDark),
+                                  ),
+                                ),
+                                tileColor: sel
+                                    ? AppColors.gold
+                                        .withValues(alpha: isDark ? 0.16 : 0.10)
+                                    : null,
+                                onTap: () {
+                                  AppHaptics.selection();
+                                  Navigator.pop(ctx);
+                                  onSelected(v);
+                                },
+                              );
+                            },
+                          ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
               ),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -2230,29 +2452,31 @@ class _LeadsScreenState extends State<LeadsScreen> {
     String v(dynamic x) => '${x ?? ''}'.trim();
 
     // خلايا الشبكة بترتيب الصورة، والفارغة مخفية
-    final cells = <(IconData, String, String)>[
+    final cells = <(IconData, String, String, bool)>[
       if (phone.isNotEmpty)
         (
           Icons.phone_iphone_rounded,
           'الهاتف',
           phone2.isNotEmpty ? '$phone\n$phone2' : phone,
+          true,
         ),
       if (v(lead['City']).isNotEmpty)
-        (Icons.location_on_outlined, 'المدينة', v(lead['City'])),
+        (Icons.location_on_outlined, 'المدينة', v(lead['City']), false),
       if (v(lead['ProjectType']).isNotEmpty)
-        (Icons.apartment_rounded, 'نوع المشروع', v(lead['ProjectType'])),
-      (Icons.campaign_outlined, 'الحملة', campaign),
+        (Icons.apartment_rounded, 'نوع المشروع', v(lead['ProjectType']), false),
+      (Icons.campaign_outlined, 'الحملة', campaign, false),
       if (v(lead['Platform']).isNotEmpty)
-        (Icons.layers_outlined, 'المنصة', v(lead['Platform'])),
-      (Icons.person_outline_rounded, 'المسؤول', assigned),
+        (Icons.public_rounded, 'المنصة', _platformOf(v(lead['Platform'])).label, false),
+      (Icons.person_outline_rounded, 'المسؤول', assigned, false),
       if (v(lead['BestTimeToReach']).isNotEmpty)
         (
           Icons.access_time_rounded,
           'أفضل وقت للاتصال',
           v(lead['BestTimeToReach']),
+          false,
         ),
       if (v(lead['Budget']).isNotEmpty)
-        (Icons.account_balance_wallet_outlined, 'الميزانية', v(lead['Budget'])),
+        (Icons.account_balance_wallet_outlined, 'الميزانية', v(lead['Budget']), false),
     ];
 
     final canManage = _canEditLead &&
@@ -2322,16 +2546,28 @@ class _LeadsScreenState extends State<LeadsScreen> {
                                   crossAxisAlignment:
                                       CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 16.5,
-                                        fontWeight: FontWeight.w900,
-                                        color:
-                                            AppColors.classicText(isDark),
-                                      ),
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 16.5,
+                                              fontWeight: FontWeight.w900,
+                                              color: AppColors.classicText(
+                                                  isDark),
+                                            ),
+                                          ),
+                                        ),
+                                        if (v(lead['Platform'])
+                                            .isNotEmpty) ...[
+                                          const SizedBox(width: 7),
+                                          _platformChip(
+                                              v(lead['Platform']), isDark),
+                                        ],
+                                      ],
                                     ),
                                     if (date.isNotEmpty) ...[
                                       const SizedBox(height: 3),
@@ -2486,8 +2722,291 @@ class _LeadsScreenState extends State<LeadsScreen> {
     );
   }
 
+
+  // ── عرض الشبكة ──
+  Widget _buildLeadGridCard(dynamic lead, bool isDark) {
+    final status = '${lead['LeadStatus'] ?? 'جديد'}';
+    final statusColor = _getStatusColor(status);
+    final name = '${lead['FullName'] ?? 'بدون اسم'}';
+    final phone = '${lead['Phone'] ?? ''}';
+    String v(dynamic x) => '${x ?? ''}'.trim();
+    Widget line(IconData icon, String text, {bool ltr = false}) => Padding(
+          padding: const EdgeInsets.only(bottom: 5),
+          child: Row(children: [
+            Icon(icon, size: 15, color: AppColors.classicText2(isDark)),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Directionality(
+                  textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
+                  child: Text(text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.classicText(isDark))),
+                ),
+              ),
+            ),
+          ]),
+        );
+    return GestureDetector(
+      onTap: () => _openDetail(lead),
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppColors.classicCard(isDark),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.classicBorder(isDark)),
+          boxShadow: [
+            BoxShadow(
+                color: AppColors.navy.withValues(alpha: 0.06),
+                blurRadius: 14,
+                offset: const Offset(0, 5)),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(height: 4, color: statusColor),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                              color: AppColors.navy,
+                              borderRadius: BorderRadius.circular(12)),
+                          child: Center(
+                            child: Text(
+                                name.isNotEmpty ? name[0].toUpperCase() : '?',
+                                style: const TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w900,
+                                    color: AppColors.goldLight)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppColors.classicText(isDark))),
+                        ),
+                      ]),
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 6, runSpacing: 6, children: [
+                        if (v(lead['Platform']).isNotEmpty)
+                          _platformChip(v(lead['Platform']), isDark),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: statusColor.withValues(
+                                alpha: isDark ? 0.18 : 0.10),
+                            borderRadius: BorderRadius.circular(99),
+                            border: Border.all(
+                                color: statusColor.withValues(alpha: 0.45)),
+                          ),
+                          child: Text(status,
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w900,
+                                  color: statusColor)),
+                        ),
+                      ]),
+                      const SizedBox(height: 10),
+                      if (phone.isNotEmpty)
+                        line(Icons.phone_iphone_rounded, phone, ltr: true),
+                      if (v(lead['City']).isNotEmpty)
+                        line(Icons.location_on_outlined, v(lead['City'])),
+                      if (v(lead['ProjectType']).isNotEmpty)
+                        line(Icons.apartment_rounded, v(lead['ProjectType'])),
+                      if (v(lead['Budget']).isNotEmpty)
+                        line(Icons.account_balance_wallet_outlined,
+                            v(lead['Budget'])),
+                      const Spacer(),
+                      Row(children: [
+                        if (phone.isNotEmpty) ...[
+                          _leadAction(
+                            icon: Icons.call_rounded,
+                            label: 'اتصال',
+                            color: AppColors.classicSuccess(isDark),
+                            isDark: isDark,
+                            onTap: () => _launchTel(phone),
+                          ),
+                          const SizedBox(width: 6),
+                          _leadAction(
+                            icon: Icons.chat_rounded,
+                            faIcon: FontAwesomeIcons.whatsapp,
+                            label: 'واتساب',
+                            color: AppColors.classicSuccess(isDark),
+                            isDark: isDark,
+                            onTap: () => _launchWa(phone),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        _leadAction(
+                          icon: Icons.visibility_outlined,
+                          label: 'التفاصيل',
+                          color: Colors.white,
+                          isDark: isDark,
+                          filled: true,
+                          onTap: () => _openDetail(lead),
+                        ),
+                      ]),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── العرض المضغوط ──
+  Widget _buildLeadCompactRow(dynamic lead, bool isDark) {
+    final status = '${lead['LeadStatus'] ?? 'جديد'}';
+    final statusColor = _getStatusColor(status);
+    final name = '${lead['FullName'] ?? 'بدون اسم'}';
+    final phone = '${lead['Phone'] ?? ''}';
+    String v(dynamic x) => '${x ?? ''}'.trim();
+    final sub = [
+      if (v(lead['City']).isNotEmpty) v(lead['City']),
+      if (v(lead['ProjectType']).isNotEmpty) v(lead['ProjectType']),
+    ].join(' • ');
+    Widget iconBtn(Widget icon, VoidCallback onTap) => GestureDetector(
+          onTap: () {
+            AppHaptics.tap();
+            onTap();
+          },
+          child: Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: AppColors.classicBg(isDark),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: AppColors.classicBorder(isDark)),
+            ),
+            child: Center(child: icon),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: GestureDetector(
+        onTap: () => _openDetail(lead),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.classicCard(isDark),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.classicBorder(isDark)),
+          ),
+          child: Row(children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                  color: AppColors.navy,
+                  borderRadius: BorderRadius.circular(12)),
+              child: Center(
+                child: Text(name.isNotEmpty ? name[0].toUpperCase() : '?',
+                    style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.goldLight)),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(children: [
+                    Flexible(
+                      child: Text(name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.classicText(isDark))),
+                    ),
+                    if (v(lead['Platform']).isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      _platformChip(v(lead['Platform']), isDark),
+                    ],
+                    const SizedBox(width: 6),
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                          color: statusColor, shape: BoxShape.circle),
+                    ),
+                  ]),
+                  if (phone.isNotEmpty)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(phone,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.classicText2(isDark))),
+                      ),
+                    ),
+                  if (sub.isNotEmpty)
+                    Text(sub,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.classicHint(isDark))),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (phone.isNotEmpty) ...[
+              iconBtn(
+                  Icon(Icons.call_rounded,
+                      size: 18, color: AppColors.classicSuccess(isDark)),
+                  () => _launchTel(phone)),
+              const SizedBox(width: 6),
+              iconBtn(
+                  FaIcon(FontAwesomeIcons.whatsapp,
+                      size: 18, color: AppColors.classicSuccess(isDark)),
+                  () => _launchWa(phone)),
+              const SizedBox(width: 6),
+            ],
+            iconBtn(
+                Icon(Icons.chevron_left_rounded,
+                    size: 20, color: AppColors.classicGold(isDark)),
+                () => _openDetail(lead)),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Widget _buildInfoGrid(
-    List<(IconData, String, String)> cells,
+    List<(IconData, String, String, bool)> cells,
     bool isDark,
   ) {
     final rows = <Widget>[];
@@ -2530,8 +3049,8 @@ class _LeadsScreenState extends State<LeadsScreen> {
     );
   }
 
-  Widget _infoCell((IconData, String, String) cell, bool isDark) {
-    final (icon, label, value) = cell;
+  Widget _infoCell((IconData, String, String, bool) cell, bool isDark) {
+    final (icon, label, value, ltr) = cell;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2556,14 +3075,21 @@ class _LeadsScreenState extends State<LeadsScreen> {
                 ),
               ),
               const SizedBox(height: 2),
-              Text(
-                value,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.classicText(isDark),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Directionality(
+                  textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
+                  child: Text(
+                    value,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.start,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.classicText(isDark),
+                    ),
+                  ),
                 ),
               ),
             ],
