@@ -1653,10 +1653,11 @@ Widget _buildSummaryCards() {
   return Column(
     children: [
       SizedBox(
-        // ارتفاع متناسب مع مقياس خط الإعدادات حتى لا يفيض عند الخط الكبير
-        height: 196 *
+        // ارتفاع متناسب مع مقياس خط الإعدادات الفعلي حتى لا يفيض
+        // عند الخط الكبير (كان مقصوصًا عند 1.35 ففاض المحتوى)
+        height: 214 *
             (MediaQuery.textScalerOf(context).scale(14) / 14)
-                .clamp(1.0, 1.35),
+                .clamp(1.0, 1.9),
         child: PageView(
           controller: _summaryPageController,
           onPageChanged: (index) => setState(() => _currentSummaryPage = index),
@@ -1688,18 +1689,18 @@ _buildArtisticCard(
       Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _buildMiniStat('محتمل (Lead)', '${stats['leadCount'] ?? 0}', Colors.white), // ✅ أضفنا ده
-          _buildMiniStat('مهتم', '${stats['potentialCount'] ?? 0}', AppColors.goldLight),
-          _buildMiniStat('عالي الاهتمام', '${stats['highInterestCount'] ?? 0}', AppColors.errorLight),
+          Expanded(child: _buildMiniStat('محتمل (Lead)', '${stats['leadCount'] ?? 0}', Colors.white)),
+          Expanded(child: _buildMiniStat('مهتم', '${stats['potentialCount'] ?? 0}', AppColors.goldLight)),
+          Expanded(child: _buildMiniStat('عالي الاهتمام', '${stats['highInterestCount'] ?? 0}', AppColors.errorLight)),
         ],
       ),
-      const SizedBox(height: 12),
-      const Divider(color: Colors.white10),
+      const SizedBox(height: 8),
+      const Divider(color: Colors.white10, height: 12),
       Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _buildMiniStat('اليوم', '${stats['todayCount'] ?? 0}', AppColors.successLight),
-          _buildMiniStat('متأخرة', '${stats['overdueCount'] ?? 0}', AppColors.errorLight),
+          Expanded(child: _buildMiniStat('اليوم', '${stats['todayCount'] ?? 0}', AppColors.successLight)),
+          Expanded(child: _buildMiniStat('متأخرة', '${stats['overdueCount'] ?? 0}', AppColors.errorLight)),
         ],
       ),
     ],
@@ -1724,8 +1725,8 @@ _buildArtisticCard(
                           _platformIcon(_platformOf(_txt(s['name'])), 16, true),
                           const SizedBox(width: 8),
                           Expanded(child: Text(_platformOf(_txt(s['name'])).label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFF1EDE2), fontSize: 12))),
-                          const Spacer(),
-                          Text('${s['count']}', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                          const SizedBox(width: 8),
+                          FittedBox(fit: BoxFit.scaleDown, child: Text('${s['count']}', maxLines: 1, style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
                         ],
                       ),
                     )),
@@ -1744,11 +1745,11 @@ _buildArtisticCard(
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _buildMiniStat('مكسبة', '${stats['wonCount'] ?? 0}', Colors.white),
-                      _buildMiniStat('خسارة', '${stats['lostCount'] ?? 0}', Colors.white70),
+                      Expanded(child: _buildMiniStat('مكسبة', '${stats['wonCount'] ?? 0}', Colors.white)),
+                      Expanded(child: _buildMiniStat('خسارة', '${stats['lostCount'] ?? 0}', Colors.white70)),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 10),
                   _buildWinRateBar(stats['wonCount'] ?? 0, (stats['wonCount'] ?? 0) + (stats['lostCount'] ?? 0)),
                 ],
               ),
@@ -1770,9 +1771,9 @@ _buildArtisticCard(
             children: [
               const FaFaIcon(FontAwesomeIcons.rectangleAd, color: Colors.white70, size: 16),
               const SizedBox(width: 8),
-              Text(c['name'] ?? '', style: TextStyle(color: Colors.white, fontSize: 12)),
-              const Spacer(),
-              Text('${c['count']}', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              Expanded(child: Text(c['name'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontSize: 12))),
+              const SizedBox(width: 8),
+              FittedBox(fit: BoxFit.scaleDown, child: Text('${c['count']}', maxLines: 1, style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
             ],
           ),
         )),
@@ -1806,7 +1807,7 @@ Widget _buildArtisticCard({
   // الكاروسيل، حد ذهبي، عنوان كريمي وأيقونة ذهبية، خط ذهبي فاصل.
   return Container(
     margin: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-    padding: const EdgeInsets.all(18),
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
     decoration: BoxDecoration(
       gradient: const LinearGradient(
         colors: AppGradients.identityHeader,
@@ -1846,15 +1847,24 @@ Widget _buildArtisticCard({
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Container(
           width: 36,
           height: 3,
           decoration: BoxDecoration(
               color: AppColors.gold, borderRadius: BorderRadius.circular(2)),
         ),
-        const SizedBox(height: 14),
-        Expanded(child: content),
+        const SizedBox(height: 10),
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.topStart,
+            child: SizedBox(
+              width: MediaQuery.sizeOf(context).width * 0.93 - 64,
+              child: content,
+            ),
+          ),
+        ),
       ],
     ),
   );
@@ -1866,11 +1876,27 @@ Widget _buildRow(String label, String value, {bool isValueBold = false, Color va
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(color: Color(0xCCF1EDE2), fontSize: 13)),
-        if (isValueBold)
-          AmountText(value: value, size: 15, color: valueColor)
-        else
-          Text(value, style: TextStyle(color: valueColor, fontSize: 17, fontWeight: FontWeight.w900)),
+        Flexible(
+          child: Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Color(0xCCF1EDE2), fontSize: 13)),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerEnd,
+            child: isValueBold
+                ? AmountText(value: value, size: 15, color: valueColor)
+                : Text(value,
+                    maxLines: 1,
+                    style: TextStyle(
+                        color: valueColor,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900)),
+          ),
+        ),
       ],
     ),
   );
@@ -1878,9 +1904,24 @@ Widget _buildRow(String label, String value, {bool isValueBold = false, Color va
 
 Widget _buildMiniStat(String label, String value, Color color) {
   return Column(
+    mainAxisSize: MainAxisSize.min,
     children: [
-      Text(value, style: TextStyle(color: color, fontSize: 24, fontWeight: FontWeight.w900, height: 1.1)),
-      Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xB3F1EDE2), fontSize: 11)),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(value,
+            maxLines: 1,
+            style: TextStyle(
+                color: color,
+                fontSize: 24,
+                fontWeight: FontWeight.w900,
+                height: 1.1)),
+      ),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(label,
+            maxLines: 1,
+            style: const TextStyle(color: Color(0xB3F1EDE2), fontSize: 11)),
+      ),
     ],
   );
 }
@@ -1895,8 +1936,22 @@ Widget _buildWinRateBar(int won, int total) {
       Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text('نسبة النجاح', style: TextStyle(color: Colors.white70, fontSize: 12)),
-          Text('${(rate * 100).toStringAsFixed(1)}%', style: TextStyle(color: AppColors.success, fontSize: 13, fontWeight: FontWeight.bold)),
+          Flexible(
+            child: Text('نسبة النجاح',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: Colors.white70, fontSize: 12)),
+          ),
+          const SizedBox(width: 8),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('${(rate * 100).toStringAsFixed(1)}%',
+                maxLines: 1,
+                style: TextStyle(
+                    color: AppColors.success,
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold)),
+          ),
         ],
       ),
       const SizedBox(height: 8),
@@ -1916,6 +1971,54 @@ Widget _buildWinRateBar(int won, int total) {
     final stats = summary['stats'] ?? {};
     final name = _txt(stage['StageNameAr'] ?? stage['StageName']);
     int? v(dynamic x) => x == null ? null : int.tryParse(x.toString());
+    // عدد حقيقي لكل مرحلة إن أرسله الخادم أصلًا: في كائن المرحلة
+    // نفسه أو في تجميع مراحل داخل الملخص — قراءة فقط، لا اختراع.
+    for (final key in const [
+      'Count',
+      'count',
+      'OpportunityCount',
+      'opportunityCount',
+      'Total',
+      'total',
+      'TotalCount',
+      'totalCount',
+    ]) {
+      final own = v(stage[key]);
+      if (own != null) return own;
+    }
+    for (final source in [summary, stats]) {
+      for (final key in const [
+        'stageCounts',
+        'StageCounts',
+        'byStage',
+        'stages',
+        'Stages',
+      ]) {
+        final group = source[key];
+        if (group is Map) {
+          final byId = v(group['${stage['StageID']}'] ??
+              group[stage['StageID']] ??
+              group[name]);
+          if (byId != null) return byId;
+        } else if (group is List) {
+          for (final item in group) {
+            if (item is Map &&
+                ('${item['StageID'] ?? item['stageId']}' ==
+                        '${stage['StageID']}' ||
+                    _txt(item['StageNameAr'] ??
+                            item['StageName'] ??
+                            item['name']) ==
+                        name)) {
+              final found = v(item['Count'] ??
+                  item['count'] ??
+                  item['Total'] ??
+                  item['total']);
+              if (found != null) return found;
+            }
+          }
+        }
+      }
+    }
     if (name.contains('عالي')) return v(stats['highInterestCount']);
     if (name.contains('مهتم')) return v(stats['potentialCount']);
     if (name.contains('محتمل') || name.contains('جديد')) {
@@ -1999,7 +2102,7 @@ Widget _buildWinRateBar(int won, int total) {
                     ],
                   ),
                   const SizedBox(height: 3),
-                  Text(count == null ? '—' : '$count',
+                  Text(count == null ? '' : '$count',
                       maxLines: 1,
                       style: TextStyle(
                           fontSize: 16,
