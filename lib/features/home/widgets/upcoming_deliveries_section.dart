@@ -130,6 +130,7 @@ class _UpcomingDeliveriesSectionState
     // التصميم المعتمد يعرض ثلاث بطاقات ثم «عرض الكل» للباقي
     final items = _appointments.take(3).toList();
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -139,12 +140,12 @@ class _UpcomingDeliveriesSectionState
           trailing: InkWell(
             borderRadius: BorderRadius.circular(AppRadius.pill),
             onTap: () => _openTracking(context),
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
               child: Text(
                 'عرض الكل',
                 style: TextStyle(
-                  color: AppColors.goldDark,
+                  color: AppColors.classicGold(isDark),
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                 ),
@@ -191,7 +192,9 @@ class _UpcomingDeliveriesSectionState
     final Color chipColor;
     if (hasReadiness) {
       chipLabel = isReady ? 'جاهز للتسليم' : 'قيد التجهيز';
-      chipColor = isReady ? AppColors.success : AppColors.warning;
+      chipColor = isReady
+          ? AppColors.classicSuccess(isDark)
+          : AppColors.classicWarning(isDark);
     } else {
       final remaining = appt['RemainingQty'];
       final remainingText =
