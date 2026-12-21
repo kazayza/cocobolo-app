@@ -204,7 +204,9 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
   }
 
   Future<void> _loadTasks() async {
-    if (mounted) setState(() => _loading = true);
+    // إعادة الجلب مع وجود بيانات سابقة لا تخفي القائمة خلف مؤشر تحميل؛
+    // تبقى ظاهرة حتى تصل النتيجة، وعند الفشل يظهر شريط الخطأ فوقها.
+    if (mounted && _allTasks.isEmpty) setState(() => _loading = true);
     String? error;
     try {
       final res = await http.get(
@@ -389,9 +391,20 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
           if (_linkType != null && _linkId != null) 'linkedEntityId': _linkId,
         }),
       );
-      final data = jsonDecode(res.body);
-      ok = data['success'] == true;
-      _toast(data['message'] ?? (ok ? 'تم إرسال التكليف' : 'فشل'), ok: ok);
+      dynamic data;
+      try {
+        data = jsonDecode(res.body);
+      } catch (_) {
+        data = null;
+      }
+      ok =
+          (data is Map && data['success'] == true) ||
+          (data == null && (res.statusCode == 200 || res.statusCode == 201));
+      _toast(
+        (data is Map ? data['message'] : null) ??
+            (ok ? 'تم إرسال التكليف' : 'فشل'),
+        ok: ok,
+      );
       if (ok) {
         _descCtrl.clear();
         _selectedAssignedTo = null;
@@ -402,7 +415,29 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
         _linkIdCtrl.clear();
         _linkSearchCtrl.clear();
         _linkSearchResults = [];
+        // التكليف الجديد مُسند لموظف آخر غالبًا، فلا يظهر في تبويب
+        // «المطلوبة مني» الافتراضي وتبدو الصفحة فارغة بعد الإنشاء.
+        // الانتقال لتبويب «المرسلة مني» مع تصفير البحث وفلتر الحالة
+        // يضمن ظهوره فور إعادة الجلب.
+        if (mounted) {
+          setState(() {
+            _activeTab = 'created';
+            _statusFilter = 'open';
+            _searchText = '';
+            _searchCtrl.clear();
+          });
+        }
         await _loadTasks();
+        // إن لم تطابق بيانات الخادم اسم المنشئ مع اسم المستخدم فتبويب
+        // «المرسلة مني» يبقى فارغًا رغم وجود التكليف؛ عندها اعرض
+        // «كل التكليفات» للمخوّلين حتى لا تختفي النتيجة عن المنشئ.
+        if (mounted &&
+            _loadError == null &&
+            _createdByMe.isEmpty &&
+            _allTasks.isNotEmpty &&
+            _canCreateGeneralTasks) {
+          setState(() => _activeTab = 'all');
+        }
       }
     } catch (e) {
       _toast('خطأ: $e', ok: false);
