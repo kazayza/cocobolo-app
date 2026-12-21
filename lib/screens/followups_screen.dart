@@ -46,6 +46,7 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
   static const _prefsKey = 'followups_filters_v1';
 
   bool _loading = true;
+  bool _firstLoad = true;
   bool _busy = false;
   String? _loadError;
   bool _showSearch = false;
@@ -159,53 +160,24 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
         search: _searchCtrl.text.trim(),
         limit: 200,
       ),
-      FollowUpsService.getSummary(employeeId: _employeeId, source: _source),
+      FollowUpsService.getSummary(
+        employeeId: _employeeId,
+        source: _source,
+        search: _searchCtrl.text.trim(),
+      ),
     ]);
     if (!mounted) return;
     final data = results[0];
     final sum = results[1];
 
-    // ── FIX: منع تكرار نفس العميل مرتين في نفس التاريخ (Task + Opportunity) - مطابق بلازور TaskService ──
+    // كل عنصر يرجع من الخادم يُعرض كما هو: لا حذف بتكرار محلي
+    // (relatedId+تاريخ كان قد يبتلع عناصر حقيقية، خصوصًا عند
+    // relatedId صفري أو مكرر بين مهمة وفرصة وليد).
     List<dynamic> rawItems = (data['items'] as List?) ?? [];
-    final Map<String, Map<String, dynamic>> seen = {};
-    final List<dynamic> deduped = [];
-    for (final raw in rawItems) {
-      final item = raw is Map
-          ? Map<String, dynamic>.from(raw)
-          : <String, dynamic>{};
-      final relatedId = item['relatedId'] ?? item['RelatedId'];
-      final followUpDate = item['followUpDate'] ?? item['FollowUpDate'];
-      if (relatedId == null || followUpDate == null) {
-        deduped.add(item);
-        continue;
-      }
-      try {
-        final dt = DateTime.tryParse(followUpDate.toString());
-        final dateKey = dt == null
-            ? followUpDate.toString()
-            : DateFormat('yyyy-MM-dd').format(dt);
-        final key = '${relatedId}_$dateKey';
-        if (!seen.containsKey(key)) {
-          seen[key] = item;
-          deduped.add(item);
-        } else {
-          final existing = seen[key]!;
-          final existingType = '${existing['itemType'] ?? ''}';
-          final newType = '${item['itemType'] ?? ''}';
-          if (existingType == 'opportunity' &&
-              (newType == 'task' || newType == 'lead')) {
-            final idx = deduped.indexWhere(
-              (e) =>
-                  e is Map && (e['relatedId'] ?? e['RelatedId']) == relatedId,
-            );
-            if (idx != -1) deduped[idx] = item;
-            seen[key] = item;
-          }
-        }
-      } catch (_) {
-        deduped.add(item);
-      }
-    }
+    final List<dynamic> deduped = [
+      for (final raw in rawItems)
+        raw is Map ? Map<String, dynamic>.from(raw) : raw,
+    ];
 
     final total = sum.isNotEmpty
         ? sum
@@ -217,6 +189,29 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
       _loadError = data['error']?.toString();
       _loading = false;
     });
+
+    // اتساق القائمة مع الملخص: الملخص بلا نطاق ويعرض أعداد كل
+    // الفئات، بينما القائمة مقيدة بنطاق (افتراضي/محفوظ مثل «اليوم»).
+    // إن كانت القائمة فارغة بلا خطأ وبلا بحث والملخص يقول إن هناك
+    // بيانات، فالنطاق الحالي يخفيها: نعيد الجلب بنطاق «الكل» مرة
+    // واحدة حتى تظهر البيانات تحت الهيدر بدل فراغ مضلل.
+    final summaryTotal = total['total'] is int
+        ? total['total'] as int
+        : int.tryParse('${total['total']}') ?? 0;
+    final wasFirstLoad = _firstLoad;
+    _firstLoad = false;
+    if (wasFirstLoad &&
+        deduped.isEmpty &&
+        data['error'] == null &&
+        _searchCtrl.text.trim().isEmpty &&
+        (_scope != 'all' || _source != 'all') &&
+        summaryTotal > 0) {
+      setState(() {
+        _scope = 'all';
+        _source = 'all';
+      });
+      await _load();
+    }
   }
 
   int _kpi(String key) {
@@ -1098,12 +1093,24 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
         _source != 'all' ||
         _searchCtrl.text.trim().isNotEmpty ||
         (_canFilterAllEmployees && _employeeId != null);
+    final scopeLabel = _scopes
+        .firstWhere((s) => s.$1 == _scope, orElse: () => _scopes.last)
+        .$2;
+    final sourceLabel = switch (_source) {
+      'lead' => 'ليدز',
+      'client' => 'عملاء',
+      _ => 'الكل',
+    };
+    final filterDesc =
+        'النطاق: $scopeLabel • المصدر: $sourceLabel'
+        '${_canFilterAllEmployees ? ' • ${_empLabel()}' : ''}'
+        '${_searchCtrl.text.trim().isNotEmpty ? ' • بحث: ${_searchCtrl.text.trim()}' : ''}';
     return AppEmpty(
       icon: Icons.event_available_rounded,
       message: msg,
       hint: hasFilters
-          ? 'قد تكون البيانات موجودة خارج الفلتر الحالي'
-          : 'غيّر التبويب أو الفلتر لعرض المزيد',
+          ? 'الفلتر الحالي: $filterDesc\nقد تكون البيانات موجودة خارج هذا الفلتر'
+          : 'الفلتر الحالي: $filterDesc',
       onRefresh: hasFilters
           ? () {
               setState(() {
