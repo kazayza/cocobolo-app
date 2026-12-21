@@ -3125,72 +3125,77 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
           padding: EdgeInsets.zero,
           color: AppColors.classicCard(_isDark),
           onTap: () => _showTaskDetail(task),
-          // IntrinsicHeight يجعل ارتفاع الصف محدودًا بمحتواه قبل stretch
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // شريط الحالة على حافة الكرت (يمين RTL)
-                Container(width: 5, color: accent),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
-                                children: [
+          // بلا IntrinsicHeight: شبكة المعلومات LayoutBuilder، وLayoutBuilder
+          // لا يدعم الأبعاد الجوهرية فينهار تخطيط الكارت كليًا (بيانات
+          // موجودة ولا كروت). الشريط Positioned بارتفاع الكارت نفسه.
+          child: Stack(
+            children: [
+              PositionedDirectional(
+                start: 0,
+                top: 0,
+                bottom: 0,
+                width: 5,
+                child: Container(color: accent),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 5),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                StatusBadge(
+                                  label: _statusText(task['Status']),
+                                  color: color,
+                                ),
+                                StatusBadge(
+                                  label:
+                                      'أولوية ${_priorityText(task['Priority'])}',
+                                  color: _priorityColor(task['Priority']),
+                                  icon: Icons.flag_rounded,
+                                ),
+                                if (overdue)
                                   StatusBadge(
-                                    label: _statusText(task['Status']),
-                                    color: color,
+                                    label: 'متأخرة',
+                                    color: AppColors.classicError(_isDark),
+                                    icon: Icons.schedule_rounded,
                                   ),
-                                  StatusBadge(
-                                    label:
-                                        'أولوية ${_priorityText(task['Priority'])}',
-                                    color: _priorityColor(task['Priority']),
-                                    icon: Icons.flag_rounded,
-                                  ),
-                                  if (overdue)
-                                    StatusBadge(
-                                      label: 'متأخرة',
-                                      color: AppColors.classicError(_isDark),
-                                      icon: Icons.schedule_rounded,
-                                    ),
-                                ],
-                              ),
+                              ],
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          '${task['TaskDescription'] ?? 'مهمة عامة'}',
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: AppType.title,
-                            height: 1.45,
-                            color: AppColors.classicText(_isDark),
                           ),
-                        ),
-                        const SizedBox(height: 12),
-                        _infoGrid(task, linkedTappable: true),
-                        if (actions.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          _equalActionRow(actions),
                         ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        '${task['TaskDescription'] ?? 'مهمة عامة'}',
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: AppType.title,
+                          height: 1.45,
+                          color: AppColors.classicText(_isDark),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _infoGrid(task, linkedTappable: true),
+                      if (actions.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        _equalActionRow(actions),
                       ],
-                    ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
