@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
@@ -28,18 +27,23 @@ class AppSnackbar {
     Color? backgroundColor,
   }) {
     final messenger = ScaffoldMessenger.of(context);
+    final bg = backgroundColor ?? _bg(type);
+    // النص كحلي فوق الخلفيات الفاتحة (تحذير) وأبيض فوق الغامقة،
+    // والخط من ثيم الإعدادات لا مفروضًا.
+    final fg = bg.computeLuminance() > 0.30 ? AppColors.navy : Colors.white;
+    final base = Theme.of(context).textTheme.bodyMedium ?? const TextStyle();
     messenger.clearSnackBars();
     messenger.showSnackBar(
       SnackBar(
         content: Row(
           children: [
-            Icon(_icon(type), color: Colors.white, size: 18),
+            Icon(_icon(type), color: fg, size: 18),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 message,
-                style: GoogleFonts.cairo(
-                  color: Colors.white,
+                style: base.copyWith(
+                  color: fg,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
@@ -47,7 +51,7 @@ class AppSnackbar {
             ),
           ],
         ),
-        backgroundColor: backgroundColor ?? _bg(type),
+        backgroundColor: bg,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.all(AppRadius.md),
@@ -55,7 +59,11 @@ class AppSnackbar {
         duration: duration,
         action: actionLabel == null
             ? null
-            : SnackBarAction(label: actionLabel, onPressed: onAction ?? () {}),
+            : SnackBarAction(
+                label: actionLabel,
+                textColor: fg,
+                onPressed: onAction ?? () {},
+              ),
       ),
     );
   }
