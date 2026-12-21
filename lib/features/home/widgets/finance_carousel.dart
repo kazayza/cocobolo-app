@@ -126,7 +126,10 @@ class _FinanceCarouselState extends State<FinanceCarousel> {
             });
           },
           child: SizedBox(
-            height: 210,
+            // الارتفاع يكبر مع قياس خط الإعدادات/النظام حتى لا يفيض
+            // محتوى البطاقة (عنوان + إجمالي + إحصاءات) عند خط كبير.
+            height: 210 *
+                MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.35),
             child: PageView.builder(
               controller: _controller,
               itemCount: cards.length,
@@ -251,6 +254,8 @@ class _FinanceCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
@@ -483,14 +488,17 @@ class _MiniStat extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 3),
-            Text(
+            // القيمة تصغر بدل القص حتى لا يختفي رقم عند خط كبير
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
               value,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w800,
                 color: valueColor ?? AppColors.classicText(isDark),
+              ),
               ),
             ),
           ],
