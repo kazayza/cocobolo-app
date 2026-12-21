@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../services/app_colors.dart';
+import '../services/app_haptics.dart';
 import '../services/app_text_styles.dart';
 import '../services/design_tokens.dart';
 import '../services/icon_utils.dart';
@@ -1454,4 +1455,631 @@ InputDecoration inventoryInputDecoration(
     ),
     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
   );
+}
+
+/// ═══════════════════════════════════════════════════════════
+///  حقول الإدخال والبحث وصفوف القوائم الموحدة — بند مكتبة
+///  المكونات: جاهزة للتبني التدريجي في الشاشات، ولا تُفرض على
+///  أي شاشة قائمة. الهوية: كحلي #102139 وذهبي محدود #C8A95E
+///  على عاجي #F7F1E5 نهارًا، وكحلي #0B192B/#172B49 وذهبي
+///  فاتح #E1C477 ليلًا — كل الألوان من عائلة classic في
+///  [AppColors] بتباين صريح للوضعين. لا عائلة خط مفروضة في
+///  أي مكوّن هنا: الأنماط تُبنى على textTheme الثيم بـ copyWith
+///  فيرث كل مكوّن خط إعدادات المستخدم وحجمه كما هو.
+/// ═══════════════════════════════════════════════════════════
+
+/// زخرفة الحقول الموحدة — مصدر واحد لشكل [AppTextField]
+/// و[AppSearchField]: تعبئة داخلية هادئة، حدّ بيج نهارًا وذهبي
+/// شعري ليلًا، وتركيز ذهبي واضح، وخطأ بلون الحالة الليلي/النهاري.
+InputDecoration _appFieldDecoration(
+  BuildContext context, {
+  String? label,
+  String? hint,
+  String? helperText,
+  String? errorText,
+  IconData? prefixIcon,
+  Widget? suffixIcon,
+  bool enabled = true,
+  double radius = AppRadius.md,
+  Color? fillColor,
+  EdgeInsetsGeometry contentPadding = const EdgeInsets.symmetric(
+    horizontal: AppSpacing.md,
+    vertical: 14,
+  ),
+}) {
+  final theme = Theme.of(context);
+  final isDark = theme.brightness == Brightness.dark;
+  final base = theme.textTheme.bodyMedium ?? const TextStyle();
+
+  OutlineInputBorder border(Color color, [double width = 1]) =>
+      OutlineInputBorder(
+        borderRadius: AppRadius.all(radius),
+        borderSide: BorderSide(color: color, width: width),
+      );
+
+  final error = AppColors.classicError(isDark);
+  return InputDecoration(
+    labelText: label,
+    hintText: hint,
+    helperText: helperText,
+    errorText: errorText,
+    // التسمية العائمة ذهبية عميقة نهارًا وشامبين ليلًا حتى تُقرأ
+    // فوق التعبئة في الوضعين، والتلميح بلون التلميح المعتمد.
+    labelStyle: base.copyWith(
+      fontSize: 13.5,
+      fontWeight: FontWeight.w600,
+      color: AppColors.classicText2(isDark),
+    ),
+    floatingLabelStyle: base.copyWith(
+      fontSize: 13,
+      fontWeight: FontWeight.w700,
+      color: AppColors.classicGold(isDark),
+    ),
+    hintStyle: base.copyWith(
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+      color: AppColors.classicHint(isDark),
+    ),
+    helperStyle: base.copyWith(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w500,
+      color: AppColors.classicText2(isDark),
+    ),
+    errorStyle: base.copyWith(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w600,
+      color: error,
+    ),
+    counterStyle: base.copyWith(
+      fontSize: 11,
+      color: AppColors.classicHint(isDark),
+    ),
+    prefixIcon: prefixIcon == null
+        ? null
+        : Icon(
+            prefixIcon,
+            size: 20,
+            color: enabled
+                ? AppColors.classicGold(isDark)
+                : AppColors.classicHint(isDark),
+          ),
+    prefixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+    suffixIcon: suffixIcon,
+    suffixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+    filled: true,
+    fillColor: (fillColor ?? AppColors.classicInner(isDark)).withValues(
+      alpha: enabled ? 1 : 0.55,
+    ),
+    border: border(AppColors.classicBorder(isDark)),
+    enabledBorder: border(AppColors.classicBorder(isDark)),
+    disabledBorder: border(
+      AppColors.classicBorder(isDark).withValues(alpha: 0.6),
+    ),
+    focusedBorder: border(isDark ? AppColors.goldLight : AppColors.gold, 1.4),
+    errorBorder: border(error.withValues(alpha: 0.7)),
+    focusedErrorBorder: border(error, 1.4),
+    contentPadding: contentPadding,
+  );
+}
+
+/// حقل نص موحد لكل نماذج التطبيق — بديل جاهز عن أي TextField
+/// مزيّن يدويًا في الشاشات، بنفس الهوية وخط الإعدادات.
+///
+/// يدعم التحقق ([validator]) داخل Form، وزر إظهار/إخفاء تلقائي
+/// عند [obscureText] (يُلغى بـ [showVisibilityToggle] = false،
+/// وإذا مُرّر [suffixIcon] ظهر بجانبه)، ونجمة الحقل المطلوب
+/// بـ [required]. مرن عند خط كبير: الارتفاع ينمو مع قياس النص
+/// ولا يوجد ارتفاع ثابت يقتطع التسمية أو النص.
+///
+/// ```dart
+/// AppTextField(
+///   controller: nameController,
+///   label: 'اسم العميل',
+///   hint: 'اكتب الاسم بالكامل',
+///   prefixIcon: Icons.person_rounded,
+///   required: true,
+///   validator: (v) => (v == null || v.trim().isEmpty) ? 'مطلوب' : null,
+/// )
+/// ```
+class AppTextField extends StatefulWidget {
+  final TextEditingController? controller;
+  final String? initialValue;
+  final FocusNode? focusNode;
+  final String? label;
+  final String? hint;
+  final String? helperText;
+  final String? errorText;
+  final IconData? prefixIcon;
+  final Widget? suffixIcon;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final TextDirection? textDirection;
+  final bool obscureText;
+  final bool showVisibilityToggle;
+  final bool enabled;
+  final bool readOnly;
+  final bool required;
+  final int? maxLines;
+  final int? minLines;
+  final int? maxLength;
+  final String? Function(String?)? validator;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onFieldSubmitted;
+  final VoidCallback? onTap;
+  final List<TextInputFormatter>? inputFormatters;
+  final Iterable<String>? autofillHints;
+  final bool autocorrect;
+  final bool enableSuggestions;
+
+  const AppTextField({
+    super.key,
+    this.controller,
+    this.initialValue,
+    this.focusNode,
+    this.label,
+    this.hint,
+    this.helperText,
+    this.errorText,
+    this.prefixIcon,
+    this.suffixIcon,
+    this.keyboardType,
+    this.textInputAction,
+    this.textDirection,
+    this.obscureText = false,
+    this.showVisibilityToggle = true,
+    this.enabled = true,
+    this.readOnly = false,
+    this.required = false,
+    this.maxLines = 1,
+    this.minLines,
+    this.maxLength,
+    this.validator,
+    this.onChanged,
+    this.onFieldSubmitted,
+    this.onTap,
+    this.inputFormatters,
+    this.autofillHints,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
+  });
+
+  @override
+  State<AppTextField> createState() => _AppTextFieldState();
+}
+
+class _AppTextFieldState extends State<AppTextField> {
+  late bool _obscured = widget.obscureText;
+
+  @override
+  void didUpdateWidget(AppTextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.obscureText != oldWidget.obscureText) {
+      _obscured = widget.obscureText;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final base = theme.textTheme.bodyMedium ?? const TextStyle();
+
+    Widget? suffix = widget.suffixIcon;
+    if (widget.obscureText && widget.showVisibilityToggle) {
+      final toggle = IconButton(
+        tooltip: _obscured ? 'إظهار كلمة المرور' : 'إخفاء كلمة المرور',
+        icon: Icon(
+          _obscured ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+          size: 20,
+          color: AppColors.classicText2(isDark),
+        ),
+        onPressed: widget.enabled
+            ? () {
+                AppHaptics.selection();
+                setState(() => _obscured = !_obscured);
+              }
+            : null,
+      );
+      suffix = suffix == null
+          ? toggle
+          : Row(mainAxisSize: MainAxisSize.min, children: [suffix, toggle]);
+    }
+
+    return TextFormField(
+      controller: widget.controller,
+      initialValue: widget.initialValue,
+      focusNode: widget.focusNode,
+      enabled: widget.enabled,
+      readOnly: widget.readOnly,
+      obscureText: _obscured,
+      keyboardType: widget.keyboardType,
+      textInputAction: widget.textInputAction,
+      textDirection: widget.textDirection,
+      maxLines: widget.obscureText ? 1 : widget.maxLines,
+      minLines: widget.minLines,
+      maxLength: widget.maxLength,
+      validator: widget.validator,
+      onChanged: widget.onChanged,
+      onFieldSubmitted: widget.onFieldSubmitted,
+      onTap: widget.onTap,
+      inputFormatters: widget.inputFormatters,
+      autofillHints: widget.autofillHints,
+      autocorrect: widget.autocorrect,
+      enableSuggestions: widget.enableSuggestions,
+      textAlignVertical: (widget.maxLines ?? 1) > 1
+          ? TextAlignVertical.top
+          : TextAlignVertical.center,
+      cursorColor: AppColors.classicGold(isDark),
+      style: base.copyWith(
+        fontSize: 14.5,
+        fontWeight: FontWeight.w600,
+        color: widget.enabled
+            ? AppColors.classicText(isDark)
+            : AppColors.classicText2(isDark),
+      ),
+      decoration: _appFieldDecoration(
+        context,
+        label: widget.label == null
+            ? null
+            : (widget.required ? '${widget.label} *' : widget.label),
+        hint: widget.hint,
+        helperText: widget.helperText,
+        errorText: widget.errorText,
+        prefixIcon: widget.prefixIcon,
+        suffixIcon: suffix,
+        enabled: widget.enabled,
+      ),
+    );
+  }
+}
+
+/// حقل بحث موحد — نفس لغة بحث الرئيسية والليدز والفرص: سطح
+/// أبيض نهارًا وكحلي بطاقة ليلًا فوق خلفية الشاشة، أيقونة بحث
+/// ذهبية، وزر مسح يظهر فقط عند وجود نص ويمسح دون إغلاق لوحة
+/// المفاتيح. الاهتزاز عند المسح يحترم مفتاح «الاهتزاز عند
+/// اللمس» في الإعدادات عبر [AppHaptics].
+///
+/// بدون [controller] يدير الحقل نصّه داخليًا ويُبلّغ بـ
+/// [onChanged] فقط. [trailing] عنصر اختياري داخل الحقل بعد زر
+/// المسح (زر فلترة مثلًا) — الشاشة تبقى مالكة لمنطقه.
+///
+/// ```dart
+/// AppSearchField(
+///   controller: searchController,
+///   hint: 'ابحث بالاسم أو رقم الهاتف...',
+///   onChanged: (q) => setState(() => _query = q),
+/// )
+/// ```
+class AppSearchField extends StatefulWidget {
+  final TextEditingController? controller;
+  final String hint;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final VoidCallback? onClear;
+  final Widget? trailing;
+  final bool autofocus;
+  final bool enabled;
+  final double radius;
+
+  const AppSearchField({
+    super.key,
+    this.controller,
+    this.hint = 'ابحث...',
+    this.onChanged,
+    this.onSubmitted,
+    this.onClear,
+    this.trailing,
+    this.autofocus = false,
+    this.enabled = true,
+    this.radius = AppRadius.pill,
+  });
+
+  @override
+  State<AppSearchField> createState() => _AppSearchFieldState();
+}
+
+class _AppSearchFieldState extends State<AppSearchField> {
+  TextEditingController? _ownController;
+  bool _hasText = false;
+
+  TextEditingController get _controller =>
+      widget.controller ?? (_ownController ??= TextEditingController());
+
+  @override
+  void initState() {
+    super.initState();
+    _hasText = _controller.text.isNotEmpty;
+    _controller.addListener(_syncHasText);
+  }
+
+  @override
+  void didUpdateWidget(AppSearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) {
+      (oldWidget.controller ?? _ownController)?.removeListener(_syncHasText);
+      _hasText = _controller.text.isNotEmpty;
+      _controller.addListener(_syncHasText);
+    }
+  }
+
+  @override
+  void dispose() {
+    (widget.controller ?? _ownController)?.removeListener(_syncHasText);
+    _ownController?.dispose();
+    super.dispose();
+  }
+
+  void _syncHasText() {
+    final has = _controller.text.isNotEmpty;
+    if (has != _hasText && mounted) setState(() => _hasText = has);
+  }
+
+  void _clear() {
+    AppHaptics.selection();
+    _controller.clear();
+    widget.onChanged?.call('');
+    widget.onClear?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final base = theme.textTheme.bodyMedium ?? const TextStyle();
+
+    final suffixChildren = <Widget>[
+      if (_hasText && widget.enabled)
+        IconButton(
+          tooltip: 'مسح البحث',
+          icon: Icon(
+            Icons.close_rounded,
+            size: 18,
+            color: AppColors.classicText2(isDark),
+          ),
+          onPressed: _clear,
+        ),
+      if (widget.trailing != null) widget.trailing!,
+    ];
+
+    return TextField(
+      controller: _controller,
+      enabled: widget.enabled,
+      autofocus: widget.autofocus,
+      textInputAction: TextInputAction.search,
+      onChanged: widget.onChanged,
+      onSubmitted: widget.onSubmitted,
+      cursorColor: AppColors.classicGold(isDark),
+      style: base.copyWith(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: widget.enabled
+            ? AppColors.classicText(isDark)
+            : AppColors.classicText2(isDark),
+      ),
+      decoration: _appFieldDecoration(
+        context,
+        hint: widget.hint,
+        prefixIcon: Icons.search_rounded,
+        suffixIcon: suffixChildren.isEmpty
+            ? null
+            : Row(mainAxisSize: MainAxisSize.min, children: suffixChildren),
+        enabled: widget.enabled,
+        radius: widget.radius,
+        // البحث يجلس فوق خلفية الشاشة لا داخل بطاقة: سطح البطاقة
+        // الأبيض/الكحلي يفصله عن العاجي/الخلفية الداكنة.
+        fillColor: AppColors.classicCard(isDark),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: 13,
+        ),
+      ),
+    );
+  }
+}
+
+/// صف قائمة موحد — بطاقة بيضاء/كحلية بحدّ الهوية، أيقونة في
+/// بلاطة هادئة، عنوان ووصف، وطرف اختياري. بديل جاهز عن صفوف
+/// القوائم المزيّنة يدويًا (إعدادات، قوائم اختيار، نتائج بحث).
+///
+/// [leading] يلغي بلاطة [leadingIcon] إن مُرّر (صورة عضو مثلًا).
+/// [trailing] لأي عنصر طرفي ([StatusBadge] أو مفتاح تبديل)،
+/// و[trailingText] لقيمة نصية قصيرة تُقتطع بنقاط عند الضيق،
+/// و[showChevron] لسهم الانتقال. [selected] يبرز الصف بحدّ
+/// ذهبي وتعبئة ذهبية خفيفة. اللمس يهتز عبر [AppHaptics] فيحترم
+/// مفتاح الإعدادات، و[enabled] = false يعطّل اللمس ويخفت الصف.
+///
+/// مرن عند خط كبير/عرض ضيق: العنوان والوصف مرنان ويُقتطعان
+/// بنقاط بدل كسر التخطيط، وارتفاع الصف ينمو مع قياس النص.
+///
+/// ```dart
+/// AppListTile(
+///   leadingIcon: Icons.person_rounded,
+///   title: 'العملاء',
+///   subtitle: 'كل العملاء المسجلين',
+///   showChevron: true,
+///   onTap: () {},
+/// )
+/// ```
+class AppListTile extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final IconData? leadingIcon;
+  final Widget? leading;
+  final Color? accentColor;
+  final Widget? trailing;
+  final String? trailingText;
+  final bool showChevron;
+  final bool selected;
+  final bool enabled;
+  final bool dense;
+  final int titleMaxLines;
+  final int subtitleMaxLines;
+  final VoidCallback? onTap;
+
+  const AppListTile({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leadingIcon,
+    this.leading,
+    this.accentColor,
+    this.trailing,
+    this.trailingText,
+    this.showChevron = false,
+    this.selected = false,
+    this.enabled = true,
+    this.dense = false,
+    this.titleMaxLines = 1,
+    this.subtitleMaxLines = 2,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final base = theme.textTheme.bodyMedium ?? const TextStyle();
+    final accent = accentColor;
+
+    final fill = selected
+        ? Color.alphaBlend(
+            AppColors.gold.withValues(alpha: isDark ? 0.16 : 0.10),
+            AppColors.classicCard(isDark),
+          )
+        : AppColors.classicCard(isDark);
+
+    Widget? leadingWidget = leading;
+    if (leadingWidget == null && leadingIcon != null) {
+      leadingWidget = Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          color: accent != null
+              ? accent.withValues(alpha: isDark ? 0.20 : 0.10)
+              : (isDark
+                    ? AppColors.gold.withValues(alpha: 0.14)
+                    : AppColors.navy.withValues(alpha: 0.07)),
+          borderRadius: AppRadius.all(AppRadius.sm),
+        ),
+        child: Icon(
+          leadingIcon,
+          size: 21,
+          color: accent ?? (isDark ? AppColors.goldLight : AppColors.navy),
+        ),
+      );
+    }
+
+    final row = Row(
+      children: [
+        if (leadingWidget != null) ...[
+          leadingWidget,
+          const SizedBox(width: AppSpacing.md),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                maxLines: titleMaxLines,
+                overflow: TextOverflow.ellipsis,
+                style: base.copyWith(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.classicText(isDark),
+                ),
+              ),
+              if (subtitle != null && subtitle!.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  subtitle!,
+                  maxLines: subtitleMaxLines,
+                  overflow: TextOverflow.ellipsis,
+                  style: base.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.classicText2(isDark),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (trailingText != null) ...[
+          const SizedBox(width: AppSpacing.sm),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 110),
+            child: Text(
+              trailingText!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: base.copyWith(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.classicText2(isDark),
+              ),
+            ),
+          ),
+        ],
+        if (trailing != null) ...[
+          const SizedBox(width: AppSpacing.sm),
+          trailing!,
+        ],
+        if (showChevron) ...[
+          const SizedBox(width: AppSpacing.xs),
+          Icon(
+            // التطبيق عربي RTL: الانتقال للأمام نحو اليسار.
+            Icons.chevron_left_rounded,
+            size: 20,
+            color: AppColors.classicHint(isDark),
+          ),
+        ],
+      ],
+    );
+
+    final tile = Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: dense ? 10 : 14,
+      ),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: AppRadius.all(AppRadius.lg),
+        border: Border.all(
+          color: selected
+              ? (isDark ? AppColors.goldLight : AppColors.gold)
+              : AppColors.classicBorder(isDark),
+          width: selected ? 1.4 : 1,
+        ),
+      ),
+      child: row,
+    );
+
+    final tappable = onTap != null && enabled;
+    Widget result = tile;
+    if (tappable) {
+      result = Material(
+        color: Colors.transparent,
+        borderRadius: AppRadius.all(AppRadius.lg),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: AppRadius.all(AppRadius.lg),
+          onTap: () {
+            AppHaptics.tap();
+            onTap!();
+          },
+          child: tile,
+        ),
+      );
+    }
+    if (!enabled) result = Opacity(opacity: 0.55, child: result);
+    return Semantics(
+      button: tappable,
+      selected: selected,
+      enabled: enabled,
+      label: subtitle == null ? title : '$title، $subtitle',
+      child: result,
+    );
+  }
 }
