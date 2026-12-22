@@ -1,21 +1,23 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+
 import '../../../services/app_colors.dart';
 import '../../../services/design_tokens.dart';
 import '../../../widgets/design_kit.dart';
 import '../../../models/dashboard_model.dart';
 import 'crm_section_header.dart';
 
+/// أنواع الإعلانات (الحملات) — هوية كحلي #102139 / عاجي #F7F1E5 /
+/// ذهبي محدود #C8A95E (AppColors.classic*). صفوف بترتيبها كما هي،
+/// شريط تحويل متناسب، وكل بيانات الحملة في شبكة موسومة (الفارغ
+/// مخفي)، وأيقونة المنصة في بلاطتها بجانب شريط التحويل لا بجانب
+/// الاسم. الخط من إعدادات المستخدم.
 class CrmAdTypes extends StatefulWidget {
   final List<AdTypeItem> adTypes;
   final bool isDark;
 
-  const CrmAdTypes({
-    super.key,
-    required this.adTypes,
-    required this.isDark,
-  });
+  const CrmAdTypes({super.key, required this.adTypes, required this.isDark});
 
   @override
   State<CrmAdTypes> createState() => _CrmAdTypesState();
@@ -24,12 +26,22 @@ class CrmAdTypes extends StatefulWidget {
 class _CrmAdTypesState extends State<CrmAdTypes> {
   int? _selectedIndex;
 
+  bool get _dark => widget.isDark;
+
   @override
   Widget build(BuildContext context) {
     if (widget.adTypes.isEmpty) return const SizedBox.shrink();
 
-    final totalOpportunities =
-        widget.adTypes.fold<int>(0, (sum, a) => sum + a.total);
+    final totalOpportunities = widget.adTypes.fold<int>(
+      0,
+      (sum, a) => sum + a.total,
+    );
+    final bestConversion = widget.adTypes.reduce(
+      (a, b) => a.conversionRate > b.conversionRate ? a : b,
+    );
+    final highestRevenue = widget.adTypes.reduce(
+      (a, b) => a.actualRevenue > b.actualRevenue ? a : b,
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -41,413 +53,523 @@ class _CrmAdTypesState extends State<CrmAdTypes> {
             CrmSectionHeader(
               title: 'أنواع الإعلانات',
               icon: Icons.campaign_rounded,
-              iconColor: AppCharts.series(3),
+              iconColor: AppColors.classicGold(_dark),
               subtitle:
-                  '$totalOpportunities فرصة من ${widget.adTypes.length} حملات',
-              isDark: widget.isDark,
+                  '${_group(totalOpportunities)} فرصة من ${widget.adTypes.length} حملات',
+              isDark: _dark,
             ),
-
-            // === الجدول ===
-            _buildHeader(),
-            const SizedBox(height: 8),
-
-            ...widget.adTypes.asMap().entries.map((entry) {
-              final index = entry.key;
-              final item = entry.value;
-              return _buildAdTypeRow(item, totalOpportunities, index);
-            }),
-
-            const SizedBox(height: 12),
-
-            // === تفاصيل الحملة المختارة ===
-            if (_selectedIndex != null)
-              _buildSelectedDetails(widget.adTypes[_selectedIndex!]),
-
-            if (_selectedIndex != null) const SizedBox(height: 12),
-
-            // === أفضل حملة ===
-            _buildBestCampaign(),
+            ...widget.adTypes.asMap().entries.map(
+              (entry) => _adTypeRow(
+                entry.value,
+                entry.key,
+                isBestConversion:
+                    bestConversion.conversionRate > 0 &&
+                    entry.value.adTypeId == bestConversion.adTypeId,
+                isHighestRevenue:
+                    highestRevenue.actualRevenue > 0 &&
+                    entry.value.adTypeId == highestRevenue.adTypeId,
+              ),
+            ),
+            const SizedBox(height: 4),
+            _bestCampaign(bestConversion, highestRevenue),
           ],
         ),
       ),
     ).animate().fadeIn(duration: 500.ms, delay: 350.ms);
   }
 
-  // === Header الجدول ===
-  Widget _buildHeader() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-      decoration: BoxDecoration(
-        color: widget.isDark
-            ? Colors.white.withOpacity(0.05)
-            : AppColors.lightBackground,
-        borderRadius: AppRadius.all(AppRadius.xs),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 3,
-            child: Text(
-              'الحملة',
-              style: GoogleFonts.cairo(
-                color: AppColors.textHint(widget.isDark),
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          _headerCell('الفرص'),
-          _headerCell('مكسبة'),
-          _headerCell('تحويل'),
-          _headerCell('إيراد'),
-        ],
-      ),
-    );
-  }
-
-  Widget _headerCell(String label) {
-    return Expanded(
-      flex: 2,
-      child: Text(
-        label,
-        style: GoogleFonts.cairo(
-          color: AppColors.textHint(widget.isDark),
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-        ),
-        textAlign: TextAlign.center,
-      ),
-    );
-  }
-
   // === صف حملة واحدة ===
-  Widget _buildAdTypeRow(AdTypeItem item, int total, int index) {
-    final percentage = total > 0 ? (item.total / total) : 0.0;
-    final barColor = _getAdTypeColor(index);
+  Widget _adTypeRow(
+    AdTypeItem item,
+    int index, {
+    required bool isBestConversion,
+    required bool isHighestRevenue,
+  }) {
     final isSelected = _selectedIndex == index;
+    final gold = AppColors.classicGold(_dark);
 
     return GestureDetector(
-      onTap: () {
-        setState(() {
-          _selectedIndex = _selectedIndex == index ? null : index;
-        });
-      },
+      onTap: () => setState(
+        () => _selectedIndex = _selectedIndex == index ? null : index,
+      ),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 250),
-        margin: const EdgeInsets.symmetric(vertical: 2),
-        padding: EdgeInsets.symmetric(
-            horizontal: isSelected ? 8 : 4, vertical: isSelected ? 8 : 6),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: isSelected
-              ? barColor.withOpacity(widget.isDark ? 0.1 : 0.05)
-              : Colors.transparent,
-          borderRadius: AppRadius.all(AppRadius.sm),
-          border: isSelected
-              ? Border.all(color: barColor.withOpacity(0.3))
-              : null,
+              ? AppColors.gold.withValues(alpha: _dark ? 0.12 : 0.08)
+              : (_dark
+                    ? AppColors.classicDarkCard
+                    : AppColors.classicLightCard),
+          borderRadius: AppRadius.all(AppRadius.md),
+          border: Border.all(
+            color: isSelected
+                ? AppColors.gold.withValues(alpha: 0.65)
+                : AppColors.classicBorder(_dark),
+            width: isSelected ? 1.4 : 1,
+          ),
         ),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // اسم الحملة مع indicator
+                _rankBadge(index),
+                const SizedBox(width: 10),
                 Expanded(
-                  flex: 3,
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        width: 4,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: barColor,
-                          borderRadius: BorderRadius.circular(2),
+                      Text(
+                        item.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.classicText(_dark),
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          height: 1.25,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          item.name,
-                          style: GoogleFonts.cairo(
-                            color: isSelected
-                                ? barColor
-                                : AppColors.text(widget.isDark),
-                            fontSize: 11,
-                            fontWeight:
-                                isSelected ? FontWeight.bold : FontWeight.w600,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                      if (isBestConversion || isHighestRevenue) ...[
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            if (isBestConversion)
+                              _badge(
+                                Icons.emoji_events_rounded,
+                                'أفضل تحويل',
+                                filled: true,
+                              ),
+                            if (isHighestRevenue)
+                              _badge(
+                                Icons.payments_rounded,
+                                'أعلى إيراد',
+                                filled: false,
+                              ),
+                          ],
                         ),
-                      ),
+                      ],
                     ],
-                  ),
-                ),
-
-                // الفرص
-                Expanded(
-                  flex: 2,
-                  child: Text(
-                    '${item.total}',
-                    style: GoogleFonts.cairo(
-                      color: AppColors.text(widget.isDark),
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-
-                // مكسبة
-                Expanded(
-                  flex: 2,
-                  child: Text(
-                    '${item.won}',
-                    style: GoogleFonts.cairo(
-                      color: AppColors.successLight,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-
-                // تحويل
-                Expanded(
-                  flex: 2,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: _getConversionColor(item.conversionRate)
-                          .withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      '${item.conversionRate.toStringAsFixed(0)}%',
-                      style: GoogleFonts.cairo(
-                        color: _getConversionColor(item.conversionRate),
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ),
-
-                // إيراد
-                Expanded(
-                  flex: 2,
-                  child: AmountText(
-                    value: _formatCurrency(item.actualRevenue),
-                    size: 10,
-                    color: item.actualRevenue > 0
-                        ? AppColors.successLight
-                        : AppColors.textHint(widget.isDark),
                   ),
                 ),
               ],
             ),
-
-            // بار النسبة
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Stack(
-                children: [
-                  Container(
-                    height: 3,
-                    decoration: BoxDecoration(
-                      color: barColor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  FractionallySizedBox(
-                    widthFactor: percentage.clamp(0.02, 1.0),
-                    child: Container(
-                      height: 3,
-                      decoration: BoxDecoration(
-                        color: barColor,
-                        borderRadius: BorderRadius.circular(2),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'نسبة التحويل',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppColors.classicHint(_dark),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${item.conversionRate.toStringAsFixed(0)}%',
+                            style: TextStyle(
+                              color: isBestConversion
+                                  ? gold
+                                  : (_dark
+                                        ? AppColors.classicText(_dark)
+                                        : AppColors.navy),
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
+                      const SizedBox(height: 6),
+                      _conversionBar(
+                        item.conversionRate,
+                        goldBar: isBestConversion,
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-
-            if (!isSelected && index < widget.adTypes.length - 1)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Divider(
-                  color: AppColors.divider(widget.isDark),
-                  height: 1,
                 ),
-              ),
+                const SizedBox(width: 12),
+                _brandTile(item.name),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _dataGrid([
+              _Cell('الفرص', _group(item.total)),
+              if (item.won > 0)
+                _Cell(
+                  'مكسبة',
+                  _group(item.won),
+                  color: AppColors.classicSuccess(_dark),
+                ),
+              if (item.lost > 0)
+                _Cell(
+                  'خاسرة',
+                  _group(item.lost),
+                  color: AppColors.classicError(_dark),
+                ),
+              if (item.actualRevenue > 0)
+                _Cell(
+                  'الإيراد الفعلي',
+                  _money(item.actualRevenue),
+                  color: gold,
+                ),
+              if (item.won > 0 && item.actualRevenue > 0)
+                _Cell(
+                  'متوسط الصفقة',
+                  _money(item.actualRevenue / item.won),
+                  color: gold,
+                ),
+            ]),
           ],
         ),
       ),
-    ).animate()
-        .fadeIn(delay: Duration(milliseconds: 80 * index), duration: 400.ms);
+    ).animate().fadeIn(
+      delay: Duration(milliseconds: 80 * index),
+      duration: 400.ms,
+    );
   }
 
-  // === تفاصيل الحملة المختارة ===
-  Widget _buildSelectedDetails(AdTypeItem item) {
-    final barColor = _getAdTypeColor(
-        widget.adTypes.indexWhere((a) => a.adTypeId == item.adTypeId));
+  Widget _rankBadge(int index) {
+    final first = index == 0;
+    return Container(
+      width: 28,
+      height: 28,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: first ? AppColors.gold : AppColors.classicInner(_dark),
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: first ? AppColors.gold : AppColors.classicBorder(_dark),
+        ),
+      ),
+      child: Text(
+        '${index + 1}',
+        style: TextStyle(
+          color: first ? AppColors.navy : AppColors.classicText2(_dark),
+          fontSize: 13,
+          fontWeight: FontWeight.w800,
+          height: 1,
+        ),
+      ),
+    );
+  }
 
+  Widget _badge(IconData icon, String label, {required bool filled}) {
+    final bg = filled
+        ? AppColors.gold
+        : (_dark ? AppColors.classicDarkInner : AppColors.navy);
+    final fg = filled
+        ? AppColors.navy
+        : (_dark ? AppColors.classicGoldChampagne : AppColors.classicLightBg);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: filled
+            ? null
+            : Border.all(
+                color: AppColors.gold.withValues(alpha: _dark ? 0.55 : 0.0),
+              ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: fg),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(
+              color: fg,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              height: 1.1,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _conversionBar(double rate, {required bool goldBar}) {
+    final factor = (rate / 100).clamp(0.0, 1.0);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: Stack(
+        children: [
+          Container(height: 9, color: AppColors.classicInner(_dark)),
+          FractionallySizedBox(
+            alignment: AlignmentDirectional.centerStart,
+            widthFactor: factor == 0 ? 0.0 : factor.clamp(0.03, 1.0),
+            child: Container(
+              height: 9,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: goldBar
+                      ? AppColors.classicGoldGradient(_dark)
+                      : (_dark
+                            ? [
+                                AppColors.classicInfo(true),
+                                AppColors.classicGoldChampagne,
+                              ]
+                            : [AppColors.navy, AppColors.navyLight]),
+                ),
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // === شبكة بيانات موسومة — آمنة عند خط 1.6 وعرض 360 ===
+  Widget _dataGrid(List<_Cell> cells) {
+    if (cells.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cols = cells.length < 3 ? cells.length : 3;
+        final cellWidth = (constraints.maxWidth - 8 * (cols - 1)) / cols;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: cells.map((cell) {
+            return SizedBox(
+              width: cellWidth,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.classicInner(_dark)
+                      .withValues(alpha: _dark ? 0.65 : 0.75),
+                  borderRadius: AppRadius.all(AppRadius.sm),
+                  border: Border.all(
+                    color: AppColors.classicBorder(_dark)
+                        .withValues(alpha: 0.7),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      cell.label,
+                      style: TextStyle(
+                        color: AppColors.classicHint(_dark),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.25,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        cell.value,
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: cell.color ?? AppColors.classicText(_dark),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          height: 1.2,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }).toList(),
+        );
+      },
+    );
+  }
+
+  // === أفضل حملة / أعلى إيراد ===
+  Widget _bestCampaign(AdTypeItem best, AdTypeItem highestRevenue) {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            barColor.withOpacity(widget.isDark ? 0.12 : 0.06),
-            barColor.withOpacity(widget.isDark ? 0.04 : 0.02),
-          ],
-        ),
+        color: AppColors.classicInner(_dark)
+            .withValues(alpha: _dark ? 0.5 : 0.6),
         borderRadius: AppRadius.all(AppRadius.sm),
-        border: Border.all(color: barColor.withOpacity(0.3)),
+        border: Border.all(color: AppColors.classicBorder(_dark)),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
+      child: Column(
         children: [
-          _buildDetailItem('❌', 'خاسرة', '${item.lost}', AppColors.errorLight),
-          _buildDetailDivider(),
-          _buildDetailItem(
-              '💰', 'متوسط الصفقة',
-              item.won > 0 ? _formatCurrency(item.actualRevenue / item.won) : '0',
-              AppColors.infoLight),
+          _insightRow(
+            Icons.emoji_events_rounded,
+            'أفضل تحويل',
+            '${best.name} (${best.conversionRate.toStringAsFixed(0)}%)',
+          ),
+          if (highestRevenue.actualRevenue > 0) ...[
+            const SizedBox(height: 8),
+            _insightRow(
+              Icons.payments_rounded,
+              'أعلى إيراد',
+              '${highestRevenue.name} (${_money(highestRevenue.actualRevenue)})',
+            ),
+          ],
         ],
       ),
-    ).animate().fadeIn(duration: 300.ms).scale(
-          begin: const Offset(0.95, 0.95),
-          end: const Offset(1, 1),
-        );
+    );
   }
 
-  Widget _buildDetailItem(
-      String emoji, String label, String value, Color color) {
-    return Column(
+  Widget _insightRow(IconData icon, String label, String value) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(emoji, style: const TextStyle(fontSize: 14)),
-        const SizedBox(height: 2),
+        Icon(icon, size: 18, color: AppColors.classicGold(_dark)),
+        const SizedBox(width: 8),
         Text(
-          value,
-          style: GoogleFonts.cairo(
-            color: color,
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
+          '$label: ',
+          style: TextStyle(
+            color: AppColors.classicText2(_dark),
+            fontSize: 12.5,
+            height: 1.3,
           ),
         ),
-        Text(
-          label,
-          style: GoogleFonts.cairo(
-            color: AppColors.textSecondary(widget.isDark),
-            fontSize: 9,
+        Expanded(
+          child: Text(
+            value,
+            style: TextStyle(
+              color: AppColors.classicText(_dark),
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              height: 1.3,
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildDetailDivider() {
+  // === أيقونة منصة موحدة (تطبيع FB / IG / WA وغيرها) ===
+  Widget _brandTile(String rawName) {
+    final brand = _brandFor(rawName);
     return Container(
-      width: 1,
-      height: 30,
-      color: AppColors.divider(widget.isDark),
-    );
-  }
-
-  // === أفضل حملة ===
-  Widget _buildBestCampaign() {
-    final best = widget.adTypes.reduce(
-      (a, b) => a.conversionRate > b.conversionRate ? a : b,
-    );
-    final highestRevenue = widget.adTypes.reduce(
-      (a, b) => a.actualRevenue > b.actualRevenue ? a : b,
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
+      width: 42,
+      height: 42,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: widget.isDark
-            ? Colors.white.withOpacity(0.05)
-            : AppColors.lightBackground,
+        color: AppColors.classicInner(_dark),
         borderRadius: AppRadius.all(AppRadius.sm),
+        border: Border.all(color: AppColors.classicBorder(_dark)),
       ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              const Text('🏆', style: TextStyle(fontSize: 14)),
-              const SizedBox(width: 6),
-              Text(
-                'أفضل تحويل: ',
-                style: GoogleFonts.cairo(
-                  color: AppColors.textSecondary(widget.isDark),
-                  fontSize: 11,
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  '${best.name} (${best.conversionRate.toStringAsFixed(0)}%)',
-                  style: GoogleFonts.cairo(
-                    color: AppColors.successLight,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          if (highestRevenue.actualRevenue > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Row(
-                children: [
-                  const Text('💰', style: TextStyle(fontSize: 14)),
-                  const SizedBox(width: 6),
-                  Text(
-                    'أعلى إيراد: ',
-                    style: GoogleFonts.cairo(
-                      color: AppColors.textSecondary(widget.isDark),
-                      fontSize: 11,
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      '${highestRevenue.name} (${_formatCurrency(highestRevenue.actualRevenue)} ج.م)',
-                      style: GoogleFonts.cairo(
-                        color: AppColors.infoLight,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
+      child: brand.fa != null
+          ? FaIcon(brand.fa, color: brand.color, size: 20)
+          : Icon(brand.icon, color: brand.color, size: 20),
     );
   }
 
-  // === Helpers ===
-  String _formatCurrency(double amount) {
-    if (amount >= 1000000) return '${(amount / 1000000).toStringAsFixed(1)}M';
-    if (amount >= 1000) return '${(amount / 1000).toStringAsFixed(0)}K';
-    if (amount == 0) return '-';
-    return amount.toStringAsFixed(0);
+  _Brand _brandFor(String rawName) {
+    final lower = rawName.toLowerCase();
+    final tokens = lower
+        .split(RegExp(r'[^a-z]+'))
+        .where((t) => t.isNotEmpty)
+        .toSet();
+    bool has(String needle) => lower.contains(needle);
+
+    if (has('فيس') || has('face') || has('ميتا') || tokens.contains('fb')) {
+      return const _Brand.fa(FontAwesomeIcons.facebook, AppBrand.facebook);
+    }
+    if (has('انست') || has('إنست') || has('insta') || tokens.contains('ig')) {
+      return const _Brand.fa(FontAwesomeIcons.instagram, AppBrand.instagram);
+    }
+    if (has('واتس') || has('whats') || tokens.contains('wa')) {
+      return const _Brand.fa(FontAwesomeIcons.whatsapp, AppColors.whatsapp);
+    }
+    if (has('تيك') || has('tik')) {
+      return _Brand.fa(
+        FontAwesomeIcons.tiktok,
+        _dark ? AppColors.classicText(true) : AppColors.navy,
+      );
+    }
+    if (has('جوجل') || has('google')) {
+      return const _Brand.fa(FontAwesomeIcons.google, AppBrand.google);
+    }
+    if (has('يوتيوب') || has('youtube')) {
+      return const _Brand.fa(FontAwesomeIcons.youtube, AppBrand.youtube);
+    }
+    if (has('لينكد') || has('linked')) {
+      return const _Brand.fa(FontAwesomeIcons.linkedin, AppBrand.linkedin);
+    }
+    if (has('تويتر') || has('twitter') || tokens.contains('x')) {
+      return _Brand.fa(
+        FontAwesomeIcons.xTwitter,
+        _dark ? AppColors.classicText(true) : AppColors.navy,
+      );
+    }
+    if (has('سناب') || has('snap')) {
+      return _Brand.fa(FontAwesomeIcons.snapchat, AppColors.classicGold(_dark));
+    }
+    if (has('تليجرام') || has('telegram')) {
+      return _Brand.fa(FontAwesomeIcons.telegram, AppColors.classicInfo(_dark));
+    }
+    if (has('تليفون') || has('هاتف') || has('مكالمة') || has('phone')) {
+      return _Brand.fa(FontAwesomeIcons.phone, AppColors.classicSuccess(_dark));
+    }
+    if (has('موقع') || has('website') || tokens.contains('web')) {
+      return _Brand.fa(FontAwesomeIcons.globe, AppColors.classicInfo(_dark));
+    }
+    if (has('زيارة') || has('visit') || has('فرع') || has('معرض')) {
+      return _Brand.fa(FontAwesomeIcons.store, AppColors.classicGold(_dark));
+    }
+    if (has('إحالة') || has('احالة') || has('refer') || has('ترشيح')) {
+      return _Brand.fa(
+        FontAwesomeIcons.handshake,
+        AppColors.classicGold(_dark),
+      );
+    }
+    return _Brand.material(
+      Icons.campaign_rounded,
+      AppColors.classicGold(_dark),
+    );
   }
 
-  Color _getAdTypeColor(int index) {
-    return AppCharts.series(index);
+  // === تنسيق أرقام وأموال: فواصل آلاف + ج.م، بلا اختصارات ===
+  String _group(int value) {
+    final negative = value < 0;
+    final digits = value.abs().toString();
+    final buffer = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');
+      buffer.write(digits[i]);
+    }
+    return '${negative ? '-' : ''}$buffer';
   }
 
-  Color _getConversionColor(double rate) {
-    if (rate >= 50) return AppColors.success;
-    if (rate >= 30) return AppColors.warning;
-    return AppColors.error;
-  }
+  String _money(double amount) => '${_group(amount.round())} ج.م';
+}
+
+class _Cell {
+  final String label;
+  final String value;
+  final Color? color;
+
+  const _Cell(this.label, this.value, {this.color});
+}
+
+class _Brand {
+  final FaIconData? fa;
+  final IconData? icon;
+  final Color color;
+
+  const _Brand.fa(this.fa, this.color) : icon = null;
+
+  const _Brand.material(this.icon, this.color) : fa = null;
 }
