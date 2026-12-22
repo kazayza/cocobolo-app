@@ -1,20 +1,21 @@
 import 'package:flutter/material.dart';
-
+import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import '../../../services/app_colors.dart';
 import '../../../services/design_tokens.dart';
+import '../../../widgets/design_kit.dart';
 import '../../../models/dashboard_model.dart';
+import 'crm_section_header.dart';
 
-/// قمع المبيعات بأشرطة أفقية متناسبة مع عدد كل مرحلة.
-///
-/// كحلي للمراحل وذهبي لمرحلة النجاح، وكل مرحلة تعرض العدد
-/// والقيمة المتوقعة والفعلية ونسبتها من المرحلة السابقة ومن
-/// الإجمالي، محسوبة من نفس الأرقام. اللمس يفتح تفاصيل المرحلة
-/// كما كان، والخط يتبع إعدادات المستخدم.
 class CrmFunnelChart extends StatefulWidget {
   final List<FunnelItem> funnel;
   final bool isDark;
 
-  const CrmFunnelChart({super.key, required this.funnel, required this.isDark});
+  const CrmFunnelChart({
+    super.key,
+    required this.funnel,
+    required this.isDark,
+  });
 
   @override
   State<CrmFunnelChart> createState() => _CrmFunnelChartState();
@@ -23,158 +24,56 @@ class CrmFunnelChart extends StatefulWidget {
 class _CrmFunnelChartState extends State<CrmFunnelChart> {
   int? _selectedIndex;
 
-  bool get _isDark => widget.isDark;
-
   @override
   Widget build(BuildContext context) {
-    final totalCount = widget.funnel.fold<int>(
-      0,
-      (sum, item) => sum + item.count,
-    );
-    final maxCount = widget.funnel.fold<int>(
-      0,
-      (max, item) => item.count > max ? item.count : max,
-    );
+    final totalCount = widget.funnel.fold<int>(0, (sum, item) => sum + item.count);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Container(
+      child: AppCard(
         padding: const EdgeInsets.all(AppSpacing.lg),
-        decoration: BoxDecoration(
-          color: AppColors.classicCard(_isDark),
-          borderRadius: AppRadius.all(AppRadius.xl),
-          border: Border.all(color: AppColors.classicBorder(_isDark)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: _isDark ? 0.22 : 0.04),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+        radius: AppRadius.lg,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildHeader(totalCount),
+            CrmSectionHeader(
+              title: 'مراحل المبيعات',
+              icon: Icons.filter_alt_rounded,
+              iconColor: AppPalette.violetA200,
+              subtitle: 'إجمالي: $totalCount فرصة',
+              isDark: widget.isDark,
+            ),
+
+            const SizedBox(height: 8),
+
+            // === القمع ===
             ...widget.funnel.asMap().entries.map((entry) {
-              return _buildStageRow(
-                item: entry.value,
-                index: entry.key,
-                totalCount: totalCount,
-                maxCount: maxCount,
-              );
+              final index = entry.key;
+              final item = entry.value;
+              return _buildFunnelBar(item, totalCount, index);
             }),
-            if (_selectedIndex != null &&
-                _selectedIndex! < widget.funnel.length) ...[
-              const SizedBox(height: 12),
-              _buildSelectedDetails(widget.funnel[_selectedIndex!]),
-            ],
+
             const SizedBox(height: 12),
+
+            // === تفاصيل العنصر المختار ===
+            if (_selectedIndex != null)
+              _buildSelectedDetails(widget.funnel[_selectedIndex!]),
+
+            if (_selectedIndex != null) const SizedBox(height: 12),
+
+            // === إجمالي القيم ===
             _buildTotalValues(),
           ],
         ),
       ),
-    );
+    ).animate().fadeIn(duration: 500.ms, delay: 100.ms);
   }
 
-  Widget _buildHeader(int totalCount) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Row(
-        children: [
-          Container(
-            width: 4,
-            height: 26,
-            decoration: BoxDecoration(
-              color: AppColors.classicGold(_isDark),
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: (_isDark ? AppColors.classicGold(true) : AppColors.navy)
-                  .withValues(alpha: 0.12),
-              borderRadius: AppRadius.all(AppRadius.sm),
-            ),
-            child: Icon(
-              Icons.filter_alt_rounded,
-              color: _isDark ? AppColors.classicGold(true) : AppColors.navy,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'مراحل المبيعات',
-                  style: TextStyle(
-                    color: AppColors.classicText(_isDark),
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Text(
-                  'من الفرص إلى الإغلاق',
-                  style: TextStyle(
-                    color: AppColors.classicText2(_isDark),
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                'إجمالي',
-                style: TextStyle(
-                  color: AppColors.classicText2(_isDark),
-                  fontSize: 11,
-                ),
-              ),
-              Text(
-                '$totalCount فرصة',
-                style: TextStyle(
-                  color: AppColors.classicText(_isDark),
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // === مرحلة واحدة: اسم وعدد وشريط متناسب وقيم ونسب ===
-  Widget _buildStageRow({
-    required FunnelItem item,
-    required int index,
-    required int totalCount,
-    required int maxCount,
-  }) {
-    final isSuccess = _isSuccessStage(item);
+  // === شريط واحد في القمع ===
+  Widget _buildFunnelBar(FunnelItem item, int totalCount, int index) {
+    final percentage = totalCount > 0 ? (item.count / totalCount) : 0.0;
+    final barColor = _parseColor(item.stageColor) ?? _getDefaultColor(index);
     final isSelected = _selectedIndex == index;
-    final barColors = isSuccess
-        ? AppColors.classicGoldGradient(_isDark)
-        : (_isDark
-              ? const [Color(0xFF6B97BC), AppColors.navyLight]
-              : const [AppColors.navyLight, AppColors.navy]);
-    final accent = isSuccess
-        ? AppColors.classicGold(_isDark)
-        : (_isDark ? AppColors.classicInfo(true) : AppColors.navy);
-    final fraction = maxCount > 0 ? item.count / maxCount : 0.0;
-    final ofTotal = totalCount > 0 ? item.count / totalCount * 100 : 0.0;
-    final prevCount = index > 0 ? widget.funnel[index - 1].count : 0;
-    final ofPrev = index > 0 && prevCount > 0
-        ? item.count / prevCount * 100
-        : null;
+    final funnelWidth = 1.0 - (index * 0.12).clamp(0.0, 0.6);
 
     return GestureDetector(
       onTap: () {
@@ -182,147 +81,156 @@ class _CrmFunnelChartState extends State<CrmFunnelChart> {
           _selectedIndex = _selectedIndex == index ? null : index;
         });
       },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-        margin: const EdgeInsets.only(bottom: 8),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? accent.withValues(alpha: 0.08)
-              : Colors.transparent,
-          borderRadius: AppRadius.all(AppRadius.md),
-          border: Border.all(
-            color: isSelected
-                ? accent.withValues(alpha: 0.4)
-                : Colors.transparent,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          padding: EdgeInsets.symmetric(
+            horizontal: isSelected ? 4 : 0,
+            vertical: isSelected ? 4 : 0,
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    item.stageNameAr,
-                    style: TextStyle(
-                      color: isSuccess
-                          ? AppColors.classicGold(_isDark)
-                          : AppColors.classicText(_isDark),
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
+          decoration: isSelected
+              ? BoxDecoration(
+                  color: barColor.withOpacity(0.08),
+                  borderRadius: AppRadius.all(AppRadius.sm),
+                  border: Border.all(
+                    color: barColor.withOpacity(0.3),
+                  ),
+                )
+              : null,
+          child: Row(
+            children: [
+              // اسم المرحلة
+              SizedBox(
+                width: 65,
+                child: Text(
+                  item.stageNameAr,
+                  style: GoogleFonts.cairo(
+                    color: isSelected
+                        ? barColor
+                        : AppColors.textSecondary(widget.isDark),
+                    fontSize: 10,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+
+              const SizedBox(width: 8),
+
+              // البار على شكل قمع
+              Expanded(
+                child: Center(
+                  child: FractionallySizedBox(
+                    widthFactor: funnelWidth,
+                    child: Stack(
+                      children: [
+                        // الخلفية
+                        Container(
+                          height: isSelected ? 34 : 30,
+                          decoration: BoxDecoration(
+                            color: AppColors.divider(widget.isDark),
+                            borderRadius: AppRadius.all(AppRadius.xs),
+                          ),
+                        ),
+
+                        // البار الملون
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 800),
+                          curve: Curves.easeOutCubic,
+                          height: isSelected ? 34 : 30,
+                          child: FractionallySizedBox(
+                            alignment: AlignmentDirectional.centerStart,
+                            widthFactor: percentage > 0
+                                ? percentage.clamp(0.08, 1.0)
+                                : 0.08,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    barColor,
+                                    barColor.withOpacity(0.6),
+                                  ],
+                                ),
+                                borderRadius: AppRadius.all(AppRadius.xs),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: barColor.withOpacity(0.3),
+                                    blurRadius: 6,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        // النص داخل البار
+                        SizedBox(
+                          height: isSelected ? 34 : 30,
+                          child: Center(
+                            child: Text(
+                              '${item.count}',
+                              style: GoogleFonts.cairo(
+                                color: percentage > 0.2
+                                    ? Colors.white
+                                    : AppColors.text(widget.isDark),
+                                fontSize: isSelected ? 14 : 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  '${item.count}',
-                  style: TextStyle(
-                    color: AppColors.classicText(_isDark),
-                    fontSize: 15,
+              ),
+
+              const SizedBox(width: 8),
+
+              // النسبة
+              SizedBox(
+                width: 40,
+                child: Text(
+                  '${(percentage * 100).toStringAsFixed(0)}%',
+                  style: GoogleFonts.cairo(
+                    color: barColor,
+                    fontSize: 11,
                     fontWeight: FontWeight.bold,
                   ),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  'فرصة',
-                  style: TextStyle(
-                    color: AppColors.classicText2(_isDark),
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Container(
-              height: 11,
-              decoration: BoxDecoration(
-                color: AppColors.classicInner(_isDark),
-                borderRadius: AppRadius.all(AppRadius.pill),
-              ),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: 0, end: fraction.clamp(0.0, 1.0)),
-                  duration: const Duration(milliseconds: 700),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, value, child) {
-                    return FractionallySizedBox(
-                      widthFactor: item.count > 0
-                          ? value.clamp(0.02, 1.0)
-                          : 0.0,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(colors: barColors),
-                          borderRadius: AppRadius.all(AppRadius.pill),
-                        ),
-                      ),
-                    );
-                  },
+                  textAlign: TextAlign.end,
                 ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 12,
-              runSpacing: 3,
-              children: [
-                _buildMetaText('متوقعة: ${_money(item.totalValue)}'),
-                _buildMetaText('فعلية: ${_money(item.actualValue)}'),
-                _buildMetaText(
-                  '${ofTotal.toStringAsFixed(0)}% من الإجمالي',
-                  color: accent,
-                  bold: true,
-                ),
-                if (ofPrev != null)
-                  _buildMetaText(
-                    '${ofPrev.toStringAsFixed(0)}% من السابق',
-                    color: accent,
-                    bold: true,
-                  ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    );
-  }
-
-  Widget _buildMetaText(String text, {Color? color, bool bold = false}) {
-    return Text(
-      text,
-      style: TextStyle(
-        color: color ?? AppColors.classicText2(_isDark),
-        fontSize: 11,
-        fontWeight: bold ? FontWeight.bold : FontWeight.w500,
-      ),
-    );
-  }
-
-  bool _isSuccessStage(FunnelItem item) {
-    final ar = item.stageNameAr;
-    final en = item.stageName.toLowerCase();
-    return ar.contains('ناجح') ||
-        ar.contains('مكسب') ||
-        ar.contains('رابح') ||
-        ar.contains('فاز') ||
-        en.contains('won') ||
-        en.contains('success');
+    ).animate()
+        .fadeIn(delay: Duration(milliseconds: 100 * index), duration: 400.ms)
+        .slideX(begin: -0.1, end: 0);
   }
 
   // === تفاصيل العنصر المختار ===
   Widget _buildSelectedDetails(FunnelItem item) {
-    final accent = _isSuccessStage(item)
-        ? AppColors.classicGold(_isDark)
-        : (_isDark ? AppColors.classicInfo(true) : AppColors.navy);
+    final barColor = _parseColor(item.stageColor) ?? AppPalette.blue400;
+
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.08),
-        borderRadius: AppRadius.all(AppRadius.md),
-        border: Border.all(color: accent.withValues(alpha: 0.35)),
+        gradient: LinearGradient(
+          colors: [
+            barColor.withOpacity(widget.isDark ? 0.15 : 0.08),
+            barColor.withOpacity(widget.isDark ? 0.05 : 0.02),
+          ],
+        ),
+        borderRadius: AppRadius.all(AppRadius.sm),
+        border: Border.all(
+          color: barColor.withOpacity(0.3),
+        ),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
@@ -330,89 +238,75 @@ class _CrmFunnelChartState extends State<CrmFunnelChart> {
                 width: 4,
                 height: 20,
                 decoration: BoxDecoration(
-                  color: accent,
+                  color: barColor,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
               const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  item.stageNameAr,
-                  style: TextStyle(
-                    color: AppColors.classicText(_isDark),
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                  ),
+              Text(
+                item.stageNameAr,
+                style: GoogleFonts.cairo(
+                  color: barColor,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              Expanded(
-                child: _buildDetailItem(
-                  Icons.insights_outlined,
-                  'العدد',
-                  '${item.count}',
-                  accent,
-                ),
+              _buildDetailItem(
+                '📊',
+                'العدد',
+                '${item.count}',
+                barColor,
               ),
               _buildDetailDivider(),
-              Expanded(
-                child: _buildDetailItem(
-                  Icons.payments_outlined,
-                  'القيمة المتوقعة',
-                  _money(item.totalValue),
-                  AppColors.classicInfo(_isDark),
-                ),
+              _buildDetailItem(
+                '💰',
+                'القيمة المتوقعة',
+                _formatCurrency(item.totalValue),
+                AppColors.infoLight,
               ),
               _buildDetailDivider(),
-              Expanded(
-                child: _buildDetailItem(
-                  Icons.account_balance_wallet_outlined,
-                  'القيمة الفعلية',
-                  _money(item.actualValue),
-                  AppColors.classicSuccess(_isDark),
-                ),
+              _buildDetailItem(
+                '💵',
+                'القيمة الفعلية',
+                _formatCurrency(item.actualValue),
+                AppColors.successLight,
               ),
             ],
           ),
         ],
       ),
-    );
+    ).animate().fadeIn(duration: 300.ms).scale(
+          begin: const Offset(0.95, 0.95),
+          end: const Offset(1, 1),
+        );
   }
 
   Widget _buildDetailItem(
-    IconData icon,
-    String label,
-    String value,
-    Color color,
-  ) {
+      String emoji, String label, String value, Color color) {
     return Column(
       children: [
-        Icon(icon, color: color, size: 18),
+        Text(emoji, style: const TextStyle(fontSize: 16)),
         const SizedBox(height: 4),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            value,
-            style: TextStyle(
-              color: color,
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-            ),
+        Text(
+          value,
+          style: GoogleFonts.cairo(
+            color: color,
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
           ),
         ),
         Text(
           label,
-          style: TextStyle(
-            color: AppColors.classicText2(_isDark),
-            fontSize: 11,
+          style: GoogleFonts.cairo(
+            color: AppColors.textSecondary(widget.isDark),
+            fontSize: 9,
           ),
-          textAlign: TextAlign.center,
-          maxLines: 2,
         ),
       ],
     );
@@ -421,76 +315,120 @@ class _CrmFunnelChartState extends State<CrmFunnelChart> {
   Widget _buildDetailDivider() {
     return Container(
       width: 1,
-      height: 52,
-      margin: const EdgeInsets.symmetric(horizontal: 6),
-      color: AppColors.classicBorder(_isDark),
+      height: 40,
+      color: AppColors.divider(widget.isDark),
     );
   }
 
   // === إجمالي القيم ===
   Widget _buildTotalValues() {
-    final totalExpected = widget.funnel.fold<double>(
-      0,
-      (sum, item) => sum + item.totalValue,
-    );
-    final totalActual = widget.funnel.fold<double>(
-      0,
-      (sum, item) => sum + item.actualValue,
-    );
+    final totalExpected =
+        widget.funnel.fold<double>(0, (sum, item) => sum + item.totalValue);
+    final totalActual =
+        widget.funnel.fold<double>(0, (sum, item) => sum + item.actualValue);
     final gap = totalExpected - totalActual;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.classicInner(_isDark),
-        borderRadius: AppRadius.all(AppRadius.md),
-        border: Border.all(color: AppColors.classicBorder(_isDark)),
+        color: widget.isDark
+            ? Colors.white.withOpacity(0.05)
+            : AppColors.lightBackground,
+        borderRadius: AppRadius.all(AppRadius.sm),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          Expanded(
-            child: _buildDetailItem(
-              Icons.payments_outlined,
-              'المتوقعة',
-              _money(totalExpected),
-              AppColors.classicInfo(_isDark),
-            ),
+          _buildValueItem(
+            '💰',
+            'المتوقعة',
+            _formatCurrency(totalExpected),
+            AppPalette.blue400,
           ),
-          _buildDetailDivider(),
-          Expanded(
-            child: _buildDetailItem(
-              Icons.account_balance_wallet_outlined,
-              'الفعلية',
-              _money(totalActual),
-              AppColors.classicSuccess(_isDark),
-            ),
+          Container(
+            width: 1,
+            height: 35,
+            color: AppColors.divider(widget.isDark),
           ),
-          _buildDetailDivider(),
-          Expanded(
-            child: _buildDetailItem(
-              Icons.trending_down_rounded,
-              'الفجوة',
-              _money(gap),
-              gap > 0
-                  ? AppColors.classicError(_isDark)
-                  : AppColors.classicSuccess(_isDark),
-            ),
+          _buildValueItem(
+            '💵',
+            'الفعلية',
+            _formatCurrency(totalActual),
+            AppPalette.green400,
+          ),
+          Container(
+            width: 1,
+            height: 35,
+            color: AppColors.divider(widget.isDark),
+          ),
+          _buildValueItem(
+            '📉',
+            'الفجوة',
+            _formatCurrency(gap),
+            gap > 0 ? AppColors.errorLight : AppColors.successLight,
           ),
         ],
       ),
     );
   }
 
-  // === تنسيق الأموال: فواصل آلاف + ج.م، بلا اختصارات ===
-  String _money(double amount) {
-    final negative = amount < 0;
-    final digits = amount.abs().toStringAsFixed(0);
-    final buffer = StringBuffer();
-    for (var i = 0; i < digits.length; i++) {
-      if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');
-      buffer.write(digits[i]);
+  Widget _buildValueItem(
+      String emoji, String label, String value, Color color) {
+    return Column(
+      children: [
+        Text(emoji, style: const TextStyle(fontSize: 14)),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: GoogleFonts.cairo(
+            color: color,
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(
+          label,
+          style: GoogleFonts.cairo(
+            color: AppColors.textSecondary(widget.isDark),
+            fontSize: 9,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // === Helpers ===
+  String _formatCurrency(double amount) {
+    if (amount >= 1000000) {
+      return '${(amount / 1000000).toStringAsFixed(1)}M ج.م';
     }
-    return '${negative ? '-' : ''}$buffer ج.م';
+    if (amount >= 1000) {
+      return '${(amount / 1000).toStringAsFixed(0)}K ج.م';
+    }
+    return '${amount.toStringAsFixed(0)} ج.م';
+  }
+
+  Color? _parseColor(String? colorStr) {
+    if (colorStr == null || colorStr.isEmpty) return null;
+    try {
+      String hex = colorStr.replaceAll('#', '');
+      if (hex.length == 6) hex = 'FF$hex';
+      return Color(int.parse(hex, radix: 16));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  Color _getDefaultColor(int index) {
+    const colors = [
+      AppPalette.blue400,
+      AppPalette.green400,
+      AppPalette.amber400,
+      AppPalette.red400,
+      AppPalette.deepPurple400,
+      AppPalette.teal400,
+      AppPalette.deepOrange400,
+    ];
+    return colors[index % colors.length];
   }
 }
