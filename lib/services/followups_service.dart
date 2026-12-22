@@ -11,6 +11,8 @@ class FollowUpsService {
       Uri.parse('$baseUrl$path').replace(queryParameters: q);
 
   /// scope: overdue | today | tomorrow | upcoming | all
+  /// (لا توجد قيمة scope للمكتملة في الكود الحالي؛ المكتملة تُفلتر
+  /// محليًا من عناصر scope=all عبر [isCompletedItem]، بلا API جديد.)
   /// source: all | lead | client | task | opportunity
   static Future<Map<String, dynamic>> getFollowUps({
     String scope = 'all',
@@ -171,6 +173,51 @@ class FollowUpsService {
     } catch (e) {
       print('❌ completeLeadFollowUp: $e');
       return false;
+    }
+  }
+
+  /// هل العنصر المرجع مكتمل؟ نفس دلائل الكارت الحالية:
+  /// bucket == 'completed' أو isCompleted أو حالة عربية مكتملة/منجزة،
+  /// إضافة إلى Status == 'Completed' كما في مركز المهام (/api/tasks).
+  /// فلترة محلية فقط فوق ما يرجعه endpoint المتابعات كما هو.
+  static bool isCompletedItem(Map item) {
+    final bucket = '${item['bucket'] ?? item['Bucket'] ?? ''}';
+    final status = '${item['statusLabel'] ?? item['StatusLabel'] ?? ''}';
+    final rawStatus = '${item['status'] ?? item['Status'] ?? ''}';
+    return bucket == 'completed' ||
+        item['isCompleted'] == true ||
+        item['IsCompleted'] == true ||
+        rawStatus == 'Completed' ||
+        status.contains('مكتمل') ||
+        status.contains('منجز');
+  }
+
+  /// أولوية العنصر إن حملها الرد فعلًا (priority/Priority كما في
+  /// مركز المهام: High/Medium/Low)، مُطبَّعة إلى high|medium|low.
+  /// ترجع null إن لم يحمل العنصر أولوية معروفة، فلا تُخترع قيمة
+  /// ولا يظهر فلتر أولوية على بيانات بلا أولوية.
+  static String? priorityOf(Map item) {
+    final raw =
+        '${item['priority'] ?? item['Priority'] ?? item['priorityLabel'] ?? item['PriorityLabel'] ?? ''}'
+            .trim()
+            .toLowerCase();
+    switch (raw) {
+      case 'high':
+      case 'urgent':
+      case 'عاجل':
+      case 'عالية':
+      case 'مرتفعة':
+        return 'high';
+      case 'medium':
+      case 'normal':
+      case 'متوسطة':
+      case 'عادية':
+        return 'medium';
+      case 'low':
+      case 'منخفضة':
+        return 'low';
+      default:
+        return null;
     }
   }
 
