@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import '../../../services/app_colors.dart';
 import '../../../services/design_tokens.dart';
 
+/// عنوان قسم لوحة CRM بهوية «الكلاسي الهادئ»: خط ذهبي شعري،
+/// بلاطة أيقونة على سطح داخلي، عنوان كحلي/كريمي ووصف مقروء.
+/// الخط يتبع إعدادات التطبيق دائمًا (لا عائلة مثبّتة هنا).
 class CrmSectionHeader extends StatelessWidget {
   final String title;
   final IconData icon;
@@ -21,59 +24,91 @@ class CrmSectionHeader extends StatelessWidget {
     required this.isDark,
   });
 
+  /// رفع الألوان الدلالية/الذهبية لدرجات تُقرأ في الوضعين.
+  Color get _accent {
+    final color = iconColor ?? AppColors.gold;
+    if (color == AppColors.gold) return AppColors.classicGold(isDark);
+    if (color == AppColors.error || color == AppColors.errorLight) {
+      return AppColors.classicError(isDark);
+    }
+    if (color == AppColors.warning || color == AppColors.warningLight) {
+      return AppColors.classicWarning(isDark);
+    }
+    if (color == AppColors.success || color == AppColors.successLight) {
+      return AppColors.classicSuccess(isDark);
+    }
+    if (color == AppColors.info || color == AppColors.infoLight) {
+      return AppColors.classicInfo(isDark);
+    }
+    return color;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final accent = _accent;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // شريط ذهبي/مميّز بلغة الكيت
+          // الخط الذهبي الشعري — بصمة الهوية
           Container(
-            width: 4,
-            height: 28,
+            width: 3,
+            height: 34,
             decoration: BoxDecoration(
-              color: iconColor ?? AppColors.gold,
-              borderRadius: BorderRadius.circular(4),
+              color: AppColors.gold,
+              borderRadius: BorderRadius.circular(3),
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
           Container(
-            padding: const EdgeInsets.all(AppSpacing.sm),
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: (iconColor ?? AppColors.gold).withOpacity(0.15),
-              borderRadius: BorderRadius.circular(10),
+              color: AppColors.classicInner(isDark),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              border: Border.all(color: AppColors.classicBorder(isDark)),
             ),
-            child: Icon(
-              icon,
-              color: iconColor ?? AppColors.gold,
-              size: 20,
-            ),
+            child: Icon(icon, color: accent, size: 20),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   title,
-                  style: GoogleFonts.cairo(
-                    color: AppColors.text(isDark),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.classicText(isDark),
                     fontSize: 16,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w800,
+                    height: 1.25,
                   ),
                 ),
-                if (subtitle != null)
+                if (subtitle != null && subtitle!.isNotEmpty) ...[
+                  const SizedBox(height: 2),
                   Text(
                     subtitle!,
-                    style: GoogleFonts.cairo(
-                      color: AppColors.textSecondary(isDark),
-                      fontSize: 11,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.classicText2(isDark),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      height: 1.3,
                     ),
                   ),
+                ],
               ],
             ),
           ),
-          if (trailing != null) trailing!,
+          if (trailing != null) ...[
+            const SizedBox(width: AppSpacing.sm),
+            trailing!,
+          ],
         ],
       ),
     );
