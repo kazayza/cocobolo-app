@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:percent_indicator/circular_percent_indicator.dart';
+
+import '../../../models/dashboard_model.dart';
 import '../../../services/app_colors.dart';
 import '../../../services/design_tokens.dart';
-import '../../../widgets/design_kit.dart';
-import '../../../models/dashboard_model.dart';
 import 'crm_section_header.dart';
 
+/// لوحة الشرف كما في الصورة المعتمدة: ترتيب واضح، أول كارت
+/// كحلي ممتلئ بميدالية ذهبية، وباقي الموظفين كروت عاجية/
+/// داكنة بميداليات أيقونية للمركزين الثاني والثالث ورقم
+/// ترتيب لما بعدهما. كل أرقام الموظف في شبكة موسومة،
+/// والخلية الصفرية/الفارغة مخفية. الخط يتبع الإعدادات.
 class CrmLeaderboard extends StatelessWidget {
   final List<LeaderboardItem> leaderboard;
   final bool isDark;
@@ -24,10 +27,22 @@ class CrmLeaderboard extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: AppCard(
+      child: Container(
         padding: const EdgeInsets.all(AppSpacing.lg),
-        radius: AppRadius.lg,
+        decoration: BoxDecoration(
+          color: AppColors.classicCard(isDark),
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          border: Border.all(color: AppColors.classicBorder(isDark)),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.navy.withValues(alpha: isDark ? 0.25 : 0.06),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             CrmSectionHeader(
               title: 'لوحة الشرف',
@@ -36,470 +51,478 @@ class CrmLeaderboard extends StatelessWidget {
               subtitle: 'أداء فريق المبيعات (${leaderboard.length} موظف)',
               isDark: isDark,
             ),
-
-            // === Top 3 ===
-            if (leaderboard.length >= 3) _buildTopThree(),
-            if (leaderboard.length >= 3) const SizedBox(height: 16),
-
-            // === باقي القائمة ===
-            if (leaderboard.length < 3)
-              ...leaderboard.asMap().entries.map((entry) {
-                return _buildEmployeeRow(entry.value, entry.key);
-              }),
-            if (leaderboard.length >= 3)
-              ...leaderboard.sublist(3).asMap().entries.map((entry) {
-                return _buildEmployeeRow(entry.value, entry.key + 3);
-              }),
+            ...leaderboard.asMap().entries.map((entry) {
+              return Padding(
+                padding: EdgeInsets.only(
+                  bottom: entry.key < leaderboard.length - 1
+                      ? AppSpacing.md
+                      : 0,
+                ),
+                child: _buildEmployeeCard(entry.value, entry.key),
+              );
+            }),
           ],
         ),
       ),
     ).animate().fadeIn(duration: 500.ms, delay: 550.ms);
   }
 
-  // ══════════════════════════════════════
-  // Top 3 - تصميم محسّن
-  // ══════════════════════════════════════
-  Widget _buildTopThree() {
-    return SizedBox(
-      height: 185,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          // المركز الثاني
-          Expanded(
-            child: _buildTopCard(
-              leaderboard[1],
-              '🥈',
-              2,
-              AppColors.medalSilver,
-              150,
-            ),
-          ),
-          const SizedBox(width: 8),
+  // ======================================
+  // كارت موظف واحد
+  // ======================================
+  Widget _buildEmployeeCard(LeaderboardItem item, int index) {
+    final rank = index + 1;
+    final isFirst = rank == 1;
+    final conversionPercent = (item.conversionRate / 100).clamp(0.0, 1.0);
 
-          // المركز الأول
-          Expanded(
-            child: _buildTopCard(
-              leaderboard[0],
-              '🥇',
-              1,
-              AppColors.gold,
-              185,
-            ),
-          ),
-          const SizedBox(width: 8),
+    // ألوان السطح: الأول كحلي دائمًا، والباقي سطح داخلي
+    final nameColor = isFirst
+        ? const Color(0xFFF7F1E5)
+        : AppColors.classicText(isDark);
+    final mutedColor = isFirst
+        ? const Color(0xFFF7F1E5).withValues(alpha: 0.78)
+        : AppColors.classicText2(isDark);
+    final moneyColor = isFirst
+        ? AppColors.goldLight
+        : AppColors.classicGold(isDark);
 
-          // المركز الثالث
-          Expanded(
-            child: _buildTopCard(
-              leaderboard[2],
-              '🥉',
-              3,
-              AppColors.medalBronze,
-              135,
-            ),
-          ),
-        ],
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        gradient: isFirst
+            ? const LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [
+                  AppColors.navyLight,
+                  AppColors.navy,
+                  AppColors.navyDark,
+                ],
+              )
+            : null,
+        color: isFirst ? null : AppColors.classicInner(isDark),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(
+          color: isFirst
+              ? AppColors.gold.withValues(alpha: 0.60)
+              : AppColors.classicBorder(isDark),
+          width: isFirst ? 1.4 : 1,
+        ),
+        boxShadow: isFirst
+            ? [
+                BoxShadow(
+                  color: AppColors.navy.withValues(alpha: 0.35),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ]
+            : null,
       ),
-    );
-  }
-
-  Widget _buildTopCard(
-    LeaderboardItem item,
-    String medal,
-    int rank,
-    Color color,
-    double height,
-  ) {
-    final conversionPercent = (item.conversionRate / 100).clamp(0.0, 1.0);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // حساب أحجام نسبية بناءً على عرض الكارت
-        final avatarSize = constraints.maxWidth * (rank == 1 ? 0.45 : 0.35);
-        final fontSizeName = constraints.maxWidth * 0.11;
-        final fontSizeRevenue = constraints.maxWidth * 0.1;
-        final fontSizeDetails = constraints.maxWidth * 0.08;
-
-        return Container(
-          height: height,
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                color.withOpacity(isDark ? 0.25 : 0.15),
-                color.withOpacity(isDark ? 0.08 : 0.03),
-              ],
-            ),
-            borderRadius: AppRadius.all(AppRadius.lg),
-            border: Border.all(
-              color: color.withOpacity(rank == 1 ? 0.5 : 0.3),
-              width: rank == 1 ? 2 : 1,
-            ),
-            boxShadow: rank == 1
-                ? [
-                    BoxShadow(
-                      color: color.withOpacity(0.2),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // -- الترويسة: ميدالية/ترتيب + أفاتار + اسم،
+          // والمبلغ وشارة التحويل تحت الاسم حتى لا يُخنق
+          // الاسم عند عرض 360 أو خط كبير --
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // الميدالية
-              Text(medal, style: TextStyle(fontSize: rank == 1 ? 24 : 20)),
-              
-              const SizedBox(height: 4),
-
-              // الأفاتار مع progress
-              CircularPercentIndicator(
-                radius: avatarSize / 2,
-                lineWidth: 3,
-                percent: conversionPercent,
-                center: Container(
-                  width: avatarSize - 6,
-                  height: avatarSize - 6,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [color.withOpacity(0.3), color.withOpacity(0.1)],
-                    ),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: FittedBox(
-                      child: Text(
-                        _getInitials(item.fullName),
-                        style: GoogleFonts.cairo(
-                          color: color,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                progressColor: color,
-                backgroundColor: AppColors.divider(isDark),
-                circularStrokeCap: CircularStrokeCap.round,
-                animation: true,
-                animationDuration: 1200,
-              ),
-
-              const SizedBox(height: 6),
-
-              // الاسم (FittedBox يمنع الـ overflow)
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    _getFirstName(item.fullName),
-                    style: GoogleFonts.cairo(
-                      color: AppColors.text(isDark),
-                      fontSize: fontSizeName,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 2),
-
-              // الإيراد
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: AmountText(
-                    value: '${_formatCurrency(item.actualRevenue)} ج.م',
-                    size: fontSizeRevenue,
-                    color: color,
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 2),
-
-              // الصفقات والتحويل
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '${item.wonDeals} صفقة • ${item.conversionRate.toStringAsFixed(0)}%',
-                    style: GoogleFonts.cairo(
-                      color: AppColors.textSecondary(isDark),
-                      fontSize: fontSizeDetails,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ).animate()
-            .fadeIn(delay: Duration(milliseconds: rank == 1 ? 0 : 150 * rank), duration: 500.ms)
-            .scale(begin: const Offset(0.85, 0.85), end: const Offset(1, 1));
-      },
-    );
-  }
-
-  // ══════════════════════════════════════
-  // صف موظف (المركز 4+)
-  // ══════════════════════════════════════
-  Widget _buildEmployeeRow(LeaderboardItem item, int index) {
-    final conversionPercent = (item.conversionRate / 100).clamp(0.0, 1.0);
-    final avatarColor = _getAvatarColor(index);
-
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(
-            children: [
-              // الترتيب
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: AppColors.textHint(isDark).withOpacity(0.1),
-                  borderRadius: AppRadius.all(AppRadius.xs),
-                ),
-                child: Center(
-                  child: Text(
-                    '${index + 1}',
-                    style: GoogleFonts.cairo(
-                      color: AppColors.textSecondary(isDark),
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-
+              _buildRankBadge(rank, isFirst),
               const SizedBox(width: 10),
-
-              // الأفاتار مع progress
-              CircularPercentIndicator(
-                radius: 20,
-                lineWidth: 2.5,
-                percent: conversionPercent,
-                center: Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        avatarColor.withOpacity(0.25),
-                        avatarColor.withOpacity(0.1),
-                      ],
-                    ),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: Text(
-                      _getInitials(item.fullName),
-                      style: GoogleFonts.cairo(
-                        color: avatarColor,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-                progressColor: _getConversionColor(item.conversionRate),
-                backgroundColor: AppColors.divider(isDark),
-                circularStrokeCap: CircularStrokeCap.round,
-              ),
-
+              _buildAvatar(item, isFirst),
               const SizedBox(width: 10),
-
-              // الاسم والتفاصيل
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       item.fullName,
-                      style: GoogleFonts.cairo(
-                        color: AppColors.text(isDark),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: nameColor,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        height: 1.25,
+                      ),
                     ),
                     const SizedBox(height: 2),
-
-                    // معلومات مفصلة
-                    Row(
-                      children: [
-                        _buildMiniInfo(Icons.check_circle, '${item.wonDeals}',
-                            AppColors.successLight),
-                        const SizedBox(width: 10),
-                        _buildMiniInfo(Icons.cancel, '${item.lostDeals}',
-                            AppColors.errorLight),
-                        const SizedBox(width: 10),
-                        _buildMiniInfo(Icons.timer, '${item.avgCloseTime}د',
-                            AppColors.infoLight),
-                        const SizedBox(width: 10),
-                        _buildMiniInfo(Icons.trending_up,
-                            '${item.dailyActivityRate}/ي',
-                            AppColors.warning),
-                      ],
+                    Text(
+                      'المركز $rank',
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: mutedColor,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-
-                    // Progress bar
-                    const SizedBox(height: 4),
-                    Stack(
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Container(
-                          height: 3,
-                          decoration: BoxDecoration(
-                            color: AppColors.divider(isDark),
-                            borderRadius: BorderRadius.circular(2),
+                        Text(
+                          _money(item.actualRevenue),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: moneyColor,
+                            fontSize: isFirst ? 19 : 16,
+                            fontWeight: FontWeight.w900,
+                            height: 1.2,
                           ),
                         ),
-                        FractionallySizedBox(
-                          widthFactor: conversionPercent,
-                          child: Container(
-                            height: 3,
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  _getConversionColor(item.conversionRate),
-                                  _getConversionColor(item.conversionRate)
-                                      .withOpacity(0.5),
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        ),
+                        _buildConversionChip(item, isFirst),
                       ],
                     ),
                   ],
                 ),
               ),
-
-              const SizedBox(width: 8),
-
-              // الإيراد ونسبة التحويل
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  AmountText(
-                    value: _formatCurrency(item.actualRevenue),
-                    size: 14,
-                    color: AppColors.successLight,
-                  ),
-                  const SizedBox(height: 2),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: _getConversionColor(item.conversionRate)
-                          .withOpacity(0.1),
-                      borderRadius: AppRadius.all(AppRadius.xs),
-                      border: Border.all(
-                        color: _getConversionColor(item.conversionRate)
-                            .withOpacity(0.3),
-                      ),
-                    ),
-                    child: Text(
-                      '${item.conversionRate.toStringAsFixed(0)}%',
-                      style: GoogleFonts.cairo(
-                        color: _getConversionColor(item.conversionRate),
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-
-                  // المهام المتأخرة
-                  if (item.overdueTasks > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.warning_amber_rounded,
-                            size: 10,
-                            color: AppColors.errorLight,
-                          ),
-                          const SizedBox(width: 2),
-                          Text(
-                            '${item.overdueTasks} متأخرة',
-                            style: GoogleFonts.cairo(
-                              color: AppColors.errorLight,
-                              fontSize: 8,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
             ],
           ),
-        ),
 
-        if (index < leaderboard.length - 1)
-          Divider(color: AppColors.divider(isDark), height: 1),
-      ],
-    ).animate()
-        .fadeIn(delay: Duration(milliseconds: 80 * index), duration: 400.ms)
-        .slideX(begin: 0.05, end: 0);
+          // -- شريط نسبة التحويل --
+          const SizedBox(height: AppSpacing.md),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: Stack(
+              children: [
+                Container(
+                  height: 6,
+                  color: isFirst
+                      ? Colors.white.withValues(alpha: 0.18)
+                      : AppColors.classicBorder(isDark),
+                ),
+                FractionallySizedBox(
+                  widthFactor: conversionPercent,
+                  child: Container(
+                    height: 6,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: isFirst
+                            ? const [AppColors.goldLight, AppColors.gold]
+                            : [AppColors.classicGold(isDark), AppColors.gold],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // -- شبكة كل الأرقام موسومة --
+          const SizedBox(height: AppSpacing.md),
+          _buildStatsGrid(item, isFirst, mutedColor, nameColor),
+        ],
+      ),
+    ).animate().fadeIn(
+      delay: Duration(milliseconds: 80 * index),
+      duration: 400.ms,
+    );
   }
 
-  // === معلومة صغيرة مع أيقونة ===
-  Widget _buildMiniInfo(IconData icon, String value, Color color) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 10, color: color),
-        const SizedBox(width: 2),
-        Text(
-          value,
-          style: GoogleFonts.cairo(
-            color: AppColors.textSecondary(isDark),
-            fontSize: 9,
+  /// ميدالية أيقونية للثلاثة الأوائل، ورقم ترتيب لما بعدهم.
+  Widget _buildRankBadge(int rank, bool isFirst) {
+    final (IconData? icon, Color color) = switch (rank) {
+      1 => (Icons.emoji_events_rounded, AppColors.gold),
+      2 => (Icons.workspace_premium_rounded, AppColors.medalSilver),
+      3 => (Icons.military_tech_rounded, AppColors.medalBronze),
+      _ => (null, AppColors.classicText2(isDark)),
+    };
+    return Container(
+      width: 42,
+      height: 42,
+      decoration: BoxDecoration(
+        color: isFirst
+            ? AppColors.gold
+            : color.withValues(alpha: isDark ? 0.20 : 0.16),
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: isFirst ? AppColors.goldLight : color.withValues(alpha: 0.55),
+          width: 1.4,
+        ),
+      ),
+      child: Center(
+        child: icon != null
+            ? Icon(icon, size: 22, color: isFirst ? AppColors.navy : color)
+            : Text(
+                '$rank',
+                maxLines: 1,
+                style: TextStyle(
+                  color: AppColors.classicText(isDark),
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildAvatar(LeaderboardItem item, bool isFirst) {
+    return Container(
+      width: 46,
+      height: 46,
+      decoration: BoxDecoration(
+        color: isFirst ? Colors.white.withValues(alpha: 0.12) : AppColors.navy,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: isFirst
+              ? AppColors.gold.withValues(alpha: 0.75)
+              : AppColors.gold.withValues(alpha: 0.45),
+          width: 1.4,
+        ),
+      ),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              _getInitials(item.fullName),
+              maxLines: 1,
+              style: TextStyle(
+                color: isFirst ? AppColors.goldLight : const Color(0xFFF7F1E5),
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
           ),
         ),
-      ],
+      ),
+    );
+  }
+
+  Widget _buildConversionChip(LeaderboardItem item, bool isFirst) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(
+        color: isFirst
+            ? AppColors.gold
+            : AppColors.classicGold(isDark).withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: isFirst
+            ? null
+            : Border.all(
+                color: AppColors.classicGold(isDark).withValues(alpha: 0.40),
+              ),
+      ),
+      child: Text(
+        'التحويل ${_percent(item.conversionRate)}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: isFirst ? AppColors.navy : AppColors.classicGold(isDark),
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+
+  // ======================================
+  // شبكة الأرقام الموسومة
+  // ======================================
+  Widget _buildStatsGrid(
+    LeaderboardItem item,
+    bool isFirst,
+    Color mutedColor,
+    Color valueColor,
+  ) {
+    final cells = <_StatCell>[
+      if (item.employeeId != 0)
+        _StatCell(Icons.badge_rounded, 'كود الموظف', '${item.employeeId}'),
+      if (item.totalOpportunities != 0)
+        _StatCell(
+          Icons.groups_rounded,
+          'إجمالي الفرص',
+          '${item.totalOpportunities}',
+        ),
+      if (item.wonDeals != 0)
+        _StatCell(
+          Icons.check_circle_rounded,
+          'صفقات رابحة',
+          '${item.wonDeals}',
+        ),
+      if (item.lostDeals != 0)
+        _StatCell(Icons.cancel_rounded, 'صفقات خاسرة', '${item.lostDeals}'),
+      if (item.expectedRevenue != 0)
+        _StatCell(
+          Icons.account_balance_wallet_rounded,
+          'الإيراد المتوقع',
+          _money(item.expectedRevenue),
+        ),
+      if (item.actualRevenue != 0)
+        _StatCell(
+          Icons.payments_rounded,
+          'الإيراد الفعلي',
+          _money(item.actualRevenue),
+        ),
+      if (item.conversionRate != 0)
+        _StatCell(
+          Icons.trending_up_rounded,
+          'نسبة التحويل',
+          _percent(item.conversionRate),
+        ),
+      if (item.avgCloseTime != 0)
+        _StatCell(
+          Icons.timer_rounded,
+          'متوسط وقت الإغلاق',
+          '${item.avgCloseTime}د',
+        ),
+      if (item.totalInteractions != 0)
+        _StatCell(
+          Icons.chat_bubble_outline_rounded,
+          'إجمالي التفاعلات',
+          '${item.totalInteractions}',
+        ),
+      if (item.dailyActivityRate != 0)
+        _StatCell(
+          Icons.bolt_rounded,
+          'معدل النشاط اليومي',
+          '${_trimNumber(item.dailyActivityRate)}/ي',
+        ),
+      if (item.completedTasks != 0)
+        _StatCell(
+          Icons.assignment_turned_in_rounded,
+          'مهام مكتملة',
+          '${item.completedTasks}',
+        ),
+      if (item.overdueTasks != 0)
+        _StatCell(
+          Icons.warning_amber_rounded,
+          'مهام متأخرة',
+          '${item.overdueTasks}',
+          alert: true,
+        ),
+    ];
+
+    if (cells.isEmpty) return const SizedBox.shrink();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // عند خط كبير (1.6) أو عرض ضيّق: عمود واحد آمن من الفيضان
+        final scale = MediaQuery.textScalerOf(context).scale(1);
+        final columns = (constraints.maxWidth >= 280 && scale < 1.45) ? 2 : 1;
+        final cellWidth =
+            (constraints.maxWidth - AppSpacing.sm * (columns - 1)) / columns;
+        return Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: cells.map((cell) {
+            final accent = cell.alert
+                ? AppColors.classicError(isDark)
+                : (isFirst
+                      ? AppColors.goldLight
+                      : AppColors.classicGold(isDark));
+            return SizedBox(
+              width: cellWidth,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: isFirst
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : AppColors.classicCard(isDark),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                    color: isFirst
+                        ? AppColors.gold.withValues(alpha: 0.30)
+                        : AppColors.classicBorder(isDark),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(cell.icon, size: 15, color: accent),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            cell.label,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: mutedColor,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              height: 1.25,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      cell.value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: cell.alert ? accent : valueColor,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }).toList(),
+        );
+      },
     );
   }
 
   // === Helpers ===
-  String _getFirstName(String fullName) {
-    final parts = fullName.split(' ');
-    return parts.isNotEmpty ? parts[0] : fullName;
-  }
-
   String _getInitials(String fullName) {
-    final parts = fullName.trim().split(' ');
-    if (parts.length >= 2) {
-      return '${parts[0][0]}${parts[1][0]}';
+    final parts = fullName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty);
+    final list = parts.toList();
+    if (list.length >= 2) return '${list[0][0]}${list[1][0]}';
+    return list.isNotEmpty ? list[0][0] : '؟';
+  }
+
+  /// مبلغ بفواصل آلاف + «ج.م» دون اختصار يخفي الرقم الحقيقي.
+  String _money(double amount) => '${_grouped(amount)} ج.م';
+
+  String _grouped(double amount) {
+    final negative = amount < 0;
+    final abs = amount.abs();
+    final fixed = abs.toStringAsFixed(2);
+    final parts = fixed.split('.');
+    final intPart = parts[0];
+    final buffer = StringBuffer();
+    for (var i = 0; i < intPart.length; i++) {
+      if (i > 0 && (intPart.length - i) % 3 == 0) buffer.write(',');
+      buffer.write(intPart[i]);
     }
-    return parts.isNotEmpty && parts[0].isNotEmpty ? parts[0][0] : '؟';
+    var fraction = parts.length > 1 ? parts[1] : '';
+    fraction = fraction.replaceAll(RegExp(r'0+$'), '');
+    final result = fraction.isEmpty ? buffer.toString() : '$buffer.$fraction';
+    return negative ? '-$result' : result;
   }
 
-  String _formatCurrency(double amount) {
-    if (amount >= 1000000) return '${(amount / 1000000).toStringAsFixed(1)}M';
-    if (amount >= 1000) return '${(amount / 1000).toStringAsFixed(0)}K';
-    if (amount == 0) return '0';
-    return amount.toStringAsFixed(0);
-  }
+  String _percent(double value) => '${_trimNumber(value)}%';
 
-  Color _getAvatarColor(int index) {
-    return AppCharts.series(index);
+  String _trimNumber(double value) {
+    if (value == value.roundToDouble()) return value.toStringAsFixed(0);
+    return value.toStringAsFixed(1);
   }
+}
 
-  Color _getConversionColor(double rate) {
-    if (rate >= 50) return AppColors.success;
-    if (rate >= 30) return AppColors.warning;
-    return AppColors.error;
-  }
+class _StatCell {
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool alert;
+
+  const _StatCell(this.icon, this.label, this.value, {this.alert = false});
 }
