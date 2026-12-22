@@ -1,15 +1,21 @@
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../models/complaint_model.dart';
-import '../services/complaints_service.dart';
-import '../services/theme_service.dart';
-import '../services/app_colors.dart';
-import '../services/design_tokens.dart';
-import '../widgets/design_kit.dart';
-import 'complaint_details_screen.dart';
-import 'add_complaint_screen.dart';
-import '../widgets/app_drawer.dart';
+import 'dart:ui' as ui;
 
+import 'package:flutter/material.dart';
+
+import '../models/complaint_model.dart';
+import '../services/app_colors.dart';
+import '../services/app_haptics.dart';
+import '../services/complaints_service.dart';
+import '../services/design_tokens.dart';
+import '../services/theme_service.dart';
+import '../widgets/app_drawer.dart';
+import '../widgets/design_kit.dart';
+import 'add_complaint_screen.dart';
+import 'complaint_details_screen.dart';
+
+/// الشكاوى — هوية «الكلاسي الهادئ»: هيدر كحلي مدمج متدرج بخط ذهبي،
+/// بلاطات حالة متساوية بعدّادات حقيقية هي الفلتر نفسه، بحث حبة بيضاء
+/// وفلاتر في ورقة منسقة، وكروت بيضاء بكل البيانات في شبكة موسومة.
 class ComplaintsScreen extends StatefulWidget {
   final int userId;
   final String username;
@@ -39,6 +45,9 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
   DateTime? _dateTo;
   bool _openOnly = false;
   List<ComplaintTypeModel> _types = [];
+
+  // تسمية الفترة المختارة حاليًا (لإبراز الشيب الصحيح فقط)
+  String _selectedPeriod = 'الكل';
 
   final TextEditingController _searchController = TextEditingController();
 
@@ -78,6 +87,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
         openOnly: _openOnly,
       );
       final types = await ComplaintsService.getComplaintTypes();
+      if (!mounted) return;
       setState(() {
         _types = types;
         _complaints = complaints;
@@ -85,6 +95,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = 'فشل في تحميل الشكاوى';
         _isLoading = false;
@@ -105,7 +116,9 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
 
     // فلتر الأولوية
     if (_selectedPriority != null) {
-      filtered = filtered.where((c) => c.priority == _selectedPriority).toList();
+      filtered = filtered
+          .where((c) => c.priority == _selectedPriority)
+          .toList();
     }
 
     // فلتر النوع
@@ -134,11 +147,22 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
 
     // فلتر البحث
     if (_searchQuery.isNotEmpty) {
-      filtered = filtered.where((c) =>
-          (c.subject.toLowerCase().contains(_searchQuery.toLowerCase())) ||
-          (c.clientName?.toLowerCase().contains(_searchQuery.toLowerCase()) ?? false) ||
-          (c.complaintType?.toLowerCase().contains(_searchQuery.toLowerCase()) ?? false)
-      ).toList();
+      filtered = filtered
+          .where(
+            (c) =>
+                (c.subject.toLowerCase().contains(
+                  _searchQuery.toLowerCase(),
+                )) ||
+                (c.clientName?.toLowerCase().contains(
+                      _searchQuery.toLowerCase(),
+                    ) ??
+                    false) ||
+                (c.complaintType?.toLowerCase().contains(
+                      _searchQuery.toLowerCase(),
+                    ) ??
+                    false),
+          )
+          .toList();
     }
 
     setState(() {
@@ -161,459 +185,850 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
     };
   }
 
+  bool get _hasActiveFilters =>
+      _selectedStatus != null ||
+      _selectedPriority != null ||
+      _selectedTypeId != null ||
+      _searchQuery.isNotEmpty ||
+      _dateFrom != null ||
+      _dateTo != null ||
+      _openOnly;
+
+  int get _activeSheetFilters =>
+      (_selectedPriority != null ? 1 : 0) +
+      (_selectedTypeId != null ? 1 : 0) +
+      (_openOnly ? 1 : 0) +
+      ((_dateFrom != null || _dateTo != null) ? 1 : 0);
+
+  void _clearFilters() {
+    AppHaptics.tap();
+    _searchController.clear();
+    setState(() {
+      _selectedStatus = null;
+      _selectedPriority = null;
+      _selectedTypeId = null;
+      _searchQuery = '';
+      _dateFrom = null;
+      _dateTo = null;
+      _openOnly = false;
+      _selectedPeriod = 'الكل';
+    });
+    _loadComplaints();
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = ThemeService().isDarkMode;
 
-    return Scaffold(
-      drawer: buildAppDrawer(currentRoute: 'frm_Complaints_Main'),
-      backgroundColor: AppColors.background(isDark),
-      appBar: _buildAppBar(isDark),
-      body: _isLoading
-          ? _buildLoading(isDark)
-          : _error != null
-              ? _buildError(isDark)
-              : _buildBody(isDark),
-      floatingActionButton: _buildFAB(isDark),
+    return Directionality(
+      textDirection: ui.TextDirection.rtl,
+      child: Scaffold(
+        drawer: buildAppDrawer(currentRoute: 'frm_Complaints_Main'),
+        backgroundColor: AppColors.classicBg(isDark),
+        body: Column(
+          children: [
+            _buildHeader(isDark),
+            Expanded(
+              child: _isLoading
+                  ? const AppLoading(message: 'جاري تحميل الشكاوى...')
+                  : _error != null
+                  ? AppError(message: _error!, onRetry: _loadComplaints)
+                  : _filteredComplaints.isEmpty
+                  ? _buildEmptyState(isDark)
+                  : _buildComplaintsList(isDark),
+            ),
+          ],
+        ),
+        floatingActionButton: _buildFAB(isDark),
+      ),
     );
   }
 
   // ===================================
-  // AppBar
+  // الهيدر الكحلي المدمج: عنوان + بلاطات حالة + بحث وفلاتر
   // ===================================
-  PreferredSizeWidget _buildAppBar(bool isDark) {
-    return AppBar(
-      backgroundColor: AppColors.navy,
-      foregroundColor: Colors.white,
-      elevation: 0,
-      title: Text(
-        'الشكاوى',
-        style: GoogleFonts.cairo(
-          fontWeight: FontWeight.bold,
-          color: Colors.white,
+  Widget _buildHeader(bool isDark) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: AppGradients.identityHeader,
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      const AppDrawerMenuButton(color: Colors.white),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'الشكاوى',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            Text(
+                              _isLoading
+                                  ? 'جاري التحميل...'
+                                  : '${_filteredComplaints.length} شكوى معروضة',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.65),
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'تحديث',
+                        icon: const Icon(
+                          Icons.refresh_rounded,
+                          color: AppColors.goldLight,
+                        ),
+                        onPressed: () {
+                          AppHaptics.tap();
+                          _loadComplaints();
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  _buildStatusTiles(),
+                  const SizedBox(height: 12),
+                  _buildSearchRow(isDark),
+                ],
+              ),
+            ),
+            // خط ذهبي محدود أسفل الهيدر
+            Positioned(
+              left: 28,
+              right: 28,
+              bottom: 0,
+              child: Container(
+                height: 2,
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: 0.85),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
-      centerTitle: true,
-      leading: AppDrawerMenuButton(
-        color: Colors.white,
-      ),
-      actions: [
-        IconButton(
-          icon: Icon(
-            Icons.refresh,
-            color: AppColors.gold,
-          ),
-          onPressed: _loadComplaints,
-        ),
-      ],
     );
   }
 
-  // ===================================
-  // Loading
-  // ===================================
-  Widget _buildLoading(bool isDark) {
-    return const AppLoading(message: 'جاري تحميل الشكاوى...');
-  }
+  // بلاطات حالة متساوية بعدّادات حقيقية — هي الفلتر نفسه
+  Widget _buildStatusTiles() {
+    final tiles = <(int?, String, int, Color)>[
+      (null, 'الكل', _stats['total']!, AppColors.goldLight),
+      (1, 'جديدة', _stats['new']!, AppColors.classicInfo(true)),
+      (2, 'قيد الحل', _stats['inProgress']!, AppColors.classicWarning(true)),
+      (3, 'انتظار', _stats['waiting']!, AppColors.classicWarning(true)),
+      (4, 'محلولة', _stats['resolved']!, AppColors.classicSuccess(true)),
+      (5, 'مرفوضة', _stats['rejected']!, AppColors.classicError(true)),
+      (6, 'مصعدة', _stats['escalated']!, const Color(0xFFCE93D8)),
+    ];
+    Widget rowOf(List<(int?, String, int, Color)> part, {bool padEnd = false}) {
+      return Row(
+        children: [
+          for (var i = 0; i < part.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(child: _buildStatusTile(part[i])),
+          ],
+          if (padEnd) ...[
+            const SizedBox(width: 8),
+            const Expanded(child: SizedBox.shrink()),
+          ],
+        ],
+      );
+    }
 
-  // ===================================
-  // Error
-  // ===================================
-  Widget _buildError(bool isDark) {
-    return AppError(message: _error!, onRetry: _loadComplaints);
-  }
-
-  // ===================================
-  // Body
-  // ===================================
-  Widget _buildBody(bool isDark) {
     return Column(
       children: [
-        // شريط البحث
-        _buildSearchBar(isDark),
-
-        // الإحصائيات
-        _buildStatsCards(isDark),
-
-        // فلاتر الحالة
-        _buildStatusFilters(isDark),
-
-        // فلاتر إضافية (نوع + مفتوحة فقط + فترة)
-        _buildExtraFilters(isDark),
-
-        // قائمة الشكاوى
-        Expanded(
-          child: _filteredComplaints.isEmpty
-              ? _buildEmptyState(isDark)
-              : _buildComplaintsList(isDark),
-        ),
+        rowOf(tiles.sublist(0, 4)),
+        const SizedBox(height: 8),
+        rowOf(tiles.sublist(4), padEnd: true),
       ],
     );
   }
 
-  // ===================================
-  // شريط البحث
-  // ===================================
-  Widget _buildSearchBar(bool isDark) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      child: TextField(
-        controller: _searchController,
-        style: GoogleFonts.cairo(color: AppColors.text(isDark)),
-        decoration: InputDecoration(
-          hintText: 'بحث بالعنوان أو اسم العميل...',
-          hintStyle: GoogleFonts.cairo(color: AppColors.textHint(isDark)),
-          prefixIcon: Icon(Icons.search, color: AppColors.textHint(isDark)),
-          suffixIcon: _searchQuery.isNotEmpty
-              ? IconButton(
-                  icon: Icon(Icons.clear, color: AppColors.textHint(isDark)),
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() {
-                      _searchQuery = '';
-                      _applyFilters();
-                    });
-                  },
-                )
-              : null,
-          filled: true,
-          fillColor: AppColors.inputFill(isDark),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        ),
-        onChanged: (value) {
+  Widget _buildStatusTile((int?, String, int, Color) tile) {
+    final (status, title, count, color) = tile;
+    final isSelected = _selectedStatus == status;
+    return Material(
+      color: isSelected
+          ? AppColors.gold.withValues(alpha: 0.22)
+          : Colors.white.withValues(alpha: 0.07),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () {
+          AppHaptics.selection();
           setState(() {
-            _searchQuery = value;
+            _selectedStatus = (status != null && _selectedStatus == status)
+                ? null
+                : status;
             _applyFilters();
           });
         },
-      ),
-    );
-  }
-
-  // ===================================
-  // كروت الإحصائيات
-  // ===================================
-  Widget _buildStatsCards(bool isDark) {
-    return Container(
-      height: 100,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          _buildStatCard(
-            isDark: isDark,
-            title: 'الكل',
-            count: _stats['total']!,
-            color: AppColors.gold,
-            isSelected: _selectedStatus == null,
-            onTap: () {
-              setState(() {
-                _selectedStatus = null;
-                _applyFilters();
-              });
-            },
-          ),
-          _buildStatCard(
-            isDark: isDark,
-            title: 'جديدة',
-            count: _stats['new']!,
-            color: AppColors.info,
-            isSelected: _selectedStatus == 1,
-            onTap: () {
-              setState(() {
-                _selectedStatus = _selectedStatus == 1 ? null : 1;
-                _applyFilters();
-              });
-            },
-          ),
-          _buildStatCard(
-            isDark: isDark,
-            title: 'قيد الحل',
-            count: _stats['inProgress']!,
-            color: AppColors.warning,
-            isSelected: _selectedStatus == 2,
-            onTap: () {
-              setState(() {
-                _selectedStatus = _selectedStatus == 2 ? null : 2;
-                _applyFilters();
-              });
-            },
-          ),
-          _buildStatCard(
-            isDark: isDark,
-            title: 'انتظار',
-            count: _stats['waiting']!,
-            color: AppColors.warning,
-            isSelected: _selectedStatus == 3,
-            onTap: () {
-              setState(() {
-                _selectedStatus = _selectedStatus == 3 ? null : 3;
-                _applyFilters();
-              });
-            },
-          ),
-          _buildStatCard(
-            isDark: isDark,
-            title: 'محلولة',
-            count: _stats['resolved']!,
-            color: AppColors.success,
-            isSelected: _selectedStatus == 4,
-            onTap: () {
-              setState(() {
-                _selectedStatus = _selectedStatus == 4 ? null : 4;
-                _applyFilters();
-              });
-            },
-          ),
-          _buildStatCard(
-            isDark: isDark,
-            title: 'مصعدة',
-            count: _stats['escalated']!,
-            color: AppStatus.editPending,
-            isSelected: _selectedStatus == 6,
-            onTap: () {
-              setState(() {
-                _selectedStatus = _selectedStatus == 6 ? null : 6;
-                _applyFilters();
-              });
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatCard({
-    required bool isDark,
-    required String title,
-    required int count,
-    required Color color,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 90,
-        margin: const EdgeInsets.only(left: 12),
-        decoration: BoxDecoration(
-          color: isSelected ? color.withValues(alpha: 0.2) : AppColors.card(isDark),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected ? color : Colors.transparent,
-            width: 2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isSelected
+                  ? AppColors.gold
+                  : Colors.white.withValues(alpha: 0.14),
+              width: isSelected ? 1.6 : 1,
             ),
-          ],
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              count.toString(),
-              style: GoogleFonts.cairo(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              title,
-              style: GoogleFonts.cairo(
-                fontSize: 12,
-                color: AppColors.textSecondary(isDark),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ===================================
-  // فلاتر إضافية (نوع + مفتوحة فقط + فترة)
-  // ===================================
-  Widget _buildExtraFilters(bool isDark) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // صف: النوع + مفتوحة فقط
-          Row(
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _buildTypeChip(isDark, null, 'كل الأنواع'),
-                      ..._types.map((t) => _buildTypeChip(
-                            isDark,
-                            t.typeId,
-                            t.typeNameAr ?? t.typeName ?? '?',
-                          )),
-                    ],
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  count.toString(),
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w900,
+                    color: isSelected ? AppColors.goldLight : color,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              // مفتوحة فقط
-              GestureDetector(
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                    color: Colors.white.withValues(
+                      alpha: isSelected ? 1 : 0.72,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // بحث حبة بيضاء + زر فلاتر
+  Widget _buildSearchRow(bool isDark) {
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            decoration: BoxDecoration(
+              color: AppColors.classicCard(isDark),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: AppColors.classicBorder(isDark)),
+            ),
+            child: TextField(
+              controller: _searchController,
+              style: TextStyle(
+                fontSize: 14,
+                color: AppColors.classicText(isDark),
+              ),
+              decoration: InputDecoration(
+                hintText: 'بحث بالعنوان أو اسم العميل...',
+                hintStyle: TextStyle(
+                  fontSize: 13,
+                  color: AppColors.classicHint(isDark),
+                ),
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  color: AppColors.classicGold(isDark),
+                ),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: Icon(
+                          Icons.clear_rounded,
+                          color: AppColors.classicHint(isDark),
+                        ),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() {
+                            _searchQuery = '';
+                            _applyFilters();
+                          });
+                        },
+                      )
+                    : null,
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 13,
+                ),
+              ),
+              onChanged: (value) {
+                setState(() {
+                  _searchQuery = value;
+                  _applyFilters();
+                });
+              },
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Material(
+              color: _activeSheetFilters > 0
+                  ? AppColors.gold
+                  : Colors.white.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(999),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
                 onTap: () {
-                  setState(() => _openOnly = !_openOnly);
-                  _loadComplaints();
+                  AppHaptics.tap();
+                  _showFiltersSheet(isDark);
                 },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                   decoration: BoxDecoration(
-                    color: _openOnly
-                        ? AppColors.success.withValues(alpha: 0.15)
-                        : AppColors.inputFill(isDark),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(999),
                     border: Border.all(
-                      color: _openOnly
-                          ? AppColors.success
-                          : AppColors.divider(isDark),
+                      color: _activeSheetFilters > 0
+                          ? AppColors.gold
+                          : Colors.white.withValues(alpha: 0.2),
                     ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        Icons.lock_open_rounded,
-                        size: 13,
-                        color: _openOnly ? AppColors.success : AppColors.textSecondary(isDark),
+                        Icons.tune_rounded,
+                        size: 18,
+                        color: _activeSheetFilters > 0
+                            ? AppColors.navy
+                            : AppColors.goldLight,
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'مفتوحة فقط',
-                        style: GoogleFonts.cairo(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          color: _openOnly ? AppColors.success : AppColors.textSecondary(isDark),
+                      const SizedBox(width: 6),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'فلاتر',
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: _activeSheetFilters > 0
+                                ? AppColors.navy
+                                : Colors.white,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          // صف الفترة
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _buildPeriodChip(isDark, 'الكل', () {
-                  setState(() {
-                    _dateFrom = null;
-                    _dateTo = null;
-                  });
-                  _loadComplaints();
-                }),
-                _buildPeriodChip(isDark, 'اليوم', () {
-                  final now = DateTime.now();
-                  setState(() {
-                    _dateFrom = DateTime(now.year, now.month, now.day);
-                    _dateTo = now;
-                  });
-                  _loadComplaints();
-                }),
-                _buildPeriodChip(isDark, 'آخر أسبوع', () {
-                  final now = DateTime.now();
-                  setState(() {
-                    _dateFrom = now.subtract(const Duration(days: 7));
-                    _dateTo = now;
-                  });
-                  _loadComplaints();
-                }),
-                _buildPeriodChip(isDark, 'آخر شهر', () {
-                  final now = DateTime.now();
-                  setState(() {
-                    _dateFrom = now.subtract(const Duration(days: 30));
-                    _dateTo = now;
-                  });
-                  _loadComplaints();
-                }),
-                _buildPeriodChip(isDark, 'مخصص', () => _pickCustomRange()),
-              ],
+            ),
+            if (_activeSheetFilters > 0)
+              PositionedDirectional(
+                top: -6,
+                end: -4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.classicError(isDark),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$_activeSheetFilters',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ===================================
+  // ورقة الفلاتر: أولوية / نوع (ببحث) / مفتوحة فقط / فترة
+  // ===================================
+  void _showFiltersSheet(bool isDark) {
+    String typeQuery = '';
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          void refresh(VoidCallback fn) {
+            setState(fn);
+            setSheetState(() {});
+          }
+
+          final visibleTypes = _types.where((t) {
+            if (typeQuery.trim().isEmpty) return true;
+            final name = (t.typeNameAr ?? t.typeName ?? '').toLowerCase();
+            return name.contains(typeQuery.trim().toLowerCase());
+          }).toList();
+
+          return Directionality(
+            textDirection: ui.TextDirection.rtl,
+            child: Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(sheetContext).size.height * 0.85,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.classicCard(isDark),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    18,
+                    10,
+                    18,
+                    18 + MediaQuery.of(sheetContext).viewInsets.bottom,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 42,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: AppColors.classicHint(isDark)
+                                .withValues(alpha: 0.5),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'فلاتر الشكاوى',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.classicText(isDark),
+                              ),
+                            ),
+                          ),
+                          if (_hasActiveFilters)
+                            TextButton.icon(
+                              onPressed: () {
+                                Navigator.pop(sheetContext);
+                                _clearFilters();
+                              },
+                              icon: const Icon(
+                                Icons.filter_alt_off_rounded,
+                                size: 18,
+                              ),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('مسح الكل', maxLines: 1),
+                              ),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.classicGold(isDark),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      _sheetLabel(isDark, 'الأولوية'),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _filterChip(
+                            isDark,
+                            'الكل',
+                            _selectedPriority == null,
+                            () {
+                              AppHaptics.selection();
+                              refresh(() {
+                                _selectedPriority = null;
+                                _applyFilters();
+                              });
+                            },
+                          ),
+                          _filterChip(
+                            isDark,
+                            'عالية جداً',
+                            _selectedPriority == 1,
+                            () => _pickPriority(refresh, 1),
+                            color: AppColors.classicError(isDark),
+                          ),
+                          _filterChip(
+                            isDark,
+                            'عالية',
+                            _selectedPriority == 2,
+                            () => _pickPriority(refresh, 2),
+                            color: AppColors.classicWarning(isDark),
+                          ),
+                          _filterChip(
+                            isDark,
+                            'متوسطة',
+                            _selectedPriority == 3,
+                            () => _pickPriority(refresh, 3),
+                            color: AppColors.classicWarning(isDark),
+                          ),
+                          _filterChip(
+                            isDark,
+                            'منخفضة',
+                            _selectedPriority == 4,
+                            () => _pickPriority(refresh, 4),
+                            color: AppColors.classicSuccess(isDark),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      _sheetLabel(isDark, 'نوع الشكوى'),
+                      const SizedBox(height: 8),
+                      TextField(
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: AppColors.classicText(isDark),
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'ابحث في الأنواع...',
+                          hintStyle: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.classicHint(isDark),
+                          ),
+                          prefixIcon: Icon(
+                            Icons.search_rounded,
+                            color: AppColors.classicGold(isDark),
+                          ),
+                          filled: true,
+                          fillColor: AppColors.classicInner(isDark),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: BorderSide(
+                              color: AppColors.classicBorder(isDark),
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: BorderSide(
+                              color: AppColors.classicBorder(isDark),
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: const BorderSide(color: AppColors.gold),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 11,
+                          ),
+                        ),
+                        onChanged: (value) =>
+                            setSheetState(() => typeQuery = value),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _filterChip(
+                            isDark,
+                            'كل الأنواع',
+                            _selectedTypeId == null,
+                            () {
+                              AppHaptics.selection();
+                              refresh(() => _selectedTypeId = null);
+                              _loadComplaints();
+                            },
+                          ),
+                          for (final t in visibleTypes)
+                            _filterChip(
+                              isDark,
+                              t.typeNameAr ?? t.typeName ?? '?',
+                              _selectedTypeId == t.typeId,
+                              () {
+                                AppHaptics.selection();
+                                refresh(() => _selectedTypeId = t.typeId);
+                                _loadComplaints();
+                              },
+                            ),
+                          if (visibleTypes.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: Text(
+                                'لا توجد أنواع مطابقة للبحث',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppColors.classicText2(isDark),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      _sheetLabel(isDark, 'حالة الفتح'),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _filterChip(
+                            isDark,
+                            'مفتوحة فقط',
+                            _openOnly,
+                            () {
+                              AppHaptics.selection();
+                              refresh(() => _openOnly = !_openOnly);
+                              _loadComplaints();
+                            },
+                            icon: Icons.lock_open_rounded,
+                            color: AppColors.classicSuccess(isDark),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      _sheetLabel(isDark, 'الفترة'),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _filterChip(
+                            isDark,
+                            'الكل',
+                            _selectedPeriod == 'الكل',
+                            () {
+                              AppHaptics.selection();
+                              refresh(() {
+                                _selectedPeriod = 'الكل';
+                                _dateFrom = null;
+                                _dateTo = null;
+                              });
+                              _loadComplaints();
+                            },
+                          ),
+                          _filterChip(
+                            isDark,
+                            'اليوم',
+                            _selectedPeriod == 'اليوم',
+                            () {
+                              AppHaptics.selection();
+                              final now = DateTime.now();
+                              refresh(() {
+                                _selectedPeriod = 'اليوم';
+                                _dateFrom = DateTime(
+                                  now.year,
+                                  now.month,
+                                  now.day,
+                                );
+                                _dateTo = now;
+                              });
+                              _loadComplaints();
+                            },
+                          ),
+                          _filterChip(
+                            isDark,
+                            'آخر أسبوع',
+                            _selectedPeriod == 'آخر أسبوع',
+                            () {
+                              AppHaptics.selection();
+                              final now = DateTime.now();
+                              refresh(() {
+                                _selectedPeriod = 'آخر أسبوع';
+                                _dateFrom = now.subtract(
+                                  const Duration(days: 7),
+                                );
+                                _dateTo = now;
+                              });
+                              _loadComplaints();
+                            },
+                          ),
+                          _filterChip(
+                            isDark,
+                            'آخر شهر',
+                            _selectedPeriod == 'آخر شهر',
+                            () {
+                              AppHaptics.selection();
+                              final now = DateTime.now();
+                              refresh(() {
+                                _selectedPeriod = 'آخر شهر';
+                                _dateFrom = now.subtract(
+                                  const Duration(days: 30),
+                                );
+                                _dateTo = now;
+                              });
+                              _loadComplaints();
+                            },
+                          ),
+                          _filterChip(
+                            isDark,
+                            'مخصص',
+                            _selectedPeriod == 'مخصص',
+                            () async {
+                              AppHaptics.selection();
+                              Navigator.pop(sheetContext);
+                              await _pickCustomRange();
+                            },
+                            icon: Icons.date_range_rounded,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 22),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: () {
+                            AppHaptics.tap();
+                            Navigator.pop(sheetContext);
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.gold,
+                            foregroundColor: AppColors.navy,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            elevation: 0,
+                          ),
+                          child: const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'عرض النتائج',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _pickPriority(void Function(VoidCallback) refresh, int priority) {
+    AppHaptics.selection();
+    refresh(() {
+      _selectedPriority = _selectedPriority == priority ? null : priority;
+      _applyFilters();
+    });
+  }
+
+  Widget _sheetLabel(bool isDark, String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w900,
+        color: AppColors.classicText(isDark),
+      ),
+    );
+  }
+
+  Widget _filterChip(
+    bool isDark,
+    String label,
+    bool isSelected,
+    VoidCallback onTap, {
+    Color? color,
+    IconData? icon,
+  }) {
+    final chipColor = color ?? AppColors.classicGold(isDark);
+    return Material(
+      color: isSelected
+          ? chipColor.withValues(alpha: isDark ? 0.24 : 0.14)
+          : AppColors.classicInner(isDark).withValues(alpha: 0.55),
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: isSelected ? chipColor : AppColors.classicBorder(isDark),
+              width: isSelected ? 1.5 : 1,
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTypeChip(bool isDark, int? typeId, String label) {
-    final isSelected = _selectedTypeId == typeId;
-    return GestureDetector(
-      onTap: () {
-        setState(() => _selectedTypeId = typeId);
-        _loadComplaints();
-      },
-      child: Container(
-        margin: const EdgeInsets.only(left: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? AppColors.gold.withValues(alpha: 0.15)
-              : AppColors.inputFill(isDark),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isSelected ? AppColors.gold : AppColors.divider(isDark),
-          ),
-        ),
-        child: Text(
-          label,
-          style: GoogleFonts.cairo(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w800,
-            color: isSelected ? AppColors.gold : AppColors.textSecondary(isDark),
-          ),
-        ),
-      ),
-    );
-  }
-
-  bool get _hasPeriodFilter => _dateFrom != null || _dateTo != null;
-
-  Widget _buildPeriodChip(bool isDark, String label, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.only(left: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: _hasPeriodFilter && label != 'الكل'
-              ? AppColors.gold.withValues(alpha: 0.15)
-              : AppColors.inputFill(isDark),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: _hasPeriodFilter && label != 'الكل'
-                ? AppColors.gold
-                : AppColors.divider(isDark),
-          ),
-        ),
-        child: Text(
-          label,
-          style: GoogleFonts.cairo(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w800,
-            color: _hasPeriodFilter && label != 'الكل'
-                ? AppColors.gold
-                : AppColors.textSecondary(isDark),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 15,
+                  color: isSelected
+                      ? chipColor
+                      : AppColors.classicText2(isDark),
+                ),
+                const SizedBox(width: 5),
+              ],
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 240),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
+                    color: isSelected
+                        ? chipColor
+                        : AppColors.classicText2(isDark),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -631,7 +1046,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
       cancelText: 'إلغاء',
       confirmText: 'موافق',
     );
-    if (from == null) return;
+    if (from == null || !mounted) return;
     final to = await showDatePicker(
       context: context,
       initialDate: _dateTo ?? now,
@@ -641,78 +1056,13 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
       cancelText: 'إلغاء',
       confirmText: 'موافق',
     );
-    if (to == null) return;
+    if (to == null || !mounted) return;
     setState(() {
+      _selectedPeriod = 'مخصص';
       _dateFrom = from;
       _dateTo = to;
     });
     _loadComplaints();
-  }
-
-  // ===================================
-  // فلاتر الأولوية
-  // ===================================
-  Widget _buildStatusFilters(bool isDark) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        children: [
-          Text(
-            'الأولوية:',
-            style: GoogleFonts.cairo(
-              color: AppColors.textSecondary(isDark),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _buildPriorityChip(isDark, null, 'الكل'),
-                  _buildPriorityChip(isDark, 1, 'عالية جداً', AppColors.error),
-                  _buildPriorityChip(isDark, 2, 'عالية', AppColors.warning),
-                  _buildPriorityChip(isDark, 3, 'متوسطة', AppColors.warning),
-                  _buildPriorityChip(isDark, 4, 'منخفضة', AppColors.success),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPriorityChip(bool isDark, int? priority, String label, [Color? color]) {
-    final isSelected = _selectedPriority == priority;
-    final chipColor = color ?? AppColors.gold;
-
-    return Padding(
-      padding: const EdgeInsets.only(left: 8),
-      child: FilterChip(
-        label: Text(
-          label,
-          style: GoogleFonts.cairo(
-            fontSize: 12,
-            color: isSelected ? Colors.white : AppColors.text(isDark),
-          ),
-        ),
-        selected: isSelected,
-        onSelected: (selected) {
-          setState(() {
-            _selectedPriority = selected ? priority : null;
-            _applyFilters();
-          });
-        },
-        backgroundColor: AppColors.card(isDark),
-        selectedColor: chipColor,
-        checkmarkColor: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
-      ),
-    );
   }
 
   // ===================================
@@ -721,241 +1071,370 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
   Widget _buildComplaintsList(bool isDark) {
     return RefreshIndicator(
       onRefresh: _loadComplaints,
-      color: AppColors.gold,
+      color: AppColors.classicGold(isDark),
       child: ListView.builder(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 110),
         itemCount: _filteredComplaints.length,
         itemBuilder: (context, index) {
-          return _buildComplaintCard(_filteredComplaints[index], isDark);
+          return _Reveal(
+            index: index,
+            child: _buildComplaintCard(_filteredComplaints[index], isDark),
+          );
         },
       ),
     );
   }
 
   // ===================================
-  // كارت الشكوى
+  // كارت الشكوى — كل البيانات في شبكة موسومة عمودين، الفارغ مخفي
   // ===================================
   Widget _buildComplaintCard(ComplaintModel complaint, bool isDark) {
-    return GestureDetector(
-      onTap: () async {
-        final result = await Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ComplaintDetailsScreen(
-              complaintId: complaint.complaintId,
-              userId: widget.userId,
-              username: widget.username,
-            ),
-          ),
-        );
-        if (result == true) {
-          _loadComplaints();
-        }
-      },
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(
-          color: AppColors.card(isDark),
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            // Header: الأولوية + الحالة
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: _getPriorityColor(complaint.priority).withValues(alpha: 0.1),
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(16),
-                  topRight: Radius.circular(16),
+    final statusColor = _getStatusColor(complaint.status, isDark);
+    final cells = _cardCells(complaint);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: AppColors.classicCard(isDark),
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () async {
+            AppHaptics.tap();
+            final result = await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ComplaintDetailsScreen(
+                  complaintId: complaint.complaintId,
+                  userId: widget.userId,
+                  username: widget.username,
                 ),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  // الأولوية
-                  StatusBadge(
-                    label: complaint.priorityText,
-                    color: _getPriorityColor(complaint.priority),
-                    filled: true,
-                  ),
-                  // الحالة
-                  StatusBadge(
-                    label: complaint.statusText,
-                    color: _getStatusColor(complaint.status),
-                  ),
-                ],
-              ),
+            );
+            if (result == true) {
+              _loadComplaints();
+            }
+          },
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.classicBorder(isDark)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.05),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
-
-            // Body
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // العنوان
-                  Text(
-                    complaint.subject,
-                    style: GoogleFonts.cairo(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.text(isDark),
+            // شريط حالة بطول الكارت عبر Stack + PositionedDirectional
+            child: Stack(
+              children: [
+                PositionedDirectional(
+                  start: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: Container(
+                    width: 5,
+                    decoration: BoxDecoration(
+                      color: statusColor,
+                      borderRadius: const BorderRadiusDirectional.only(
+                        topStart: Radius.circular(20),
+                        bottomStart: Radius.circular(20),
+                      ),
                     ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 12),
-
-                  // معلومات العميل والتاريخ
-                  Row(
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 13, 18, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // العميل
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.person_outline,
-                              size: 16,
-                              color: AppColors.textSecondary(isDark),
-                            ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                complaint.clientName ?? 'غير محدد',
-                                style: GoogleFonts.cairo(
-                                  fontSize: 13,
-                                  color: AppColors.textSecondary(isDark),
-                                ),
-                                overflow: TextOverflow.ellipsis,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              complaint.subject,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                                height: 1.4,
+                                color: AppColors.classicText(isDark),
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                      // التاريخ
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.calendar_today_outlined,
-                            size: 14,
-                            color: AppColors.textSecondary(isDark),
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            _formatDate(complaint.complaintDate),
-                            style: GoogleFonts.cairo(
-                              fontSize: 12,
-                              color: AppColors.textSecondary(isDark),
-                            ),
-                          ),
+                          const SizedBox(width: 8),
+                          _priorityBadge(complaint, isDark),
                         ],
                       ),
+                      const SizedBox(height: 9),
+                      Wrap(
+                        spacing: 7,
+                        runSpacing: 7,
+                        children: [
+                          _statusBadge(
+                            complaint.statusText,
+                            statusColor,
+                            isDark,
+                          ),
+                          if (complaint.escalated && complaint.status != 6)
+                            _statusBadge(
+                              'مصعدة',
+                              AppStatus.editPending,
+                              isDark,
+                              icon: Icons.arrow_upward_rounded,
+                            ),
+                        ],
+                      ),
+                      if (cells.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        _infoGrid(cells, isDark),
+                      ],
                     ],
                   ),
-
-                  // نوع الشكوى
-                  if (complaint.complaintType != null) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.category_outlined,
-                          size: 16,
-                          color: AppColors.gold,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          complaint.complaintType!,
-                          style: GoogleFonts.cairo(
-                            fontSize: 12,
-                            color: AppColors.gold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-
-                  // 📎 عدد المرفقات (زي بلازور)
-                  if (complaint.attachmentsCount > 0) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.attach_file,
-                          size: 16,
-                          color: AppColors.info,
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.info.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            '${complaint.attachmentsCount} مرفق',
-                            style: GoogleFonts.cairo(
-                              fontSize: 11,
-                              color: AppColors.info,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-
-                  // علامة التصعيد
-                  if (complaint.escalated) ...[
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppStatus.editPending.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.arrow_upward,
-                            size: 14,
-                            color: AppStatus.editPending,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'مصعدة',
-                            style: GoogleFonts.cairo(
-                              fontSize: 11,
-                              color: AppStatus.editPending,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
+  List<_InfoCell> _cardCells(ComplaintModel c) {
+    String? clean(String? v) {
+      final t = v?.trim();
+      return (t == null || t.isEmpty) ? null : t;
+    }
+
+    final cells = <_InfoCell>[];
+    void add(
+      IconData icon,
+      String label,
+      String? value, {
+      bool ltr = false,
+      bool wide = false,
+    }) {
+      final v = clean(value);
+      if (v != null) {
+        cells.add(_InfoCell(icon, label, v, ltr: ltr, wide: wide));
+      }
+    }
+
+    add(Icons.person_outline_rounded, 'العميل', c.clientName ?? 'غير محدد');
+    add(Icons.phone_outlined, 'الهاتف', c.phone, ltr: true);
+    add(Icons.phone_outlined, 'هاتف إضافي', c.phone2, ltr: true);
+    add(Icons.location_on_outlined, 'العنوان', c.address, wide: true);
+    add(Icons.category_outlined, 'نوع الشكوى', c.complaintType);
+    add(Icons.assignment_ind_outlined, 'المسؤول', c.assignedToName);
+    add(Icons.phone_outlined, 'هاتف المسؤول', c.assignedToPhone, ltr: true);
+    add(Icons.person_add_alt_outlined, 'المنشئ', c.createdBy);
+    add(
+      Icons.calendar_today_outlined,
+      'تاريخ الشكوى',
+      c.complaintDate == null ? null : _formatArabicDate(c.complaintDate),
+    );
+    add(
+      Icons.schedule_rounded,
+      'أيام الفتح',
+      c.daysOpen > 0 ? '${c.daysOpen} يوم' : 'اليوم',
+    );
+    add(Icons.attach_file_rounded, 'المرفقات', '${c.attachmentsCount} مرفق');
+    add(Icons.forum_outlined, 'المتابعات', '${c.followUpsCount} متابعة');
+    add(Icons.inventory_2_outlined, 'المنتج المرتبط', c.productName);
+    add(Icons.work_outline_rounded, 'الفرصة المرتبطة', c.opportunityProduct);
+    add(Icons.description_outlined, 'التفاصيل', c.details, wide: true);
+    add(Icons.check_circle_outline_rounded, 'الحل', c.solution, wide: true);
+    add(
+      Icons.event_available_outlined,
+      'تاريخ الحل',
+      c.solvedDate == null ? null : _formatArabicDate(c.solvedDate),
+    );
+    if (c.satisfactionLevel != null) {
+      cells.add(
+        _InfoCell(
+          Icons.star_outline_rounded,
+          'رضا العميل',
+          '${c.satisfactionLevel}',
+        ),
+      );
+    }
+    add(Icons.arrow_upward_rounded, 'مصعدة إلى', c.escalatedToName);
+    add(Icons.person_outline_rounded, 'صعّدها', c.escalatedByName);
+    add(
+      Icons.event_outlined,
+      'تاريخ التصعيد',
+      c.escalatedAt == null ? null : _formatArabicDate(c.escalatedAt),
+    );
+    add(Icons.report_outlined, 'سبب التصعيد', c.escalationReason, wide: true);
+    return cells;
+  }
+
+  Widget _infoGrid(List<_InfoCell> cells, bool isDark) {
+    final rows = <Widget>[];
+    var i = 0;
+    while (i < cells.length) {
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: 8));
+      final cell = cells[i];
+      if (cell.wide || i + 1 >= cells.length || cells[i + 1].wide) {
+        rows.add(_infoCell(cell, isDark));
+        i += 1;
+      } else {
+        rows.add(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _infoCell(cell, isDark)),
+              const SizedBox(width: 8),
+              Expanded(child: _infoCell(cells[i + 1], isDark)),
+            ],
+          ),
+        );
+        i += 2;
+      }
+    }
+    return Column(children: rows);
+  }
+
+  Widget _infoCell(_InfoCell cell, bool isDark) {
+    final value = Text(
+      cell.value,
+      maxLines: cell.wide ? 3 : 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w700,
+        height: 1.45,
+        color: AppColors.classicText(isDark),
+      ),
+    );
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.classicInner(isDark).withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.classicBorder(isDark)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(cell.icon, size: 14, color: AppColors.classicGold(isDark)),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  cell.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.classicText2(isDark),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          if (cell.ltr)
+            Directionality(
+              textDirection: ui.TextDirection.ltr,
+              child: Align(alignment: Alignment.centerRight, child: value),
+            )
+          else
+            value,
+        ],
+      ),
+    );
+  }
+
+  Widget _priorityBadge(ComplaintModel complaint, bool isDark) {
+    final color = _getPriorityColor(complaint.priority, isDark);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.flag_rounded, size: 13, color: Colors.white),
+          const SizedBox(width: 4),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 130),
+            child: Text(
+              complaint.priorityText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statusBadge(
+    String label,
+    Color color,
+    bool isDark, {
+    IconData? icon,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isDark ? 0.22 : 0.13),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.55)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 13, color: color),
+            const SizedBox(width: 4),
+          ],
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 200),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // ===================================
-  // حالة فارغة
+  // حالة فارغة — بمسح الفلاتر إن وجدت
   // ===================================
   Widget _buildEmptyState(bool isDark) {
+    if (_hasActiveFilters) {
+      return AppEmpty(
+        message: 'لا توجد شكاوى مطابقة',
+        hint: 'جرّب تعديل البحث أو الفلاتر الحالية',
+        icon: Icons.search_off_rounded,
+        onRefresh: _clearFilters,
+        refreshLabel: 'مسح الفلاتر',
+      );
+    }
     return const AppEmpty(
       message: 'لا توجد شكاوى',
       hint: 'اضغط على + لإضافة شكوى جديدة',
@@ -969,6 +1448,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
   Widget _buildFAB(bool isDark) {
     return FloatingActionButton.extended(
       onPressed: () async {
+        AppHaptics.tap();
         final result = await Navigator.push(
           context,
           MaterialPageRoute(
@@ -984,12 +1464,13 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
       },
       backgroundColor: AppColors.gold,
       foregroundColor: AppColors.navy,
-      icon: Icon(Icons.add, color: AppColors.navy),
-      label: Text(
-        'شكوى جديدة',
-        style: GoogleFonts.cairo(
-          color: AppColors.navy,
-          fontWeight: FontWeight.bold,
+      icon: const Icon(Icons.add_rounded, color: AppColors.navy),
+      label: const FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          'شكوى جديدة',
+          maxLines: 1,
+          style: TextStyle(color: AppColors.navy, fontWeight: FontWeight.w900),
         ),
       ),
     );
@@ -998,30 +1479,98 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
   // ===================================
   // Helper Functions
   // ===================================
-  Color _getStatusColor(int status) {
+  Color _getStatusColor(int status, bool isDark) {
     switch (status) {
-      case 1: return AppColors.info;
-      case 2: return AppColors.warning;
-      case 3: return AppColors.warning;
-      case 4: return AppColors.success;
-      case 5: return AppColors.error;
-      case 6: return AppStatus.editPending;
-      default: return AppColors.neutral;
+      case 1:
+        return AppColors.classicInfo(isDark);
+      case 2:
+        return AppColors.classicWarning(isDark);
+      case 3:
+        return AppColors.classicWarning(isDark);
+      case 4:
+        return AppColors.classicSuccess(isDark);
+      case 5:
+        return AppColors.classicError(isDark);
+      case 6:
+        return AppStatus.editPending;
+      default:
+        return AppColors.neutral;
     }
   }
 
-  Color _getPriorityColor(int priority) {
+  Color _getPriorityColor(int priority, bool isDark) {
     switch (priority) {
-      case 1: return AppColors.error;
-      case 2: return AppColors.warning;
-      case 3: return AppStatus.overdue;
-      case 4: return AppColors.success;
-      default: return AppColors.neutral;
+      case 1:
+        return AppColors.classicError(isDark);
+      case 2:
+        return AppColors.classicWarning(isDark);
+      case 3:
+        return AppStatus.overdue;
+      case 4:
+        return AppColors.classicSuccess(isDark);
+      default:
+        return AppColors.neutral;
     }
   }
 
-  String _formatDate(DateTime? date) {
+  String _formatArabicDate(DateTime? date) {
     if (date == null) return '-';
-    return '${date.day}/${date.month}/${date.year}';
+    const months = [
+      'يناير',
+      'فبراير',
+      'مارس',
+      'أبريل',
+      'مايو',
+      'يونيو',
+      'يوليو',
+      'أغسطس',
+      'سبتمبر',
+      'أكتوبر',
+      'نوفمبر',
+      'ديسمبر',
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
+  }
+}
+
+class _InfoCell {
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool ltr;
+  final bool wide;
+
+  const _InfoCell(
+    this.icon,
+    this.label,
+    this.value, {
+    this.ltr = false,
+    this.wide = false,
+  });
+}
+
+/// ظهور مقيد للكروت: تلاشٍ وانزلاق خفيف لأول عناصر فقط.
+class _Reveal extends StatelessWidget {
+  final int index;
+  final Widget child;
+
+  const _Reveal({required this.index, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    if (index >= 8) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: 280 + index * 45),
+      curve: Curves.easeOut,
+      builder: (context, value, child) => Opacity(
+        opacity: value,
+        child: Transform.translate(
+          offset: Offset(0, 14 * (1 - value)),
+          child: child,
+        ),
+      ),
+      child: child,
+    );
   }
 }
