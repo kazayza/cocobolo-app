@@ -23,7 +23,6 @@ import '../constants.dart';
 import '../services/icon_utils.dart';
 import '../services/permission_service.dart';
 import 'add_opportunity_screen.dart';
-import 'add_interaction_screen.dart';
 import 'opportunity_details_screen.dart';
 import 'closure_approval_requests_screen.dart'
     show ClosureApprovalRequestsScreen;
@@ -2579,6 +2578,16 @@ Widget _buildWinRateBar(int won, int total) {
         const SizedBox(width: 9),
         Expanded(
           child: _actionButton(
+            icon: Icon(Icons.add_comment_rounded,
+                size: 18, color: AppColors.classicGold(isDark)),
+            label: 'تواصل',
+            color: AppColors.gold,
+            onTap: () => _openAddInteraction(opportunity),
+          ),
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: _actionButton(
             icon: const Icon(Icons.info_rounded,
                 size: 18, color: AppColors.goldLight),
             label: 'التفاصيل',
@@ -3951,6 +3960,29 @@ Widget _buildWinRateBar(int won, int total) {
     ).then((_) {
       _loadData();
     });
+  }
+
+  /// تسجيل تواصل سريع على فرصة الكارت — الأكشن الوحيد الذي كانت
+  /// تضيفه stage_clients_screen المحذوفة فوق فلتر المرحلة الموجود
+  /// هنا أصلًا ببلاطات المراحل وباقي الفلاتر.
+  void _openAddInteraction(dynamic opportunity) async {
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AddOpportunityScreen(
+          userId: widget.userId,
+          username: widget.username,
+          preSelectedPartyId:
+              opportunity['PartyID'] ?? opportunity['PartyId'],
+          preSelectedOpportunityId:
+              opportunity['OpportunityID'] ?? opportunity['OpportunityId'],
+          lockPreSelection: true,
+        ),
+      ),
+    );
+    if (result == true) {
+      _loadData();
+    }
   }
 
   void _addNewOpportunity() async {
