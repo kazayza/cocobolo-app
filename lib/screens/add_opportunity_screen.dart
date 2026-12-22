@@ -15,16 +15,36 @@ import '../services/theme_service.dart';
 import '../widgets/speech_text_field.dart';
 import '../services/app_haptics.dart';
 
+/// شاشة التواصل الموحدة (تواصل جديد / تسجيل تواصل على فرصة قائمة / تعديل).
+///
+/// بديل AddInteractionScreen المحذوفة: عند تمرير [preSelectedPartyId]
+/// و/أو [preSelectedOpportunityId] تُملأ بيانات العميل والفرصة مسبقًا
+/// من نفس endpoints الشاشة القديمة، ومع [lockPreSelection] لا يمكن
+/// تغيير العميل المحدد. الحفظ في وضع التحديد المسبق يظل على
+/// POST /api/interactions/create وصاحب التواصل هو الموظف الحالي
+/// كما كان في الشاشة القديمة، لا الموظف المسؤول عن الفرصة.
 class AddOpportunityScreen extends StatefulWidget {
   final int userId;
   final String username;
   final Map<String, dynamic>? opportunityToEdit;
+
+  /// عميل محدد مسبقًا (من مركز المهام/تفاصيل الفرصة/متابعة الفرص).
+  final int? preSelectedPartyId;
+
+  /// فرصة قائمة محددة مسبقًا يُسجَّل التواصل عليها.
+  final int? preSelectedOpportunityId;
+
+  /// قفل تغيير العميل المحدد مسبقًا (سلوك AddInteractionScreen).
+  final bool lockPreSelection;
 
   const AddOpportunityScreen({
     super.key,
     required this.userId,
     required this.username,
     this.opportunityToEdit,
+    this.preSelectedPartyId,
+    this.preSelectedOpportunityId,
+    this.lockPreSelection = false,
   });
 
   @override
@@ -89,7 +109,18 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
   String? _lastPhoneQuery;
   Timer? _phoneSearchDebounce;
 
+  int? _currentUserEmployeeId;
+
   bool get isEdit => widget.opportunityToEdit != null;
+
+  /// تسجيل تواصل على عميل/فرصة محددين مسبقًا (وضع AddInteractionScreen).
+  bool get _isPreSelectedInteraction =>
+      !isEdit &&
+      (widget.preSelectedPartyId != null ||
+          widget.preSelectedOpportunityId != null);
+
+  bool get _isClientLocked =>
+      _isPreSelectedInteraction && widget.lockPreSelection;
   bool get _isDark => ThemeService().isDarkMode;
   bool get _isLostStage => selectedStageId == 4 || selectedStageId == 5;
   bool get _isWonStage => selectedStageId == 3;
@@ -273,6 +304,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
       taskTypes = results[7] as List<dynamic>;
 
       final int? currentEmployee = results[8] as int?;
+      _currentUserEmployeeId = currentEmployee;
       if (selectedEmployeeId == null && currentEmployee != null) {
         selectedEmployeeId = currentEmployee;
       }
@@ -281,6 +313,10 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
         _fillDataForEdit();
       } else {
         _setNewOpportunityDefaults();
+        if (_isPreSelectedInteraction) {
+          await _loadPreSelection();
+          if (!mounted) return;
+        }
       }
 
       setState(() => _isLoadingData = false);
@@ -453,8 +489,135 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
     _showEmail = _emailController.text.trim().isNotEmpty;
   }
 
+  /// ملء العميل/الفرصة المحددين مسبقًا بنفس endpoints الشاشة القديمة:
+  /// GET /api/clients/{partyId} ثم GET /api/opportunities/{id}، أو
+  /// GET /api/opportunities/check-open/{partyId} عند تحديد عميل فقط.
+  /// فشل أي جلب لا يلغي التحديد: يبقى partyId محفوظًا للحفظ كما كان.
+  Future<void> _loadPreSelection() async {
+    // الشاشة القديمة كانت تختار أول حالة تواصل افتراضيًا.
+    if (selectedStatusId == null && statuses.isNotEmpty) {
+      selectedStatusId = _readInt(
+        statuses.first['StatusID'] ?? statuses.first['StatusId'],
+      );
+    }
+    final int? partyId = widget.preSelectedPartyId;
+    if (partyId != null) {
+      _existingClientId = partyId;
+      _clientFound = true;
+      try {
+        final response = await _api.get('/api/clients/$partyId');
+        final dynamic decoded = _api.decode(response);
+        if (decoded is Map) {
+          _fillClientFields(Map<String, dynamic>.from(decoded));
+        }
+      } catch (error) {
+        debugPrint('Error loading pre-selected client: $error');
+      }
+    }
+
+    final int? opportunityId = widget.preSelectedOpportunityId;
+    if (opportunityId != null) {
+      try {
+        final response = await _api.get('/api/opportunities/$opportunityId');
+        final dynamic decoded = _api.decode(response);
+        if (decoded is Map) {
+          _fillOpportunityFields(Map<String, dynamic>.from(decoded));
+        }
+      } catch (error) {
+        debugPrint('Error loading pre-selected opportunity: $error');
+      }
+    } else if (partyId != null) {
+      try {
+        final response = await _api.get(
+          '/api/opportunities/check-open/$partyId',
+        );
+        final dynamic decoded = _api.decode(response);
+        if (decoded is Map &&
+            decoded['hasOpenOpportunity'] == true &&
+            decoded['opportunity'] is Map) {
+          _fillOpportunityFields(
+            Map<String, dynamic>.from(decoded['opportunity'] as Map),
+          );
+        }
+      } catch (error) {
+        debugPrint('Error checking open opportunity: $error');
+      }
+    }
+  }
+
+  void _fillClientFields(Map<String, dynamic> client) {
+    _existingClientId =
+        _readInt(client['PartyID'] ?? client['PartyId']) ?? _existingClientId;
+    _clientFound = true;
+    final String name = _readStringFrom(client, <String>[
+      'PartyName',
+      'ClientName',
+    ]);
+    if (name.isNotEmpty) _clientNameController.text = name;
+    final String phone = _readStringFrom(client, <String>['Phone1', 'Phone']);
+    if (phone.isNotEmpty) _phone1Controller.text = phone;
+    _phone2Controller.text = _readStringFrom(client, <String>['Phone2']);
+    _addressController.text = _readStringFrom(client, <String>['Address']);
+    _emailController.text = _readStringFrom(client, <String>['Email']);
+    _showPhone2 = _phone2Controller.text.trim().isNotEmpty;
+    _showAddress = _addressController.text.trim().isNotEmpty;
+    _showEmail = _emailController.text.trim().isNotEmpty;
+  }
+
+  /// نفس حقول التعبئة في AddInteractionScreen: المرحلة والمصدر ونوع
+  /// الإعلان والفئة والمنتج والقيمة، والموظف المسؤول عن الفرصة للعرض
+  /// والمتابعة فقط — صاحب التواصل عند الحفظ هو الموظف الحالي.
+  void _fillOpportunityFields(Map<String, dynamic> opportunity) {
+    final int? partyId = _readInt(
+      opportunity['PartyID'] ?? opportunity['PartyId'],
+    );
+    if (partyId != null && _existingClientId == null) {
+      _existingClientId = partyId;
+      _clientFound = true;
+    }
+    if (_clientNameController.text.trim().isEmpty) {
+      _clientNameController.text = _readStringFrom(opportunity, <String>[
+        'ClientName',
+        'PartyName',
+      ]);
+    }
+    if (_phone1Controller.text.trim().isEmpty) {
+      _phone1Controller.text = _readStringFrom(opportunity, <String>[
+        'Phone1',
+        'Phone',
+      ]);
+    }
+    selectedStageId =
+        _readInt(opportunity['StageID'] ?? opportunity['StageId']) ??
+        selectedStageId;
+    selectedSourceId =
+        _readInt(opportunity['SourceID'] ?? opportunity['SourceId']) ??
+        selectedSourceId;
+    selectedAdTypeId =
+        _readInt(opportunity['AdTypeID'] ?? opportunity['AdTypeId']) ??
+        selectedAdTypeId;
+    selectedCategoryId =
+        _readInt(opportunity['CategoryID'] ?? opportunity['CategoryId']) ??
+        selectedCategoryId;
+    selectedEmployeeId =
+        _readInt(opportunity['EmployeeID'] ?? opportunity['EmployeeId']) ??
+        selectedEmployeeId;
+    _interestedProductController.text = _readStringFrom(opportunity, <String>[
+      'InterestedProduct',
+    ]);
+    final dynamic expectedValue = opportunity['ExpectedValue'];
+    if (expectedValue != null) {
+      _expectedValueController.text = expectedValue.toString();
+    }
+    if (_isClosedStage) {
+      selectedFollowUpDate = null;
+      selectedFollowUpTime = null;
+      selectedTaskTypeId = null;
+    }
+  }
+
   void _queueClientSearch(String rawPhone) {
-    if (isEdit) return;
+    if (isEdit || _isClientLocked) return;
     final String phone = rawPhone.replaceAll(RegExp(r'\D'), '');
     _phoneSearchDebounce?.cancel();
 
@@ -475,7 +638,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
   }
 
   Future<void> _searchClientByPhone(String phone) async {
-    if (isEdit || phone == _lastPhoneQuery) return;
+    if (isEdit || _isClientLocked || phone == _lastPhoneQuery) return;
     _lastPhoneQuery = phone;
 
     if (mounted) setState(() => _isSearchingClient = true);
@@ -808,7 +971,13 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
       'address': _addressController.text.trim(),
       'email': _emailController.text.trim(),
       'partyId': _existingClientId,
-      'employeeId': selectedEmployeeId,
+      // في وضع التحديد المسبق صاحب التواصل هو الموظف الحالي دائمًا
+      // (دلالة AddInteractionScreen حرفيًا)، والموظف المسؤول المعروض
+      // في القائمة يخص الفرصة/المتابعة. في التواصل الجديد العادي
+      // يبقى الموظف المختار كما كان.
+      'employeeId': _isPreSelectedInteraction
+          ? (_currentUserEmployeeId ?? selectedEmployeeId)
+          : selectedEmployeeId,
       'sourceId': selectedSourceId,
       'adTypeId': selectedAdTypeId,
       'categoryId': selectedCategoryId,
@@ -1213,7 +1382,11 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  isEdit ? 'تعديل فرصة بيعية' : 'إضافة فرصة بيعية',
+                  isEdit
+                      ? 'تعديل فرصة بيعية'
+                      : _isPreSelectedInteraction
+                      ? 'تسجيل تواصل'
+                      : 'إضافة فرصة بيعية',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -1226,6 +1399,8 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                 Text(
                   isEdit
                       ? 'تحديث بيانات ومسار الفرصة'
+                      : _isPreSelectedInteraction
+                      ? 'تواصل جديد على العميل والفرصة المحددين'
                       : 'تسجيل تواصل وفرصة جديدة',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1279,6 +1454,8 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
         ? 'حفظ وإرسال طلب الاعتماد'
         : isEdit
         ? 'حفظ التعديلات'
+        : _isPreSelectedInteraction
+        ? 'حفظ التواصل'
         : 'حفظ الفرصة';
     return SafeArea(
       top: false,
@@ -1417,6 +1594,8 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
               title: 'بيانات العميل',
               subtitle: isEdit
                   ? 'العميل المرتبط بالفرصة الحالية'
+                  : _isClientLocked
+                  ? 'العميل محدد مسبقًا ولا يمكن تغييره من هنا'
                   : 'يتم البحث تلقائياً باستخدام رقم الهاتف',
               icon: Icons.person_rounded,
               accent: AppColors.gold,
@@ -1635,7 +1814,11 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          isEdit ? 'الفرصة الحالية' : 'فرصة بيع جديدة',
+                          isEdit
+                              ? 'الفرصة الحالية'
+                              : _isPreSelectedInteraction
+                              ? 'تواصل على فرصة قائمة'
+                              : 'فرصة بيع جديدة',
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 16,
@@ -1984,8 +2167,10 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           icon: Icons.phone_rounded,
           keyboardType: TextInputType.phone,
           ltr: true,
-          enabled: !isEdit,
-          validator: isEdit ? null : _validatePhone,
+          enabled: !isEdit && !_isClientLocked,
+          // العميل المقفل معروف برقمه؛ لا نمنع الحفظ لو هاتفه المسجل
+          // ناقص، كما كانت الشاشة القديمة تحفظ بـ partyId وحده.
+          validator: isEdit || _isClientLocked ? null : _validatePhone,
           inputFormatters: <TextInputFormatter>[
             FilteringTextInputFormatter.allow(RegExp(r'[0-9+\s-]')),
             LengthLimitingTextInputFormatter(20),
@@ -2011,7 +2196,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
           label: 'اسم العميل *',
           hint: 'أدخل اسم العميل',
           icon: Icons.person_rounded,
-          enabled: !_clientFound && !isEdit,
+          enabled: !_clientFound && !isEdit && !_isClientLocked,
           validator: (String? value) {
             if (!isEdit &&
                 _existingClientId == null &&
@@ -2021,7 +2206,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
             return null;
           },
         ),
-        if (!isEdit && !_clientFound) ...<Widget>[
+        if (!isEdit && !_clientFound && !_isClientLocked) ...<Widget>[
           Align(
             alignment: Alignment.centerRight,
             child: Wrap(
@@ -2059,7 +2244,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
             icon: Icons.phone_android_rounded,
             keyboardType: TextInputType.phone,
             ltr: true,
-            enabled: !_clientFound && !isEdit,
+            enabled: !_clientFound && !isEdit && !_isClientLocked,
             inputFormatters: <TextInputFormatter>[
               FilteringTextInputFormatter.allow(RegExp(r'[0-9+\s-]')),
               LengthLimitingTextInputFormatter(20),
@@ -2071,7 +2256,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
             label: 'العنوان',
             hint: 'اختياري',
             icon: Icons.location_on_rounded,
-            enabled: !_clientFound && !isEdit,
+            enabled: !_clientFound && !isEdit && !_isClientLocked,
           ),
         if (_showEmail)
           _buildTextField(
@@ -2081,7 +2266,7 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
             icon: Icons.alternate_email_rounded,
             keyboardType: TextInputType.emailAddress,
             ltr: true,
-            enabled: !_clientFound && !isEdit,
+            enabled: !_clientFound && !isEdit && !_isClientLocked,
             validator: _validateEmail,
           ),
       ],
@@ -2109,6 +2294,8 @@ class _AddOpportunityScreenState extends State<AddOpportunityScreen> {
             child: Text(
               isEdit
                   ? 'هذه الفرصة مرتبطة بالعميل رقم ${_existingClientId ?? '-'}'
+                  : _isPreSelectedInteraction
+                  ? 'عميل وفرصة محددان مسبقًا — سيُسجَّل التواصل بملفه الحالي'
                   : 'تم العثور على العميل وسيتم ربط التواصل والفرصة بملفه الحالي',
               style: TextStyle(
                 color: _isDark ? AppColors.successLight : AppColors.success,
