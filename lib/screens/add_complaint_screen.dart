@@ -1,13 +1,19 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
-import '../widgets/app_snackbar.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import '../models/complaint_model.dart';
-import '../services/complaints_service.dart';
-import '../services/theme_service.dart';
 import '../services/app_colors.dart';
+import '../services/app_haptics.dart';
+import '../services/complaints_service.dart';
 import '../services/design_tokens.dart';
+import '../services/theme_service.dart';
+import '../widgets/app_snackbar.dart';
 import '../widgets/design_kit.dart';
 
+/// إضافة/تعديل شكوى — هوية «الكلاسي الهادئ»: هيدر كحلي مدمج متدرج
+/// بخط ذهبي، أقسام مجمعة في كروت بيضاء، قوائم ببحث، وشريط حفظ/إلغاء
+/// ثابت أسفل الشاشة فوق الكيبورد. الحقول والتحقق وجسم الحفظ كما هي.
 class AddComplaintScreen extends StatefulWidget {
   final int userId;
   final String username;
@@ -90,11 +96,13 @@ class _AddComplaintScreenState extends State<AddComplaintScreen> {
   Future<void> _loadComplaintTypes() async {
     try {
       final types = await ComplaintsService.getComplaintTypes();
+      if (!mounted) return;
       setState(() {
         _complaintTypes = types;
         _isLoadingTypes = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => _isLoadingTypes = false);
       _showError('فشل في تحميل أنواع الشكاوى');
     }
@@ -116,22 +124,20 @@ class _AddComplaintScreenState extends State<AddComplaintScreen> {
       return;
     }
 
+    AppHaptics.tap();
     setState(() => _isLoading = true);
 
     try {
       if (_isEditing) {
         // تعديل
-        await ComplaintsService.updateComplaint(
-          widget.complaint!.complaintId,
-          {
-            'typeId': _selectedTypeId,
-            'subject': _subjectController.text.trim(),
-            'details': _detailsController.text.trim(),
-            'priority': _selectedPriority,
-            'status': _selectedStatus,
-            'complaintDate': _complaintDate.toIso8601String(),
-          },
-        );
+        await ComplaintsService.updateComplaint(widget.complaint!.complaintId, {
+          'typeId': _selectedTypeId,
+          'subject': _subjectController.text.trim(),
+          'details': _detailsController.text.trim(),
+          'priority': _selectedPriority,
+          'status': _selectedStatus,
+          'complaintDate': _complaintDate.toIso8601String(),
+        });
         _showSuccess('تم تعديل الشكوى بنجاح');
       } else {
         // إضافة
@@ -148,11 +154,13 @@ class _AddComplaintScreenState extends State<AddComplaintScreen> {
         _showSuccess('تم إضافة الشكوى بنجاح');
       }
 
+      if (!mounted) return;
       Navigator.pop(context, true);
     } catch (e) {
+      if (!mounted) return;
       _showError(_isEditing ? 'فشل في تعديل الشكوى' : 'فشل في إضافة الشكوى');
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -160,117 +168,434 @@ class _AddComplaintScreenState extends State<AddComplaintScreen> {
   Widget build(BuildContext context) {
     final isDark = ThemeService().isDarkMode;
 
-    return Scaffold(
-      backgroundColor: AppColors.background(isDark),
-      appBar: _buildAppBar(isDark),
-      body: _isLoadingTypes
-          ? _buildLoading(isDark)
-          : _buildBody(isDark),
+    return Directionality(
+      textDirection: ui.TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: AppColors.classicBg(isDark),
+        body: Column(
+          children: [
+            _buildHeader(isDark),
+            Expanded(
+              child: _isLoadingTypes ? const AppLoading() : _buildBody(isDark),
+            ),
+          ],
+        ),
+        bottomNavigationBar: _isLoadingTypes ? null : _buildBottomBar(isDark),
+      ),
     );
   }
 
   // ===================================
-  // AppBar
+  // الهيدر الكحلي المدمج المتدرج بخط ذهبي
   // ===================================
-  PreferredSizeWidget _buildAppBar(bool isDark) {
-    return AppBar(
-      backgroundColor: AppColors.navy,
-      foregroundColor: Colors.white,
-      elevation: 0,
-      title: Text(
-        _isEditing ? 'تعديل الشكوى' : 'شكوى جديدة',
-        style: GoogleFonts.cairo(
-          fontWeight: FontWeight.bold,
-          color: Colors.white,
+  Widget _buildHeader(bool isDark) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: AppGradients.identityHeader,
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
         ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
       ),
-      centerTitle: true,
-      leading: IconButton(
-        icon: const Icon(
-          Icons.close,
-          color: Colors.white,
-        ),
-        onPressed: () => Navigator.pop(context),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _isLoading ? null : _saveComplaint,
-          child: _isLoading
-              ? SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppColors.gold,
+      child: SafeArea(
+        bottom: false,
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 14, 16),
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: 'إغلاق',
+                    icon: const Icon(Icons.close_rounded, color: Colors.white),
+                    onPressed: () {
+                      AppHaptics.tap();
+                      Navigator.pop(context);
+                    },
                   ),
-                )
-              : Text(
-                  'حفظ',
-                  style: GoogleFonts.cairo(
-                    color: AppColors.gold,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
+                  const SizedBox(width: 2),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _isEditing ? 'تعديل الشكوى' : 'شكوى جديدة',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        Text(
+                          _isEditing
+                              ? 'عدّل بيانات الشكوى ثم احفظ'
+                              : 'املأ البيانات وسجّل الشكوى',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.65),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: AppColors.gold.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AppColors.gold.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.support_agent_rounded,
+                      size: 20,
+                      color: AppColors.goldLight,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Positioned(
+              left: 28,
+              right: 28,
+              bottom: 0,
+              child: Container(
+                height: 2,
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: 0.85),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ===================================
+  // شريط حفظ/إلغاء ثابت فوق الكيبورد
+  // ===================================
+  Widget _buildBottomBar(bool isDark) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.classicCard(isDark),
+        border: Border(top: BorderSide(color: AppColors.classicBorder(isDark))),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.07),
+            blurRadius: 14,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _isLoading
+                      ? null
+                      : () {
+                          AppHaptics.tap();
+                          Navigator.pop(context);
+                        },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.classicText(isDark),
+                    side: BorderSide(color: AppColors.classicBorder(isDark)),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'إلغاء',
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
                 ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: ElevatedButton(
+                  onPressed: _isLoading ? null : _saveComplaint,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.gold,
+                    foregroundColor: AppColors.navy,
+                    disabledBackgroundColor: AppColors.gold.withValues(
+                      alpha: 0.55,
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    elevation: 0,
+                  ),
+                  child: _isLoading
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: AppColors.navy,
+                          ),
+                        )
+                      : Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              _isEditing
+                                  ? Icons.save_rounded
+                                  : Icons.add_rounded,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  _isEditing ? 'حفظ التعديلات' : 'إضافة الشكوى',
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+              ),
+            ],
+          ),
         ),
-      ],
+      ),
     );
   }
 
   // ===================================
-  // Loading
-  // ===================================
-  Widget _buildLoading(bool isDark) {
-    return const AppLoading();
-  }
-
-  // ===================================
-  // Body
+  // Body — أقسام مجمعة
   // ===================================
   Widget _buildBody(bool isDark) {
     return Form(
       key: _formKey,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // اختيار العميل
-            _buildClientSelector(isDark),
-            const SizedBox(height: 20),
-
-            // نوع الشكوى
-            _buildTypeSelector(isDark),
-            const SizedBox(height: 20),
-
-            // عنوان الشكوى
-            _buildSubjectField(isDark),
-            const SizedBox(height: 20),
-
-            // التفاصيل
-            _buildDetailsField(isDark),
-            const SizedBox(height: 20),
-
-            // الأولوية والتاريخ
-            Row(
+            _sectionCard(
+              isDark,
+              icon: Icons.person_outline_rounded,
+              title: 'العميل ونوع الشكوى',
               children: [
-                Expanded(child: _buildPrioritySelector(isDark)),
-                const SizedBox(width: 16),
-                Expanded(child: _buildDateSelector(isDark)),
+                _buildClientSelector(isDark),
+                const SizedBox(height: 16),
+                _buildTypeSelector(isDark),
               ],
             ),
-            const SizedBox(height: 20),
-
-            // الحالة (فقط في التعديل)
-            if (_isEditing) ...[
-              _buildStatusSelector(isDark),
-              const SizedBox(height: 20),
-            ],
-
-            // زر الحفظ
-            _buildSaveButton(isDark),
-            const SizedBox(height: 32),
+            const SizedBox(height: 14),
+            _sectionCard(
+              isDark,
+              icon: Icons.description_outlined,
+              title: 'تفاصيل الشكوى',
+              children: [
+                _buildSubjectField(isDark),
+                const SizedBox(height: 16),
+                _buildDetailsField(isDark),
+              ],
+            ),
+            const SizedBox(height: 14),
+            _sectionCard(
+              isDark,
+              icon: Icons.flag_outlined,
+              title: _isEditing
+                  ? 'الأولوية والتاريخ والحالة'
+                  : 'الأولوية والتاريخ',
+              children: [
+                _buildPrioritySelector(isDark),
+                const SizedBox(height: 16),
+                _buildDateSelector(isDark),
+                // الحالة (فقط في التعديل)
+                if (_isEditing) ...[
+                  const SizedBox(height: 16),
+                  _buildStatusSelector(isDark),
+                ],
+              ],
+            ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionCard(
+    bool isDark, {
+    required IconData icon,
+    required String title,
+    required List<Widget> children,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      decoration: BoxDecoration(
+        color: AppColors.classicCard(isDark),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.classicBorder(isDark)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.05),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: isDark ? 0.18 : 0.13),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  icon,
+                  size: 17,
+                  color: AppColors.classicGold(isDark),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.classicText(isDark),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  InputDecoration _fieldDecoration(
+    bool isDark, {
+    required String hint,
+    IconData? prefixIcon,
+  }) {
+    OutlineInputBorder border(Color color, [double width = 1]) {
+      return OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: color, width: width),
+      );
+    }
+
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: TextStyle(
+        fontSize: 13.5,
+        color: AppColors.classicHint(isDark),
+      ),
+      prefixIcon: prefixIcon == null
+          ? null
+          : Icon(prefixIcon, color: AppColors.classicGold(isDark)),
+      filled: true,
+      fillColor: AppColors.classicInner(isDark).withValues(alpha: 0.55),
+      border: border(AppColors.classicBorder(isDark)),
+      enabledBorder: border(AppColors.classicBorder(isDark)),
+      focusedBorder: border(AppColors.gold, 1.6),
+      errorBorder: border(AppColors.classicError(isDark)),
+      focusedErrorBorder: border(AppColors.classicError(isDark), 1.6),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+    );
+  }
+
+  Widget _pickerField(
+    bool isDark, {
+    required IconData icon,
+    required String text,
+    required bool hasValue,
+    required VoidCallback? onTap,
+    IconData trailingIcon = Icons.keyboard_arrow_down_rounded,
+  }) {
+    return Material(
+      color: AppColors.classicInner(isDark).withValues(alpha: 0.55),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: hasValue
+                  ? AppColors.gold.withValues(alpha: 0.65)
+                  : AppColors.classicBorder(isDark),
+              width: hasValue ? 1.4 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 20,
+                color: hasValue
+                    ? AppColors.classicGold(isDark)
+                    : AppColors.classicHint(isDark),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: hasValue ? FontWeight.w800 : FontWeight.w600,
+                    color: hasValue
+                        ? AppColors.classicText(isDark)
+                        : AppColors.classicHint(isDark),
+                  ),
+                ),
+              ),
+              if (onTap != null)
+                Icon(
+                  trailingIcon,
+                  size: 20,
+                  color: AppColors.classicHint(isDark),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -285,49 +610,18 @@ class _AddComplaintScreenState extends State<AddComplaintScreen> {
       children: [
         _buildLabel('العميل *', isDark),
         const SizedBox(height: 8),
-        GestureDetector(
-          onTap: _isEditing ? null : _showClientSearchSheet,
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: _isEditing
-                  ? AppColors.inputFill(isDark).withValues(alpha: 0.5)
-                  : AppColors.inputFill(isDark),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: _selectedPartyId == null
-                    ? Colors.transparent
-                    : AppColors.gold.withValues(alpha: 0.5),
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.person_outline,
-                  color: _selectedPartyId != null
-                      ? AppColors.gold
-                      : AppColors.textHint(isDark),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    _selectedPartyName ?? 'اختر العميل...',
-                    style: GoogleFonts.cairo(
-                      color: _selectedPartyId != null
-                          ? AppColors.text(isDark)
-                          : AppColors.textHint(isDark),
-                      fontSize: 15,
-                    ),
-                  ),
-                ),
-                if (!_isEditing)
-                  Icon(
-                    Icons.search,
-                    color: AppColors.textHint(isDark),
-                  ),
-              ],
-            ),
-          ),
+        _pickerField(
+          isDark,
+          icon: Icons.person_outline_rounded,
+          text: _selectedPartyName ?? 'اختر العميل...',
+          hasValue: _selectedPartyId != null,
+          onTap: _isEditing
+              ? null
+              : () {
+                  AppHaptics.tap();
+                  _showClientSearchSheet();
+                },
+          trailingIcon: Icons.search_rounded,
         ),
       ],
     );
@@ -345,159 +639,262 @@ class _AddComplaintScreenState extends State<AddComplaintScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setSheetState) => Container(
-          height: MediaQuery.of(context).size.height * 0.8,
-          decoration: BoxDecoration(
-            color: AppColors.card(isDark),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: Column(
-            children: [
-              // Handle
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.textHint(isDark),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => Directionality(
+          textDirection: ui.TextDirection.rtl,
+          child: Container(
+            height: MediaQuery.of(sheetContext).size.height * 0.8,
+            decoration: BoxDecoration(
+              color: AppColors.classicCard(isDark),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
               ),
-
-              // العنوان
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Text(
-                  'بحث عن عميل',
-                  style: GoogleFonts.cairo(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.text(isDark),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // حقل البحث
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: TextField(
-                  controller: _clientSearchController,
-                  autofocus: true,
-                  style: GoogleFonts.cairo(color: AppColors.text(isDark)),
-                  decoration: InputDecoration(
-                    hintText: 'ابحث بالاسم أو رقم الهاتف...',
-                    hintStyle: GoogleFonts.cairo(color: AppColors.textHint(isDark)),
-                    prefixIcon: Icon(Icons.search, color: AppColors.textHint(isDark)),
-                    suffixIcon: isSearching
-                        ? Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.gold,
-                              ),
-                            ),
-                          )
-                        : null,
-                    filled: true,
-                    fillColor: AppColors.inputFill(isDark),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Container(
+                      width: 42,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.classicHint(isDark)
+                            .withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
                   ),
-                  onChanged: (value) async {
-                    if (value.length < 2) {
-                      setSheetState(() => searchResults = []);
-                      return;
-                    }
-
-                    setSheetState(() => isSearching = true);
-
-                    // ✅ واستبدله بـ:
-final results = await ComplaintsService.searchClients(value);
-setSheetState(() {
-  searchResults = results;
-  isSearching = false;
-});
-                  },
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // نتائج البحث
-              Expanded(
-                child: searchResults.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.person_search,
-                              size: 64,
-                              color: AppColors.textHint(isDark),
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              'ابحث عن العميل',
-                              style: GoogleFonts.cairo(
-                                color: AppColors.textHint(isDark),
-                                fontSize: 16,
-                              ),
-                            ),
-                          ],
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        'بحث عن عميل',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.classicText(isDark),
                         ),
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        itemCount: searchResults.length,
-                        itemBuilder: (context, index) {
-                          final client = searchResults[index];
-                          return ListTile(
-                            onTap: () {
-                              setState(() {
-                                _selectedPartyId = client['PartyID'];
-                                _selectedPartyName = client['PartyName'];
-                              });
-                              _clientSearchController.clear();
-                              Navigator.pop(context);
-                            },
-                            leading: CircleAvatar(
-                              backgroundColor: AppColors.gold.withValues(alpha: 0.2),
-                              child: Icon(
-                                Icons.person,
-                                color: AppColors.gold,
-                              ),
-                            ),
-                            title: Text(
-                              client['PartyName'],
-                              style: GoogleFonts.cairo(
-                                color: AppColors.text(isDark),
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            subtitle: Text(
-                              client['Phone'],
-                              style: GoogleFonts.cairo(
-                                color: AppColors.textSecondary(isDark),
-                              ),
-                            ),
-                            trailing: Icon(
-                              Icons.arrow_forward_ios,
-                              size: 16,
-                              color: AppColors.textHint(isDark),
-                            ),
-                          );
-                        },
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: TextField(
+                      controller: _clientSearchController,
+                      autofocus: true,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: AppColors.classicText(isDark),
+                      ),
+                      decoration: InputDecoration(
+                        hintText: 'ابحث بالاسم أو رقم الهاتف...',
+                        hintStyle: TextStyle(
+                          fontSize: 13.5,
+                          color: AppColors.classicHint(isDark),
+                        ),
+                        prefixIcon: Icon(
+                          Icons.search_rounded,
+                          color: AppColors.classicGold(isDark),
+                        ),
+                        suffixIcon: isSearching
+                            ? Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.classicGold(isDark),
+                                  ),
+                                ),
+                              )
+                            : null,
+                        filled: true,
+                        fillColor: AppColors.classicInner(isDark)
+                            .withValues(alpha: 0.55),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          borderSide: BorderSide(
+                            color: AppColors.classicBorder(isDark),
+                          ),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          borderSide: BorderSide(
+                            color: AppColors.classicBorder(isDark),
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          borderSide: const BorderSide(color: AppColors.gold),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                      ),
+                      onChanged: (value) async {
+                        if (value.length < 2) {
+                          setSheetState(() => searchResults = []);
+                          return;
+                        }
+
+                        setSheetState(() => isSearching = true);
+
+                        final results = await ComplaintsService.searchClients(
+                          value,
+                        );
+                        if (!sheetContext.mounted) return;
+                        setSheetState(() {
+                          searchResults = results;
+                          isSearching = false;
+                        });
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Expanded(
+                    child: searchResults.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.person_search_rounded,
+                                  size: 56,
+                                  color: AppColors.classicHint(isDark),
+                                ),
+                                const SizedBox(height: 14),
+                                Text(
+                                  'ابحث عن العميل',
+                                  style: TextStyle(
+                                    color: AppColors.classicHint(isDark),
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            itemCount: searchResults.length,
+                            itemBuilder: (context, index) {
+                              final client = searchResults[index];
+                              final phone = '${client['Phone'] ?? ''}'.trim();
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Material(
+                                  color: AppColors.classicInner(isDark)
+                                      .withValues(alpha: 0.55),
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(16),
+                                    onTap: () {
+                                      AppHaptics.selection();
+                                      setState(() {
+                                        _selectedPartyId = client['PartyID'];
+                                        _selectedPartyName =
+                                            client['PartyName'];
+                                      });
+                                      _clientSearchController.clear();
+                                      Navigator.pop(sheetContext);
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 10,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(
+                                          color: AppColors.classicBorder(
+                                            isDark,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          CircleAvatar(
+                                            backgroundColor: AppColors.gold
+                                                .withValues(alpha: 0.2),
+                                            child: Icon(
+                                              Icons.person_rounded,
+                                              color: AppColors.classicGold(
+                                                isDark,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  '${client['PartyName'] ?? ''}',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 14,
+                                                    color:
+                                                        AppColors.classicText(
+                                                          isDark,
+                                                        ),
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                                ),
+                                                if (phone.isNotEmpty) ...[
+                                                  const SizedBox(height: 2),
+                                                  Directionality(
+                                                    textDirection:
+                                                        ui.TextDirection.ltr,
+                                                    child: Align(
+                                                      alignment:
+                                                          Alignment.centerRight,
+                                                      child: Text(
+                                                        phone,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: TextStyle(
+                                                          fontSize: 12.5,
+                                                          color:
+                                                              AppColors.classicText2(
+                                                                isDark,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                          Icon(
+                                            Icons.arrow_forward_ios_rounded,
+                                            size: 15,
+                                            color: AppColors.classicHint(
+                                              isDark,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -505,47 +902,248 @@ setSheetState(() {
   }
 
   // ===================================
-  // نوع الشكوى
+  // نوع الشكوى — قائمة ببحث في ورقة منسقة
   // ===================================
+  String? get _selectedTypeName {
+    for (final type in _complaintTypes) {
+      if (type.typeId == _selectedTypeId) {
+        return type.typeNameAr ?? type.typeName;
+      }
+    }
+    return null;
+  }
+
   Widget _buildTypeSelector(bool isDark) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildLabel('نوع الشكوى *', isDark),
         const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: AppColors.inputFill(isDark),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<int>(
-              value: _selectedTypeId,
-              isExpanded: true,
-              hint: Text(
-                'اختر نوع الشكوى',
-                style: GoogleFonts.cairo(color: AppColors.textHint(isDark)),
-              ),
-              icon: Icon(Icons.keyboard_arrow_down, color: AppColors.textHint(isDark)),
-              dropdownColor: AppColors.card(isDark),
-              style: GoogleFonts.cairo(
-                color: AppColors.text(isDark),
-                fontSize: 15,
-              ),
-              items: _complaintTypes.map((type) {
-                return DropdownMenuItem<int>(
-                  value: type.typeId,
-                  child: Text(type.typeNameAr ?? type.typeName ?? ''),
-                );
-              }).toList(),
-              onChanged: (value) {
-                setState(() => _selectedTypeId = value);
-              },
-            ),
-          ),
+        _pickerField(
+          isDark,
+          icon: Icons.category_outlined,
+          text: _selectedTypeName ?? 'اختر نوع الشكوى',
+          hasValue: _selectedTypeId != null,
+          onTap: () {
+            AppHaptics.tap();
+            _showTypeSearchSheet(isDark);
+          },
         ),
       ],
+    );
+  }
+
+  void _showTypeSearchSheet(bool isDark) {
+    String query = '';
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final visible = _complaintTypes.where((t) {
+            if (query.trim().isEmpty) return true;
+            final name = (t.typeNameAr ?? t.typeName ?? '').toLowerCase();
+            return name.contains(query.trim().toLowerCase());
+          }).toList();
+
+          return Directionality(
+            textDirection: ui.TextDirection.rtl,
+            child: Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(sheetContext).size.height * 0.8,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.classicCard(isDark),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    18,
+                    10,
+                    18,
+                    18 + MediaQuery.of(sheetContext).viewInsets.bottom,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 42,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: AppColors.classicHint(isDark)
+                                .withValues(alpha: 0.5),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'نوع الشكوى',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.classicText(isDark),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        autofocus: true,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: AppColors.classicText(isDark),
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'ابحث في الأنواع...',
+                          hintStyle: TextStyle(
+                            fontSize: 13.5,
+                            color: AppColors.classicHint(isDark),
+                          ),
+                          prefixIcon: Icon(
+                            Icons.search_rounded,
+                            color: AppColors.classicGold(isDark),
+                          ),
+                          filled: true,
+                          fillColor: AppColors.classicInner(isDark)
+                              .withValues(alpha: 0.55),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: BorderSide(
+                              color: AppColors.classicBorder(isDark),
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: BorderSide(
+                              color: AppColors.classicBorder(isDark),
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: const BorderSide(color: AppColors.gold),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                        ),
+                        onChanged: (value) =>
+                            setSheetState(() => query = value),
+                      ),
+                      const SizedBox(height: 12),
+                      Flexible(
+                        child: visible.isEmpty
+                            ? Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 24,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    'لا توجد أنواع مطابقة للبحث',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: AppColors.classicText2(isDark),
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : ListView.builder(
+                                shrinkWrap: true,
+                                itemCount: visible.length,
+                                itemBuilder: (context, index) {
+                                  final type = visible[index];
+                                  final selected =
+                                      type.typeId == _selectedTypeId;
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: Material(
+                                      color: selected
+                                          ? AppColors.gold.withValues(
+                                              alpha: isDark ? 0.2 : 0.14,
+                                            )
+                                          : AppColors.classicInner(isDark)
+                                                .withValues(alpha: 0.55),
+                                      borderRadius: BorderRadius.circular(14),
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(14),
+                                        onTap: () {
+                                          AppHaptics.selection();
+                                          setState(
+                                            () => _selectedTypeId = type.typeId,
+                                          );
+                                          Navigator.pop(sheetContext);
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 13,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(
+                                              14,
+                                            ),
+                                            border: Border.all(
+                                              color: selected
+                                                  ? AppColors.gold
+                                                  : AppColors.classicBorder(
+                                                      isDark,
+                                                    ),
+                                              width: selected ? 1.5 : 1,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  type.typeNameAr ??
+                                                      type.typeName ??
+                                                      '',
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 14,
+                                                    fontWeight: selected
+                                                        ? FontWeight.w900
+                                                        : FontWeight.w700,
+                                                    color:
+                                                        AppColors.classicText(
+                                                          isDark,
+                                                        ),
+                                                  ),
+                                                ),
+                                              ),
+                                              if (selected)
+                                                Icon(
+                                                  Icons.check_circle_rounded,
+                                                  size: 20,
+                                                  color: AppColors.classicGold(
+                                                    isDark,
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -560,20 +1158,11 @@ setSheetState(() {
         const SizedBox(height: 8),
         TextFormField(
           controller: _subjectController,
-          style: GoogleFonts.cairo(color: AppColors.text(isDark)),
-          decoration: InputDecoration(
-            hintText: 'أدخل عنوان الشكوى',
-            hintStyle: GoogleFonts.cairo(color: AppColors.textHint(isDark)),
-            filled: true,
-            fillColor: AppColors.inputFill(isDark),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
-            ),
-            prefixIcon: Icon(
-              Icons.title,
-              color: AppColors.textHint(isDark),
-            ),
+          style: TextStyle(fontSize: 14, color: AppColors.classicText(isDark)),
+          decoration: _fieldDecoration(
+            isDark,
+            hint: 'أدخل عنوان الشكوى',
+            prefixIcon: Icons.title_rounded,
           ),
           validator: (value) {
             if (value == null || value.trim().isEmpty) {
@@ -598,18 +1187,15 @@ setSheetState(() {
         TextFormField(
           controller: _detailsController,
           maxLines: 5,
-          style: GoogleFonts.cairo(color: AppColors.text(isDark)),
-          decoration: InputDecoration(
-            hintText: 'اكتب تفاصيل الشكوى هنا...',
-            hintStyle: GoogleFonts.cairo(color: AppColors.textHint(isDark)),
-            filled: true,
-            fillColor: AppColors.inputFill(isDark),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
-            ),
-            alignLabelWithHint: true,
+          style: TextStyle(
+            fontSize: 14,
+            height: 1.5,
+            color: AppColors.classicText(isDark),
           ),
+          decoration: _fieldDecoration(
+            isDark,
+            hint: 'اكتب تفاصيل الشكوى هنا...',
+          ).copyWith(alignLabelWithHint: true),
           validator: (value) {
             if (value == null || value.trim().isEmpty) {
               return 'تفاصيل الشكوى مطلوبة';
@@ -622,14 +1208,14 @@ setSheetState(() {
   }
 
   // ===================================
-  // الأولوية
+  // الأولوية — شيبس مريحة بنفس القيم
   // ===================================
   Widget _buildPrioritySelector(bool isDark) {
-    final priorities = [
-      {'id': 1, 'name': 'عالية جداً', 'color': AppColors.error},
-      {'id': 2, 'name': 'عالية', 'color': AppColors.warning},
-      {'id': 3, 'name': 'متوسطة', 'color': AppStatus.overdue},
-      {'id': 4, 'name': 'منخفضة', 'color': AppColors.success},
+    final priorities = <(int, String, Color)>[
+      (1, 'عالية جداً', AppColors.classicError(isDark)),
+      (2, 'عالية', AppColors.classicWarning(isDark)),
+      (3, 'متوسطة', AppStatus.overdue),
+      (4, 'منخفضة', AppColors.classicSuccess(isDark)),
     ];
 
     return Column(
@@ -637,50 +1223,22 @@ setSheetState(() {
       children: [
         _buildLabel('الأولوية', isDark),
         const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: AppColors.inputFill(isDark),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<int>(
-              value: _selectedPriority,
-              isExpanded: true,
-              icon: Icon(Icons.keyboard_arrow_down, color: AppColors.textHint(isDark)),
-              dropdownColor: AppColors.card(isDark),
-              items: priorities.map((p) {
-                return DropdownMenuItem<int>(
-                  value: p['id'] as int,
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: p['color'] as Color,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        p['name'] as String,
-                        style: GoogleFonts.cairo(
-                          color: AppColors.text(isDark),
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() => _selectedPriority = value);
-                }
-              },
-            ),
-          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (id, name, color) in priorities)
+              _choiceChip(
+                isDark,
+                label: name,
+                color: color,
+                isSelected: _selectedPriority == id,
+                onTap: () {
+                  AppHaptics.selection();
+                  setState(() => _selectedPriority = id);
+                },
+              ),
+          ],
         ),
       ],
     );
@@ -695,69 +1253,60 @@ setSheetState(() {
       children: [
         _buildLabel('التاريخ', isDark),
         const SizedBox(height: 8),
-        GestureDetector(
+        _pickerField(
+          isDark,
+          icon: Icons.calendar_today_outlined,
+          text: _formatArabicDate(_complaintDate),
+          hasValue: true,
           onTap: () async {
+            AppHaptics.tap();
             final picked = await showDatePicker(
               context: context,
               initialDate: _complaintDate,
               firstDate: DateTime(2020),
               lastDate: DateTime.now(),
               builder: (context, child) {
+                // تباين صريح فاتح/داكن بدل ثيم داكن ثابت
                 return Theme(
-                  data: ThemeData.dark().copyWith(
-                    colorScheme: ColorScheme.dark(
-                      primary: AppColors.gold,
-                      surface: AppColors.card(isDark),
-                    ),
+                  data: Theme.of(context).copyWith(
+                    colorScheme: isDark
+                        ? ColorScheme.dark(
+                            primary: AppColors.gold,
+                            onPrimary: AppColors.navy,
+                            surface: AppColors.classicCard(true),
+                            onSurface: AppColors.classicText(true),
+                          )
+                        : ColorScheme.light(
+                            primary: AppColors.classicGoldDeep,
+                            onPrimary: Colors.white,
+                            surface: AppColors.classicCard(false),
+                            onSurface: AppColors.classicText(false),
+                          ),
                   ),
                   child: child!,
                 );
               },
             );
-            if (picked != null) {
+            if (picked != null && mounted) {
               setState(() => _complaintDate = picked);
             }
           },
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.inputFill(isDark),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.calendar_today,
-                  size: 18,
-                  color: AppColors.textHint(isDark),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  '${_complaintDate.day}/${_complaintDate.month}/${_complaintDate.year}',
-                  style: GoogleFonts.cairo(
-                    color: AppColors.text(isDark),
-                    fontSize: 14,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ],
     );
   }
 
   // ===================================
-  // الحالة (للتعديل فقط)
+  // الحالة (للتعديل فقط) — شيبس بنفس القيم
   // ===================================
   Widget _buildStatusSelector(bool isDark) {
-    final statuses = [
-      {'id': 1, 'name': 'جديدة', 'color': AppColors.info},
-      {'id': 2, 'name': 'قيد الحل', 'color': AppColors.warning},
-      {'id': 3, 'name': 'انتظار', 'color': AppColors.warning},
-      {'id': 4, 'name': 'محلولة', 'color': AppColors.success},
-      {'id': 5, 'name': 'مرفوضة', 'color': AppColors.error},
-      {'id': 6, 'name': 'مصعدة', 'color': AppStatus.editPending},
+    final statuses = <(int, String, Color)>[
+      (1, 'جديدة', AppColors.classicInfo(isDark)),
+      (2, 'قيد الحل', AppColors.classicWarning(isDark)),
+      (3, 'انتظار', AppColors.classicWarning(isDark)),
+      (4, 'محلولة', AppColors.classicSuccess(isDark)),
+      (5, 'مرفوضة', AppColors.classicError(isDark)),
+      (6, 'مصعدة', AppStatus.editPending),
     ];
 
     return Column(
@@ -765,100 +1314,96 @@ setSheetState(() {
       children: [
         _buildLabel('الحالة', isDark),
         const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: AppColors.inputFill(isDark),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<int>(
-              value: _selectedStatus,
-              isExpanded: true,
-              icon: Icon(Icons.keyboard_arrow_down, color: AppColors.textHint(isDark)),
-              dropdownColor: AppColors.card(isDark),
-              items: statuses.map((s) {
-                return DropdownMenuItem<int>(
-                  value: s['id'] as int,
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: s['color'] as Color,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        s['name'] as String,
-                        style: GoogleFonts.cairo(
-                          color: AppColors.text(isDark),
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() => _selectedStatus = value);
-                }
-              },
-            ),
-          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (id, name, color) in statuses)
+              _choiceChip(
+                isDark,
+                label: name,
+                color: color,
+                isSelected: _selectedStatus == id,
+                onTap: () {
+                  AppHaptics.selection();
+                  setState(() => _selectedStatus = id);
+                },
+              ),
+          ],
         ),
       ],
     );
   }
 
-  // ===================================
-  // زر الحفظ
-  // ===================================
-  Widget _buildSaveButton(bool isDark) {
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton(
-        onPressed: _isLoading ? null : _saveComplaint,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.gold,
-          foregroundColor: AppColors.navy,
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+  Widget _choiceChip(
+    bool isDark, {
+    required String label,
+    required Color color,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: isSelected
+          ? color.withValues(alpha: isDark ? 0.24 : 0.14)
+          : AppColors.classicInner(isDark).withValues(alpha: 0.55),
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: isSelected ? color : AppColors.classicBorder(isDark),
+              width: isSelected ? 1.6 : 1,
+            ),
           ),
-          elevation: 0,
-        ),
-        child: _isLoading
-            ? SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
-                  color: AppColors.navy,
-                ),
-              )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    _isEditing ? Icons.save : Icons.add,
-                    size: 22,
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    _isEditing ? 'حفظ التعديلات' : 'إضافة الشكوى',
-                    style: GoogleFonts.cairo(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
               ),
+              const SizedBox(width: 7),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 240),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
+                    color: isSelected ? color : AppColors.classicText2(isDark),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
+  }
+
+  String _formatArabicDate(DateTime date) {
+    const months = [
+      'يناير',
+      'فبراير',
+      'مارس',
+      'أبريل',
+      'مايو',
+      'يونيو',
+      'يوليو',
+      'أغسطس',
+      'سبتمبر',
+      'أكتوبر',
+      'نوفمبر',
+      'ديسمبر',
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
   // ===================================
@@ -867,10 +1412,10 @@ setSheetState(() {
   Widget _buildLabel(String text, bool isDark) {
     return Text(
       text,
-      style: GoogleFonts.cairo(
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
-        color: AppColors.text(isDark),
+      style: TextStyle(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w900,
+        color: AppColors.classicText(isDark),
       ),
     );
   }
