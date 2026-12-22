@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+
 import '../../../services/app_colors.dart';
 import '../../../services/design_tokens.dart';
 
+/// شيمر تحميل لوحة CRM بنفس الهوية: كروت بيضاء/كحلية داكنة
+/// بحدّ شعري، بلاطات فترة متساوية، وكارت بطل كحلي بخط ذهبي —
+/// يحاكي شكل اللوحة بعد التحميل دون أي نص.
 class CrmShimmerLoading extends StatelessWidget {
   final bool isDark;
 
@@ -15,182 +19,246 @@ class CrmShimmerLoading extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         children: [
-          // Period Chips shimmer
-          _buildChipsShimmer(),
+          // بلاطات الفترة (4 + 3 كما في اللوحة)
+          _buildTilesShimmer(),
           const SizedBox(height: AppSpacing.lg),
 
-          // Story Cards shimmer
-          _buildCardShimmer(height: 260),
+          // كارت البطل الكحلي
+          _buildHeroShimmer(height: 260),
           const SizedBox(height: 20),
 
-          // Funnel shimmer
+          // أقسام اللوحة
           _buildSectionShimmer(),
           const SizedBox(height: AppSpacing.lg),
-
-          // Trend shimmer
           _buildSectionShimmer(height: 280),
           const SizedBox(height: AppSpacing.lg),
-
-          // Sources shimmer
           _buildSectionShimmer(height: 250),
           const SizedBox(height: AppSpacing.lg),
-
-          // Leaderboard shimmer
           _buildSectionShimmer(height: 200),
         ],
       ),
     );
   }
 
-  // === Chips Shimmer ===
-  Widget _buildChipsShimmer() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const NeverScrollableScrollPhysics(),
-      child: Row(
-        children: List.generate(5, (index) {
-          return Container(
-            margin: const EdgeInsets.only(left: 8),
-            width: 80,
-            height: 36,
-            decoration: BoxDecoration(
-              color: _shimmerBase,
-              borderRadius: AppRadius.all(AppRadius.pill),
+  Widget _shimmer(Widget child) {
+    return child
+        .animate(onPlay: (controller) => controller.repeat())
+        .shimmer(duration: 1200.ms, color: _shimmerHighlight);
+  }
+
+  // === بلاطات الفترة ===
+  Widget _buildTilesShimmer() {
+    Widget tile({bool active = false}) {
+      return Expanded(
+        child: Container(
+          height: 58,
+          decoration: BoxDecoration(
+            gradient: active
+                ? const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [AppColors.navyLight, AppColors.navy],
+                  )
+                : null,
+            color: active ? null : AppColors.classicCard(isDark),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            border: Border.all(
+              color: active
+                  ? AppColors.gold.withValues(alpha: 0.55)
+                  : AppColors.classicBorder(isDark),
             ),
-          ).animate(
-            onPlay: (controller) => controller.repeat(),
-          ).shimmer(
-            duration: 1200.ms,
-            color: _shimmerHighlight,
-          );
-        }),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Container(
+                height: 3,
+                color: active ? AppColors.gold : Colors.transparent,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return _shimmer(
+      Column(
+        children: [
+          Row(
+            children: [
+              tile(),
+              const SizedBox(width: AppSpacing.sm),
+              tile(),
+              const SizedBox(width: AppSpacing.sm),
+              tile(active: true),
+              const SizedBox(width: AppSpacing.sm),
+              tile(),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              tile(),
+              const SizedBox(width: AppSpacing.sm),
+              tile(),
+              const SizedBox(width: AppSpacing.sm),
+              tile(),
+              const SizedBox(width: AppSpacing.sm),
+              const Expanded(child: SizedBox.shrink()),
+            ],
+          ),
+        ],
       ),
     );
   }
 
-  // === Card Shimmer ===
-  Widget _buildCardShimmer({double height = 200}) {
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: _shimmerBase,
-        borderRadius: AppRadius.all(AppRadius.xxxl),
+  // === كارت البطل الكحلي ===
+  Widget _buildHeroShimmer({double height = 200}) {
+    return _shimmer(
+      Container(
+        height: height,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: [AppColors.navyLight, AppColors.navy, AppColors.navyDark],
+          ),
+          borderRadius: BorderRadius.circular(AppRadius.xxl),
+          border: Border.all(color: AppColors.gold.withValues(alpha: 0.45)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  _buildShimmerBox(36, 36, radius: 10, onNavy: true),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: _buildShimmerBox(120, 16, onNavy: true),
+                    ),
+                  ),
+                  _buildShimmerBox(30, 16, radius: 10, onNavy: true),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              Center(child: _buildShimmerBox(130, 40, onNavy: true)),
+              const SizedBox(height: 8),
+              Center(child: _buildShimmerBox(90, 14, onNavy: true)),
+              const Spacer(),
+              Container(
+                height: 3,
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Container(
+                height: 50,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(
+                    color: AppColors.gold.withValues(alpha: 0.30),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      child: Padding(
+    );
+  }
+
+  // === قسم عادي ===
+  Widget _buildSectionShimmer({double height = 200}) {
+    return _shimmer(
+      Container(
+        height: height,
         padding: const EdgeInsets.all(AppSpacing.lg),
+        decoration: BoxDecoration(
+          color: AppColors.classicCard(isDark),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: Border.all(color: AppColors.classicBorder(isDark)),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header
             Row(
               children: [
+                Container(
+                  width: 3,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: AppColors.gold,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
                 _buildShimmerBox(36, 36, radius: 10),
                 const SizedBox(width: 10),
-                _buildShimmerBox(120, 16),
-                const Spacer(),
-                _buildShimmerBox(30, 16, radius: 10),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: _buildShimmerBox(140, 16),
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: AppSpacing.xl),
-
-            // Big number
-            Center(child: _buildShimmerBox(100, 40)),
-            const SizedBox(height: 8),
-            Center(child: _buildShimmerBox(80, 14)),
-
-            const Spacer(),
-
-            // Bottom row
-            Container(
-              height: 50,
-              decoration: BoxDecoration(
-                color: _shimmerBase,
-                borderRadius: AppRadius.all(AppRadius.md),
-              ),
-            ),
+            const SizedBox(height: AppSpacing.lg),
+            ...List.generate(4, (index) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
+                  children: [
+                    _buildShimmerBox(60, 12),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Container(
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: AppColors.classicInner(isDark),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _buildShimmerBox(30, 12),
+                  ],
+                ),
+              );
+            }),
           ],
         ),
       ),
-    ).animate(
-      onPlay: (controller) => controller.repeat(),
-    ).shimmer(
-      duration: 1200.ms,
-      color: _shimmerHighlight,
     );
   }
 
-  // === Section Shimmer ===
-  Widget _buildSectionShimmer({double height = 200}) {
-    return Container(
-      height: height,
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: _shimmerBase,
-        borderRadius: AppRadius.all(AppRadius.lg),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header
-          Row(
-            children: [
-              _buildShimmerBox(32, 32, radius: 10),
-              const SizedBox(width: 10),
-              _buildShimmerBox(140, 16),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-
-          // Lines
-          ...List.generate(4, (index) {
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Row(
-                children: [
-                  _buildShimmerBox(60, 12),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Container(
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: _shimmerHighlight.withOpacity(0.3),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildShimmerBox(30, 12),
-                ],
-              ),
-            );
-          }),
-        ],
-      ),
-    ).animate(
-      onPlay: (controller) => controller.repeat(),
-    ).shimmer(
-      duration: 1200.ms,
-      color: _shimmerHighlight,
-    );
-  }
-
-  // === Shimmer Box ===
-  Widget _buildShimmerBox(double width, double height, {double radius = 6}) {
+  // === صندوق شيمر واحد ===
+  Widget _buildShimmerBox(
+    double width,
+    double height, {
+    double radius = 6,
+    bool onNavy = false,
+  }) {
     return Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: _shimmerHighlight.withOpacity(0.3),
+        color: onNavy
+            ? Colors.white.withValues(alpha: 0.16)
+            : AppColors.classicInner(isDark),
         borderRadius: BorderRadius.circular(radius),
       ),
     );
   }
 
-  // === Colors ===
-  Color get _shimmerBase =>
-      AppColors.card(isDark).withOpacity(isDark ? 0.5 : 1);
-
+  // === لون لمعة الشيمر: ذهبي خفيف بهوية اللوحة ===
   Color get _shimmerHighlight => isDark
-      ? Colors.white.withOpacity(0.08)
-      : AppColors.neutralLight.withOpacity(0.35);
+      ? AppColors.classicGoldChampagne.withValues(alpha: 0.14)
+      : AppColors.gold.withValues(alpha: 0.20);
 }
