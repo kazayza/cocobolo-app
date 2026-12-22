@@ -29,11 +29,17 @@ class ClientCardScreen extends StatefulWidget {
   final String username;
   final int? initialPartyId;
 
+  /// صف العميل كما جاء من قائمة العملاء (PartyName/Phone/...)،
+  /// يُعرض في البطاقة حتى لو لا توجد فرصة مفتوحة، بدل أن تفتح
+  /// البطاقة بـ«عميل مسجل» بلا اسم عند تمرير الرقم فقط.
+  final Map<String, dynamic>? initialClient;
+
   const ClientCardScreen({
     Key? key,
     required this.userId,
     required this.username,
     this.initialPartyId,
+    this.initialClient,
   }) : super(key: key);
 
   @override
@@ -87,6 +93,7 @@ class _ClientCardScreenState extends State<ClientCardScreen> {
     super.initState();
     if (widget.initialPartyId != null) {
       _currentPartyId = widget.initialPartyId;
+      _selectedClient = widget.initialClient;
       _loadClientData();
     }
   }
