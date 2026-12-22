@@ -14,7 +14,6 @@ import '../services/opportunities_service.dart';
 import '../services/permission_service.dart';
 import '../services/pipeline_service.dart';
 import '../widgets/app_snackbar.dart';
-import 'add_interaction_screen.dart';
 import 'add_opportunity_screen.dart';
 import '../widgets/design_kit.dart';
 import '../services/design_tokens.dart';
@@ -2691,13 +2690,14 @@ ${currentOpp['Notes'] != null && currentOpp['Notes'].toString().isNotEmpty ? 'ðŸ
                         final result = await Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => AddInteractionScreen(
+                            builder: (_) => AddOpportunityScreen(
                               userId: widget.userId,
                               username: widget.username,
                               preSelectedPartyId:
                                   currentOpp['PartyID'] ??
                                   currentOpp['PartyId'],
                               preSelectedOpportunityId: _opportunityId,
+                              lockPreSelection: true,
                             ),
                           ),
                         );
