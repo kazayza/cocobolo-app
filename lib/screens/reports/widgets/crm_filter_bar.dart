@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import '../../../services/app_colors.dart';
-import '../../../services/design_tokens.dart';
-import '../../../models/dashboard_model.dart';
 
+import '../../../models/dashboard_model.dart';
+import '../../../services/app_colors.dart';
+import '../../../services/app_haptics.dart';
+import '../../../services/design_tokens.dart';
+
+/// شريط الفلاتر النشطة: شيبس بأسماء القيم الحقيقية من
+/// [FilterLists] كما هي، وزر «مسح الكل» — بهوية الكحلي
+/// والعاجي والذهبي المحدود، والخط يتبع الإعدادات.
 class CrmFilterBar extends StatelessWidget {
   final FilterLists filterLists;
   final int? selectedEmployeeId;
@@ -32,72 +36,93 @@ class CrmFilterBar extends StatelessWidget {
     if (activeFilters.isEmpty) return const SizedBox.shrink();
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xs),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.xs,
+      ),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+        padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: isDark
-              ? AppColors.darkCard.withOpacity(0.5)
-              : AppColors.lightCard,
-          borderRadius: AppRadius.all(AppRadius.sm),
-          border: Border.all(
-            color: AppColors.gold.withOpacity(0.3),
-          ),
+          color: AppColors.classicCard(isDark),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: AppColors.classicBorder(isDark)),
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(
-              Icons.filter_alt_rounded,
-              color: AppColors.gold,
-              size: 16,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: AppColors.classicInner(isDark),
+                    borderRadius: BorderRadius.circular(AppRadius.xs),
+                    border: Border.all(color: AppColors.classicBorder(isDark)),
+                  ),
+                  child: Icon(
+                    Icons.tune_rounded,
+                    color: AppColors.classicGold(isDark),
+                    size: 18,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: activeFilters.map(_buildFilterChip).toList(),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 8),
-
-            // === الفلاتر النشطة ===
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                child: Row(
-                  children: activeFilters
-                      .map((filter) => _buildFilterChip(filter))
-                      .toList(),
-                ),
-              ),
-            ),
-
-            const SizedBox(width: 8),
-
-            // === زرار مسح الكل ===
-            GestureDetector(
-              onTap: onClear,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.error.withOpacity(0.1),
-                  borderRadius: AppRadius.all(AppRadius.xs),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.close,
-                      color: AppColors.errorLight,
-                      size: 14,
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    AppHaptics.tap();
+                    onClear();
+                  },
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'مسح',
-                      style: GoogleFonts.cairo(
-                        color: AppColors.errorLight,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                    decoration: BoxDecoration(
+                      color: AppColors.classicError(isDark)
+                          .withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                      border: Border.all(
+                        color: AppColors.classicError(isDark)
+                            .withValues(alpha: 0.35),
                       ),
                     ),
-                  ],
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.close_rounded,
+                          color: AppColors.classicError(isDark),
+                          size: 16,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'مسح الكل',
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: AppColors.classicError(isDark),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -107,41 +132,41 @@ class CrmFilterBar extends StatelessWidget {
     );
   }
 
-  // === بناء chip لكل فلتر نشط ===
+  // === شيبس فلتر نشط واحد ===
   Widget _buildFilterChip(_ActiveFilter filter) {
-    return Container(
-      margin: const EdgeInsets.only(left: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: filter.color.withOpacity(0.15),
-        borderRadius: AppRadius.all(AppRadius.lg),
-        border: Border.all(
-          color: filter.color.withOpacity(0.3),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 260),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: AppColors.classicInner(isDark),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(color: filter.color.withValues(alpha: 0.45)),
         ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            filter.icon,
-            color: filter.color,
-            size: 12,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            filter.label,
-            style: GoogleFonts.cairo(
-              color: filter.color,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(filter.icon, color: filter.color, size: 15),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                filter.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.classicText(isDark),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  // === جمع الفلاتر النشطة ===
+  // === جمع الفلاتر النشطة (نفس المنطق والأسماء حرفيًا) ===
   List<_ActiveFilter> _getActiveFilters() {
     final List<_ActiveFilter> filters = [];
 
@@ -150,11 +175,13 @@ class CrmFilterBar extends StatelessWidget {
         (e) => e.employeeId == selectedEmployeeId,
         orElse: () => FilterEmployee(employeeId: 0, fullName: 'غير معروف'),
       );
-      filters.add(_ActiveFilter(
-        icon: Icons.person,
-        label: emp.fullName,
-        color: AppPalette.green500,
-      ));
+      filters.add(
+        _ActiveFilter(
+          icon: Icons.person_rounded,
+          label: emp.fullName,
+          color: AppColors.classicSuccess(isDark),
+        ),
+      );
     }
 
     if (selectedSourceId != null) {
@@ -162,11 +189,13 @@ class CrmFilterBar extends StatelessWidget {
         (e) => e.sourceId == selectedSourceId,
         orElse: () => FilterSource(sourceId: 0, name: 'غير معروف'),
       );
-      filters.add(_ActiveFilter(
-        icon: Icons.source,
-        label: src.name,
-        color: AppPalette.blue500,
-      ));
+      filters.add(
+        _ActiveFilter(
+          icon: Icons.source_rounded,
+          label: src.name,
+          color: AppColors.classicInfo(isDark),
+        ),
+      );
     }
 
     if (selectedStageId != null) {
@@ -174,11 +203,13 @@ class CrmFilterBar extends StatelessWidget {
         (e) => e.stageId == selectedStageId,
         orElse: () => FilterStage(stageId: 0, name: 'غير معروف'),
       );
-      filters.add(_ActiveFilter(
-        icon: Icons.stairs,
-        label: stg.name,
-        color: AppPalette.purple500,
-      ));
+      filters.add(
+        _ActiveFilter(
+          icon: Icons.stairs_rounded,
+          label: stg.name,
+          color: AppColors.classicGold(isDark),
+        ),
+      );
     }
 
     if (selectedAdTypeId != null) {
@@ -186,11 +217,13 @@ class CrmFilterBar extends StatelessWidget {
         (e) => e.adTypeId == selectedAdTypeId,
         orElse: () => FilterAdType(adTypeId: 0, name: 'غير معروف'),
       );
-      filters.add(_ActiveFilter(
-        icon: Icons.campaign,
-        label: adt.name,
-        color: AppPalette.orange500,
-      ));
+      filters.add(
+        _ActiveFilter(
+          icon: Icons.campaign_rounded,
+          label: adt.name,
+          color: AppColors.classicWarning(isDark),
+        ),
+      );
     }
 
     return filters;
@@ -203,9 +236,5 @@ class _ActiveFilter {
   final String label;
   final Color color;
 
-  _ActiveFilter({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
+  _ActiveFilter({required this.icon, required this.label, required this.color});
 }
