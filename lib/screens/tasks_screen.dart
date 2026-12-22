@@ -17,7 +17,7 @@ import '../services/app_haptics.dart';
 import '../services/design_tokens.dart';
 import '../widgets/app_drawer.dart';
 
-import 'add_interaction_screen.dart';
+import 'add_opportunity_screen.dart';
 import 'opportunity_details_screen.dart';
 
 /// مركز المهام والمتابعة
@@ -690,11 +690,12 @@ class _TasksScreenState extends State<TasksScreen> {
     final dynamic result = await Navigator.push(
       context,
       MaterialPageRoute<dynamic>(
-        builder: (_) => AddInteractionScreen(
+        builder: (_) => AddOpportunityScreen(
           userId: widget.userId,
           username: widget.username,
           preSelectedPartyId: task['PartyID'],
           preSelectedOpportunityId: task['OpportunityID'],
+          lockPreSelection: true,
         ),
       ),
     );
