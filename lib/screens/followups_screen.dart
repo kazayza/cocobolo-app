@@ -16,6 +16,7 @@ import '../services/icon_utils.dart';
 import '../services/leads_service.dart';
 import '../services/permission_service.dart';
 import '../services/theme_service.dart';
+import 'add_opportunity_screen.dart';
 import 'lead_detail_screen.dart';
 import 'opportunity_details_screen.dart';
 
@@ -50,8 +51,17 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
   String? _loadError;
   bool _showSearch = false;
 
-  /// overdue | today | tomorrow | upcoming | all
+  /// overdue | today | tomorrow | upcoming | all | completed
+  /// 'completed' نطاق محلي: endpoint المتابعات لا يوثّق في الكود
+  /// قيمة scope للمكتملة، فيُجلب scope=all وتُفلتر المكتملة محليًا.
   String _scope = 'all';
+
+  /// فلتر أولوية محلي فوق البيانات المرجعة: all | high | medium | low
+  /// يظهر فقط إن حملت عناصر مرجعة أولوية فعلًا (بلا API جديد).
+  String _priority = 'all';
+
+  /// عدّاد المكتملة من آخر جلب بنطاق all (الملخص بلا مفتاح مكتملة).
+  int _completedCountCache = 0;
 
   /// all | lead | client
   String _source = 'all';
@@ -73,6 +83,7 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
     ('tomorrow', 'غداً', AppColors.info, Icons.event_rounded),
     ('upcoming', 'قادم', AppColors.success, Icons.upcoming_rounded),
     ('all', 'الكل', AppColors.neutral, Icons.select_all_rounded),
+    ('completed', 'مكتملة', AppColors.success, Icons.check_circle_rounded),
   ];
 
   @override
@@ -158,7 +169,8 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
     await _savePrefs();
     final results = await Future.wait([
       FollowUpsService.getFollowUps(
-        scope: _scope,
+        // المكتملة فلتر محلي؛ الخادم يُسأل دائمًا بنطاق موثّق.
+        scope: _scope == 'completed' ? 'all' : _scope,
         source: _source,
         employeeId: _employeeId,
         search: _searchCtrl.text.trim(),
@@ -187,6 +199,17 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
         ? sum
         : ((data['summary'] as Map?)?.cast<String, dynamic>() ?? {});
 
+    if (_scope == 'all' || _scope == 'completed') {
+      _completedCountCache = deduped
+          .where((raw) => raw is Map && FollowUpsService.isCompletedItem(raw))
+          .length;
+    }
+    // فلتر أولوية بلا بيانات أولوية في النطاق الحالي يخفي بصمت؛ يتصفّر.
+    if (!deduped.any(
+      (raw) => raw is Map && FollowUpsService.priorityOf(raw) != null,
+    )) {
+      _priority = 'all';
+    }
     setState(() {
       _items = deduped;
       _summary = total;
@@ -292,6 +315,40 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
     if (ok) _load();
   }
 
+  /// تسجيل تواصل مباشر من كارت العميل/الفرصة (منقول من مركز
+  /// المهام) عبر الشاشة الموحدة AddOpportunityScreen بتحديد
+  /// مسبق مقفل: partyId إن حمله العنصر، وrelatedId كفرصة
+  /// لعناصر الفرصة/المهمة كما يفتحها _open في تفاصيل الفرصة.
+  Future<void> _openAddInteraction(Map item) async {
+    int? readId(Object? v) {
+      final id = v is int ? v : int.tryParse('$v');
+      return (id != null && id > 0) ? id : null;
+    }
+
+    final type = '${item['itemType'] ?? item['ItemType'] ?? ''}';
+    final partyId = readId(
+      item['partyId'] ?? item['PartyID'] ?? item['PartyId'],
+    );
+    final opportunityId =
+        readId(item['opportunityId'] ?? item['OpportunityID']) ??
+        ((type == 'opportunity' || type == 'task')
+            ? readId(item['relatedId'] ?? item['RelatedId'])
+            : null);
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddOpportunityScreen(
+          userId: widget.userId,
+          username: widget.username,
+          preSelectedPartyId: partyId,
+          preSelectedOpportunityId: opportunityId,
+          lockPreSelection: true,
+        ),
+      ),
+    );
+    if (result == true && mounted) _load();
+  }
+
   String _empLabel() {
     if (_employeeId == null) return 'كل الموظفين';
     for (final e in _employees) {
@@ -303,10 +360,30 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
     return 'موظف';
   }
 
+  /// العناصر المعروضة بعد الفلاتر المحلية (مكتملة/أولوية) فوق
+  /// ما رجع من الخادم كما هو؛ بلا حذف لأي عنصر من البيانات.
+  List<dynamic> get _displayItems => _items.where((raw) {
+    if (raw is! Map) return _scope != 'completed' && _priority == 'all';
+    if (_scope == 'completed' && !FollowUpsService.isCompletedItem(raw)) {
+      return false;
+    }
+    if (_priority != 'all' &&
+        FollowUpsService.priorityOf(raw) != _priority) {
+      return false;
+    }
+    return true;
+  }).toList();
+
+  bool get _hasPriorityData => _items.any(
+    (raw) => raw is Map && FollowUpsService.priorityOf(raw) != null,
+  );
+
+  int get _completedCount => _completedCountCache;
+
   // Group items by date - مطابق بلازور mobile-agenda
   Map<String, List<Map<String, dynamic>>> _groupedByDate() {
     final Map<String, List<Map<String, dynamic>>> groups = {};
-    for (final raw in _items) {
+    for (final raw in _displayItems) {
       final item = raw is Map
           ? Map<String, dynamic>.from(raw)
           : <String, dynamic>{};
@@ -363,6 +440,8 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
                   SliverToBoxAdapter(child: _buildHeaderWithSummary()),
                   SliverToBoxAdapter(child: _buildSourceToggle()),
                   SliverToBoxAdapter(child: _buildScopePills()),
+                  if (_hasPriorityData)
+                    SliverToBoxAdapter(child: _buildPriorityChips()),
                   if (_showSearch) SliverToBoxAdapter(child: _buildSearchBar()),
                   if (_loading)
                     const SliverToBoxAdapter(
@@ -382,7 +461,7 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
                         ),
                       ),
                     )
-                  else if (_items.isEmpty)
+                  else if (_displayItems.isEmpty)
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 24),
@@ -781,7 +860,13 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
               : rawColor == AppColors.success
               ? AppColors.classicSuccess(_isDark)
               : AppColors.classicText2(_isDark);
-          final count = key == 'all' ? _kpi('total') : _kpi(key);
+          // عدّاد المكتملة محلي من العناصر المرجعة؛ الملخص لا يحمل
+          // مفتاح مكتملة في الكود الحالي.
+          final count = key == 'all'
+              ? _kpi('total')
+              : key == 'completed'
+              ? _completedCount
+              : _kpi(key);
           final sel = _scope == key;
           return Padding(
             padding: const EdgeInsetsDirectional.only(end: 8),
@@ -859,6 +944,95 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
             ),
           );
         }).toList(),
+      ),
+    );
+  }
+
+  // فلتر أولوية محلي (منقول من مركز المهام) — يظهر فقط إن حملت
+  // البيانات المرجعة أولوية، وشيبس كبيرة مقروءة عند خط كبير:
+  // تمرير أفقي وارتفاع لمس لا يقل عن 44.
+  Widget _buildPriorityChips() {
+    const options = [
+      ('all', 'كل الأولويات'),
+      ('high', 'عاجل'),
+      ('medium', 'متوسطة'),
+      ('low', 'منخفضة'),
+    ];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsetsDirectional.fromSTEB(18, 2, 18, 6),
+      child: Row(
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.priority_high_rounded,
+                  size: 16,
+                  color: AppColors.classicGold(_isDark),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  'الأولوية',
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w900,
+                    color: _isDark ? Colors.white70 : AppColors.navy,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (final o in options)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => setState(() => _priority = o.$1),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  constraints: const BoxConstraints(minHeight: 44),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _priority == o.$1
+                        ? (_isDark
+                              ? AppColors.gold.withValues(alpha: 0.22)
+                              : AppColors.navy)
+                        : (_isDark ? AppColors.darkCard : Colors.white),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: _priority == o.$1
+                          ? (_isDark ? AppColors.gold : AppColors.navy)
+                          : (_isDark
+                                ? AppColors.darkDivider
+                                : AppColors.lightDivider),
+                      width: _priority == o.$1 ? 1.4 : 1,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    o.$2,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: _priority == o.$1
+                          ? FontWeight.w900
+                          : FontWeight.w700,
+                      color: _priority == o.$1
+                          ? (_isDark ? AppColors.goldLight : Colors.white)
+                          : (_isDark ? Colors.white70 : AppColors.navy),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -1102,6 +1276,13 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
                                   '${items[ci]['itemType']}' == 'lead')
                               ? () => _completeLead(items[ci])
                               : null,
+                          // تسجيل التواصل للعميل/الفرصة فقط؛ الليد له
+                          // إنهاء المتابعة أعلاه.
+                          onAddInteraction:
+                              (items[ci]['isLeadTask'] == true ||
+                                  '${items[ci]['itemType']}' == 'lead')
+                              ? null
+                              : () => _openAddInteraction(items[ci]),
                         ),
                       ),
                   ],
@@ -1120,11 +1301,13 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
       'today' => 'لا توجد متابعات اليوم',
       'tomorrow' => 'لا توجد متابعات غداً',
       'upcoming' => 'لا توجد متابعات قادمة',
+      'completed' => 'لا توجد متابعات مكتملة ضمن البيانات المرجعة',
       _ => 'لا توجد متابعات',
     };
     final hasFilters =
         _scope != 'all' ||
         _source != 'all' ||
+        _priority != 'all' ||
         _searchCtrl.text.trim().isNotEmpty ||
         (_canFilterAllEmployees && _employeeId != null);
     final scopeLabel = _scopes
@@ -1137,6 +1320,7 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
     };
     final filterDesc =
         'النطاق: $scopeLabel • المصدر: $sourceLabel'
+        '${_priority != 'all' ? ' • الأولوية: ${switch (_priority) { 'high' => 'عاجل', 'medium' => 'متوسطة', _ => 'منخفضة' }}' : ''}'
         '${_canFilterAllEmployees ? ' • ${_empLabel()}' : ''}'
         '${_searchCtrl.text.trim().isNotEmpty ? ' • بحث: ${_searchCtrl.text.trim()}' : ''}';
     return AppEmpty(
@@ -1150,6 +1334,7 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
               setState(() {
                 _scope = 'all';
                 _source = 'all';
+                _priority = 'all';
                 _searchCtrl.clear();
                 if (_canFilterAllEmployees) _employeeId = null;
               });
@@ -1177,6 +1362,7 @@ class _FollowUpCardPro extends StatelessWidget {
   final VoidCallback onCall;
   final VoidCallback onWa;
   final VoidCallback? onCompleteLead;
+  final VoidCallback? onAddInteraction;
 
   const _FollowUpCardPro({
     required this.item,
@@ -1185,19 +1371,13 @@ class _FollowUpCardPro extends StatelessWidget {
     required this.onCall,
     required this.onWa,
     this.onCompleteLead,
+    this.onAddInteraction,
   });
 
   bool get _isLead =>
       item['isLeadTask'] == true || '${item['itemType']}' == 'lead';
 
-  bool get _completed {
-    final bucket = '${item['bucket']}';
-    final status = '${item['statusLabel'] ?? ''}';
-    return bucket == 'completed' ||
-        item['isCompleted'] == true ||
-        status.contains('مكتمل') ||
-        status.contains('منجز');
-  }
+  bool get _completed => FollowUpsService.isCompletedItem(item);
 
   Color get _stripColor {
     if (_completed) return AppColors.classicSuccess(isDark);
@@ -1525,6 +1705,19 @@ class _FollowUpCardPro extends StatelessWidget {
                             ),
                           ],
                         ),
+                        // تسجيل تواصل مباشر (منقول من مركز المهام):
+                        // صف كامل للعميل/الفرصة فقط، بلا حذف أي زر
+                        // قائم وبلا تزاحم أربعة أزرار عند خط كبير.
+                        if (!_isLead && onAddInteraction != null) ...[
+                          const SizedBox(height: 8),
+                          _actionBtn(
+                            label: 'تسجيل تواصل',
+                            icon: Icons.add_comment_rounded,
+                            bg: AppColors.gold,
+                            fg: AppColors.navy,
+                            onTap: onAddInteraction,
+                          ),
+                        ],
                       ],
                     ),
                   ),
