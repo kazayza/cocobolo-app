@@ -15,6 +15,7 @@ import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
 import '../widgets/design_kit.dart';
 import 'add_complaint_screen.dart';
+import 'escalate_complaint_screen.dart';
 import '../core/auth/session_service.dart';
 
 class ComplaintDetailsScreen extends StatefulWidget {
@@ -1512,7 +1513,7 @@ Widget _buildActionButtons(bool isDark) {
           const SizedBox(width: 12),
           Expanded(
             child: ElevatedButton.icon(
-              onPressed: _complaint!.escalated ? null : _showEscalateSheet,
+              onPressed: _complaint!.escalated ? null : _openEscalateScreen,
               icon: const Icon(Icons.arrow_upward, size: 20),
               label: Text(
                 _complaint!.escalated ? 'مصعدة' : 'تصعيد',
@@ -1915,139 +1916,20 @@ Widget _buildActionButtons(bool isDark) {
     );
   }
 
-  // التصعيد
-  void _showEscalateSheet() {
-    final reasonController = TextEditingController();
-    final isDark = ThemeService().isDarkMode;
-    // TODO: جلب قائمة الموظفين من الـ API
-    int? selectedEmployee;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setSheetState) => Container(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).viewInsets.bottom,
-          ),
-          decoration: BoxDecoration(
-            color: AppColors.card(isDark),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Handle
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.textHint(isDark),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // العنوان
-                Row(
-                  children: [
-                    Icon(Icons.warning_amber, color: AppStatus.editPending, size: 28),
-                    const SizedBox(width: 12),
-                    Text(
-                      'تصعيد الشكوى',
-                      style: GoogleFonts.cairo(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.text(isDark),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // TODO: Dropdown لاختيار الموظف
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.inputFill(isDark),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.person, color: AppColors.textSecondary(isDark)),
-                      const SizedBox(width: 12),
-                      Text(
-                        'اختر الموظف للتصعيد إليه *',
-                        style: GoogleFonts.cairo(
-                          color: AppColors.textSecondary(isDark),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // سبب التصعيد
-                TextField(
-                  controller: reasonController,
-                  maxLines: 3,
-                  style: GoogleFonts.cairo(color: AppColors.text(isDark)),
-                  decoration: InputDecoration(
-                    labelText: 'سبب التصعيد *',
-                    labelStyle: GoogleFonts.cairo(color: AppColors.textSecondary(isDark)),
-                    filled: true,
-                    fillColor: AppColors.inputFill(isDark),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // زر التصعيد
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: () async {
-                      if (reasonController.text.isEmpty) {
-                        AppSnackbar.show(context, 'يرجى إدخال سبب التصعيد', type: AppSnackType.error);
-                        return;
-                      }
-
-                      // TODO: تنفيذ التصعيد بعد اختيار الموظف
-                      Navigator.pop(context);
-                    },
-                    icon: const Icon(Icons.arrow_upward),
-                    label: Text(
-                      'تأكيد التصعيد',
-                      style: GoogleFonts.cairo(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppStatus.editPending,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+  // التصعيد — يفتح شاشة التصعيد الكاملة (اختيار موظف + سبب +
+  // صلاحية canEscalateComplaint + نفس endpoint التصعيد)، وعند
+  // النجاح تُعاد قراءة الشكوى لتظهر حالة «مصعدة» ومعلوماتها.
+  Future<void> _openEscalateScreen() async {
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            EscalateComplaintScreen(complaintId: widget.complaintId),
       ),
     );
+    if (result == true && mounted) {
+      await _loadData();
+    }
   }
   // ===================================
 // حل الشكوى
