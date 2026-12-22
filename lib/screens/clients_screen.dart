@@ -22,6 +22,7 @@ import '../widgets/app_drawer.dart';
 import '../widgets/app_snackbar.dart';
 import '../widgets/design_kit.dart';
 import 'add_client_screen.dart';
+import 'client_card_screen.dart';
 
 /// قائمة العملاء — بنفس بنية «العملاء المحتملين» و«متابعة الفرص»
 /// المعتمدة: هيدر كحلي مدمج ببلاطات إحصائية (هي نفسها فلتر
@@ -538,6 +539,31 @@ class _ClientsScreenState extends State<ClientsScreen> {
     ).then((result) {
       if (result == true) _refreshAll();
     });
+  }
+
+  /// بطاقة العميل الكاملة (ملف العميل وفرصته المفتوحة وسجل
+  /// تواصله) بالعميل المحدد. ورقة «تفاصيل سريعة» الداخلية باقية
+  /// من الضغط المطوّل لأن فيها إجراء «تعديل» غير الموجود في
+  /// البطاقة؛ باقي إجراءات القائمة كما هي حرفيًا.
+  void _openClientCard(Map<String, dynamic> client) {
+    final partyId = client['PartyID'];
+    if (partyId is! int) {
+      // بلا رقم عميل صالح لا تفتح البطاقة على عميل خاطئ؛
+      // الورقة الداخلية تعرض ما هو معروف من الصف نفسه.
+      _showClientDetails(client);
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ClientCardScreen(
+          userId: widget.userId,
+          username: widget.username,
+          initialPartyId: partyId,
+          initialClient: client,
+        ),
+      ),
+    );
   }
 
   /// تاريخ الإنشاء بصيغة عربية مقروءة في سطر واحد
@@ -1686,7 +1712,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
         GestureDetector(
           onTap: () {
             AppHaptics.tap();
-            _showClientDetails(client);
+            _openClientCard(client);
           },
           onLongPress: () {
             AppHaptics.tap();
@@ -1833,12 +1859,12 @@ class _ClientsScreenState extends State<ClientsScreen> {
                                   const SizedBox(width: 6),
                                 ],
                                 _clientAction(
-                                  icon: Icons.visibility_outlined,
-                                  label: 'التفاصيل',
+                                  icon: Icons.contact_page_rounded,
+                                  label: 'بطاقة العميل',
                                   color: Colors.white,
                                   isDark: isDark,
                                   filled: true,
-                                  onTap: () => _showClientDetails(client),
+                                  onTap: () => _openClientCard(client),
                                 ),
                               ],
                             ),
@@ -1901,7 +1927,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
     return GestureDetector(
       onTap: () {
         AppHaptics.tap();
-        _showClientDetails(client);
+        _openClientCard(client);
       },
       onLongPress: () {
         AppHaptics.tap();
@@ -2016,12 +2042,12 @@ class _ClientsScreenState extends State<ClientsScreen> {
                             const SizedBox(width: 6),
                           ],
                           _clientAction(
-                            icon: Icons.visibility_outlined,
-                            label: 'التفاصيل',
+                            icon: Icons.contact_page_rounded,
+                            label: 'بطاقة العميل',
                             color: Colors.white,
                             isDark: isDark,
                             filled: true,
-                            onTap: () => _showClientDetails(client),
+                            onTap: () => _openClientCard(client),
                           ),
                         ],
                       ),
@@ -2076,7 +2102,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
         GestureDetector(
           onTap: () {
             AppHaptics.tap();
-            _showClientDetails(client);
+            _openClientCard(client);
           },
           onLongPress: () {
             AppHaptics.tap();
@@ -2207,7 +2233,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                     size: 20,
                     color: AppColors.classicGold(isDark),
                   ),
-                  () => _showClientDetails(client),
+                  () => _openClientCard(client),
                 ),
               ],
             ),
@@ -2546,6 +2572,24 @@ class _ClientsScreenState extends State<ClientsScreen> {
                 color: AppColors.classicBorder(isDark),
                 borderRadius: BorderRadius.circular(99),
               ),
+            ),
+            ListTile(
+              leading: Icon(
+                Icons.visibility_outlined,
+                color: AppColors.classicGold(isDark),
+              ),
+              title: Text(
+                'تفاصيل سريعة',
+                style: TextStyle(color: AppColors.classicText(isDark)),
+              ),
+              onTap: () {
+                Navigator.pop(ctx);
+                _showClientDetails(client);
+              },
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
             ),
             if (permissions.canEdit(FormNames.partiesAdd))
               ListTile(
