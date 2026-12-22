@@ -1,32 +1,35 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../models/dashboard_model.dart';
+import '../../services/app_colors.dart';
+import '../../services/app_haptics.dart';
+import '../../services/crm_pdf_generator.dart';
 import '../../services/dashboard_service.dart';
 import '../../services/theme_service.dart';
-import '../../services/app_colors.dart';
-import '../../services/design_tokens.dart';
+import '../../widgets/app_drawer.dart';
 import '../../widgets/design_kit.dart';
-import 'widgets/crm_period_chips.dart';
-import 'widgets/crm_filter_bar.dart';
-import 'widgets/crm_story_cards.dart';
-import 'widgets/crm_funnel_chart.dart';
-import 'widgets/crm_trend_chart.dart';
-import 'widgets/crm_sources_chart.dart';
 import 'widgets/crm_ad_types.dart';
 import 'widgets/crm_categories.dart';
-import 'widgets/crm_tasks_summary.dart';
+import 'widgets/crm_filter_bar.dart';
+import 'widgets/crm_follow_ups.dart';
+import 'widgets/crm_funnel_chart.dart';
 import 'widgets/crm_interactions.dart';
 import 'widgets/crm_leaderboard.dart';
 import 'widgets/crm_lost_reasons.dart';
-import 'widgets/crm_follow_ups.dart';
+import 'widgets/crm_period_chips.dart';
 import 'widgets/crm_section_header.dart';
 import 'widgets/crm_shimmer_loading.dart';
-import '../../services/crm_pdf_generator.dart';
-import 'package:share_plus/share_plus.dart';
-import '../../widgets/app_drawer.dart';
+import 'widgets/crm_sources_chart.dart';
+import 'widgets/crm_story_cards.dart';
+import 'widgets/crm_tasks_summary.dart';
+import 'widgets/crm_trend_chart.dart';
 
+/// لوحة CRM — تحليل فترة بمقارنة سابقة، بهوية كحلي/عاجي/ذهبي محدود.
+/// كل المؤشرات والفلاتر والمشاركة كما هي؛ البحث يفلتر القوائم الظاهرة.
 class CrmDashboardScreen extends StatefulWidget {
   final int userId;
   final String username;
@@ -45,7 +48,6 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
   final DashboardService _service = DashboardService();
   final ScrollController _scrollController = ScrollController();
 
-  // === State ===
   DashboardData? _data;
   bool _loading = true;
   bool _hasError = false;
@@ -53,7 +55,6 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
   bool _showScrollToTop = false;
   DateTime _lastUpdate = DateTime.now();
 
-  // === Filters ===
   String _selectedPeriod = 'month';
   String? _dateFrom;
   String? _dateTo;
@@ -62,7 +63,6 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
   int? _selectedStageId;
   int? _selectedAdTypeId;
 
-  // === Expandable Sections ===
   bool _isTrendExpanded = false;
   bool _isSourcesExpanded = false;
   bool _isAdTypesExpanded = false;
@@ -72,17 +72,20 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
   bool _isLeaderboardExpanded = false;
   bool _isLostReasonsExpanded = false;
   bool _isFollowUpsExpanded = false;
-  bool _isFiltersExpanded = true;
 
-  // === Search ===
   String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
-    _loadSavedFilters();
-    _fetchData();
+    _bootstrap();
+  }
+
+  /// استرجاع الفلاتر المحفوظة أولًا، ثم أول جلب بها — لا سباق.
+  Future<void> _bootstrap() async {
+    await _loadSavedFilters();
+    if (mounted) await _fetchData();
   }
 
   @override
@@ -92,7 +95,6 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
     super.dispose();
   }
 
-  // === Scroll listener ===
   void _onScroll() {
     final show = _scrollController.offset > 300;
     if (show != _showScrollToTop) {
@@ -100,26 +102,34 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
     }
   }
 
-  // === حفظ واسترجاع الفلاتر ===
   Future<void> _loadSavedFilters() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() {
       _selectedPeriod = prefs.getString('crm_period') ?? 'month';
       _selectedEmployeeId = prefs.getInt('crm_employeeId');
       _selectedSourceId = prefs.getInt('crm_sourceId');
       _selectedStageId = prefs.getInt('crm_stageId');
       _selectedAdTypeId = prefs.getInt('crm_adTypeId');
-      // حالة الطي
       _isTrendExpanded = prefs.getBool('crm_trend_expanded') ?? false;
       _isSourcesExpanded = prefs.getBool('crm_sources_expanded') ?? false;
       _isAdTypesExpanded = prefs.getBool('crm_adtypes_expanded') ?? false;
       _isCategoriesExpanded = prefs.getBool('crm_categories_expanded') ?? false;
       _isTasksExpanded = prefs.getBool('crm_tasks_expanded') ?? false;
-      _isInteractionsExpanded = prefs.getBool('crm_interactions_expanded') ?? false;
-      _isLeaderboardExpanded = prefs.getBool('crm_leaderboard_expanded') ?? false;
-      _isLostReasonsExpanded = prefs.getBool('crm_lostreasons_expanded') ?? false;
+      _isInteractionsExpanded =
+          prefs.getBool('crm_interactions_expanded') ?? false;
+      _isLeaderboardExpanded =
+          prefs.getBool('crm_leaderboard_expanded') ?? false;
+      _isLostReasonsExpanded =
+          prefs.getBool('crm_lostreasons_expanded') ?? false;
       _isFollowUpsExpanded = prefs.getBool('crm_followups_expanded') ?? false;
-      _isFiltersExpanded = prefs.getBool('crm_filters_expanded') ?? true;
+      if (_selectedPeriod == 'custom') {
+        _dateFrom = prefs.getString('crm_date_from');
+        _dateTo = prefs.getString('crm_date_to');
+        if (_dateFrom == null || _dateTo == null) {
+          _selectedPeriod = 'month';
+        }
+      }
     });
     _calculateDates();
   }
@@ -127,27 +137,22 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
   Future<void> _saveFilters() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('crm_period', _selectedPeriod);
-    if (_selectedEmployeeId != null) {
-      await prefs.setInt('crm_employeeId', _selectedEmployeeId!);
-    } else {
-      await prefs.remove('crm_employeeId');
+    Future<void> putInt(String key, int? value) async {
+      if (value != null) {
+        await prefs.setInt(key, value);
+      } else {
+        await prefs.remove(key);
+      }
     }
-    if (_selectedSourceId != null) {
-      await prefs.setInt('crm_sourceId', _selectedSourceId!);
-    } else {
-      await prefs.remove('crm_sourceId');
+
+    await putInt('crm_employeeId', _selectedEmployeeId);
+    await putInt('crm_sourceId', _selectedSourceId);
+    await putInt('crm_stageId', _selectedStageId);
+    await putInt('crm_adTypeId', _selectedAdTypeId);
+    if (_selectedPeriod == 'custom' && _dateFrom != null && _dateTo != null) {
+      await prefs.setString('crm_date_from', _dateFrom!);
+      await prefs.setString('crm_date_to', _dateTo!);
     }
-    if (_selectedStageId != null) {
-      await prefs.setInt('crm_stageId', _selectedStageId!);
-    } else {
-      await prefs.remove('crm_stageId');
-    }
-    if (_selectedAdTypeId != null) {
-      await prefs.setInt('crm_adTypeId', _selectedAdTypeId!);
-    } else {
-      await prefs.remove('crm_adTypeId');
-    }
-    // حفظ حالة الطي
     await prefs.setBool('crm_trend_expanded', _isTrendExpanded);
     await prefs.setBool('crm_sources_expanded', _isSourcesExpanded);
     await prefs.setBool('crm_adtypes_expanded', _isAdTypesExpanded);
@@ -157,10 +162,8 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
     await prefs.setBool('crm_leaderboard_expanded', _isLeaderboardExpanded);
     await prefs.setBool('crm_lostreasons_expanded', _isLostReasonsExpanded);
     await prefs.setBool('crm_followups_expanded', _isFollowUpsExpanded);
-    await prefs.setBool('crm_filters_expanded', _isFiltersExpanded);
   }
 
-  // === حساب التواريخ من الفترة المختارة ===
   void _calculateDates() {
     final now = DateTime.now();
     switch (_selectedPeriod) {
@@ -189,7 +192,6 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
         _dateTo = _formatDate(now);
         break;
       case 'custom':
-        // التواريخ تتحدد من الـ date picker
         break;
     }
   }
@@ -198,13 +200,13 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
     return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   }
 
-  // === جلب البيانات ===
   Future<void> _fetchData() async {
-    setState(() {
-      _loading = true;
-      _hasError = false;
-    });
-
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _hasError = false;
+      });
+    }
     try {
       final data = await _service.getDashboardData(
         dateFrom: _dateFrom,
@@ -214,13 +216,14 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
         stageId: _selectedStageId,
         adTypeId: _selectedAdTypeId,
       );
-
+      if (!mounted) return;
       setState(() {
         _data = data;
         _loading = false;
         _lastUpdate = DateTime.now();
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _loading = false;
         _hasError = true;
@@ -229,15 +232,14 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
     }
   }
 
-  // === تغيير الفترة ===
   void _onPeriodChanged(String period) {
+    AppHaptics.selection();
     setState(() => _selectedPeriod = period);
     _calculateDates();
     _saveFilters();
     _fetchData();
   }
 
-  // === تغيير الفلاتر ===
   void _onFiltersChanged({
     int? employeeId,
     int? sourceId,
@@ -262,8 +264,8 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
     _fetchData();
   }
 
-  // === تاريخ مخصص ===
   Future<void> _pickCustomDateRange() async {
+    final isDark = ThemeService().isDarkMode;
     final picked = await showDateRangePicker(
       context: context,
       firstDate: DateTime(2020),
@@ -275,28 +277,24 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
             )
           : null,
       builder: (context, child) {
-        final isDark = ThemeService().isDarkMode;
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: ColorScheme(
               brightness: isDark ? Brightness.dark : Brightness.light,
-              primary: AppColors.gold,
-              onPrimary: Colors.black,
+              primary: AppColors.navy,
+              onPrimary: const Color(0xFFF1EDE2),
               secondary: AppColors.gold,
-              onSecondary: Colors.black,
-              error: AppColors.error,
+              onSecondary: AppColors.navy,
+              error: AppColors.classicError(isDark),
               onError: Colors.white,
-              surface: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-              onSurface: isDark ? Colors.white : AppColors.navy,
-              background: isDark ? AppColors.darkBackground : AppColors.lightBackground,
-              onBackground: isDark ? Colors.white : AppColors.navy,
+              surface: AppColors.classicCard(isDark),
+              onSurface: AppColors.classicText(isDark),
             ),
           ),
           child: child!,
         );
       },
     );
-
     if (picked != null) {
       setState(() {
         _selectedPeriod = 'custom';
@@ -308,9 +306,8 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
     }
   }
 
-  // === عدد الفلاتر النشطة ===
   int get _activeFiltersCount {
-    int count = 0;
+    var count = 0;
     if (_selectedEmployeeId != null) count++;
     if (_selectedSourceId != null) count++;
     if (_selectedStageId != null) count++;
@@ -318,8 +315,8 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
     return count;
   }
 
-  // === الرجوع لأعلى ===
   void _scrollToTop() {
+    AppHaptics.tap();
     _scrollController.animateTo(
       0,
       duration: const Duration(milliseconds: 500),
@@ -327,344 +324,329 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
     );
   }
 
+  // بحث يعمل على القوائم الظاهرة (مصادر/حملات/تصنيفات/موظفون/متابعات).
+  bool get _searching => _searchQuery.trim().isNotEmpty;
+
+  bool _matches(String? value) {
+    if (!_searching) return true;
+    return (value ?? '').toLowerCase().contains(
+      _searchQuery.trim().toLowerCase(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = ThemeService().isDarkMode;
-
     return Scaffold(
       drawer: buildAppDrawer(currentRoute: 'frmCRM_Dashboard'),
-      backgroundColor: AppColors.background(isDark),
+      backgroundColor: AppColors.classicBg(isDark),
       floatingActionButton: _showScrollToTop
           ? FloatingActionButton(
               mini: true,
               backgroundColor: AppColors.gold,
               onPressed: _scrollToTop,
               child: const Icon(Icons.keyboard_arrow_up, color: AppColors.navy),
-            ).animate().fadeIn(duration: 300.ms).scale(begin: const Offset(0.5, 0.5))
+            ).animate().fadeIn(duration: 300.ms)
           : null,
-      body: _loading
-          ? _buildLoading(isDark)
-          : _hasError
-              ? _buildError(isDark)
-              : RefreshIndicator(
-                  onRefresh: _fetchData,
-                  color: AppColors.gold,
-                  child: CustomScrollView(
-                    controller: _scrollController,
-                    physics: const BouncingScrollPhysics(),
-                    slivers: [
-                      _buildAppBar(isDark),
-                                            SliverToBoxAdapter(
-                        child: Column(
-                          children: [
-                            // 1. شريط الفترات
-                            CrmPeriodChips(
-                              selectedPeriod: _selectedPeriod,
-                              onPeriodChanged: _onPeriodChanged,
-                              onCustomDatePick: _pickCustomDateRange,
-                              dateFrom: _dateFrom,
-                              dateTo: _dateTo,
-                              isDark: isDark,
-                            ),
-
-                            // 2. شريط الفلاتر النشطة (قابل للطي)
-                            if (_activeFiltersCount > 0 && _data != null)
-                              ExpansionTile(
-                                initiallyExpanded: _isFiltersExpanded,
-                                onExpansionChanged: (expanded) => setState(() => _isFiltersExpanded = expanded),
-                                title: Text(
-                                  'الفلاتر النشطة ($_activeFiltersCount)',
-                                  style: GoogleFonts.cairo(
-                                    color: AppColors.text(isDark),
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                children: [
-                                  CrmFilterBar(
-                                    filterLists: _data!.filterLists,
-                                    selectedEmployeeId: _selectedEmployeeId,
-                                    selectedSourceId: _selectedSourceId,
-                                    selectedStageId: _selectedStageId,
-                                    selectedAdTypeId: _selectedAdTypeId,
-                                    onClear: () => _onFiltersChanged(clear: true),
-                                    isDark: isDark,
-                                  ),
-                                ],
-                              ),
-
-                            // 2.5. شريط البحث
-                            Container(
-                              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                              child: TextField(
-                                style: GoogleFonts.cairo(color: AppColors.text(isDark), fontSize: 14),
-                                decoration: InputDecoration(
-                                  hintText: 'ابحث في البيانات...',
-                                  hintStyle: GoogleFonts.cairo(color: AppColors.textSecondary(isDark), fontSize: 14),
-                                  prefixIcon: Icon(Icons.search, color: AppColors.gold),
-                                  filled: true,
-                                  fillColor: AppColors.surface(isDark),
-                                  border: OutlineInputBorder(
-                                    borderRadius: AppRadius.all(AppRadius.sm),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                ),
-                                onChanged: (value) => setState(() => _searchQuery = value),
-                              ),
-                            ),
-
-                            // 3. Story Cards
-                            if (_data != null)
-                              CrmStoryCards(
-                                kpi: _data!.kpi,
-                                period: _data!.period,
-                                isDark: isDark,
-                              ),
-
-                            _buildSectionDivider(isDark),
-
-                            // 4. قمع المبيعات
-                            if (_data != null && _data!.funnel.isNotEmpty)
-                              CrmFunnelChart(
-                                funnel: _data!.funnel,
-                                isDark: isDark,
-                              ),
-
-                            _buildSectionDivider(isDark),
-
-                            // 5. الترند (قابل للطي)
-                            if (_data != null && _data!.trend.data.isNotEmpty)
-                              ExpansionTile(
-                                initiallyExpanded: _isTrendExpanded,
-                                onExpansionChanged: (expanded) => setState(() => _isTrendExpanded = expanded),
-                                title: CrmSectionHeader(
-                                  title: 'الترند الزمني',
-                                  icon: Icons.trending_up,
-                                  isDark: isDark,
-                                ),
-                                children: [
-                                  CrmTrendChart(
-                                    trend: _data!.trend,
-                                    isDark: isDark,
-                                  ),
-                                ],
-                              ),
-
-                            _buildSectionDivider(isDark),
-
-                            // 6. تحليل المصادر (قابل للطي)
-                            if (_data != null && _data!.sources.isNotEmpty)
-                              ExpansionTile(
-                                initiallyExpanded: _isSourcesExpanded,
-                                onExpansionChanged: (expanded) => setState(() => _isSourcesExpanded = expanded),
-                                title: CrmSectionHeader(
-                                  title: 'تحليل المصادر',
-                                  icon: Icons.source,
-                                  isDark: isDark,
-                                ),
-                                children: [
-                                  CrmSourcesChart(
-                                    sources: _data!.sources,
-                                    isDark: isDark,
-                                  ),
-                                ],
-                              ),
-
-                            _buildSectionDivider(isDark),
-
-                            // 7. أنواع الإعلانات (قابل للطي)
-                            if (_data != null && _data!.adTypes.isNotEmpty)
-                              ExpansionTile(
-                                initiallyExpanded: _isAdTypesExpanded,
-                                onExpansionChanged: (expanded) => setState(() => _isAdTypesExpanded = expanded),
-                                title: CrmSectionHeader(
-                                  title: 'أنواع الإعلانات',
-                                  icon: Icons.ad_units,
-                                  isDark: isDark,
-                                ),
-                                children: [
-                                  CrmAdTypes(
-                                    adTypes: _data!.adTypes,
-                                    isDark: isDark,
-                                  ),
-                                ],
-                              ),
-
-                            _buildSectionDivider(isDark),
-
-                            // 8. تصنيفات الاهتمام (قابل للطي)
-                            if (_data != null && _data!.categories.isNotEmpty)
-                              ExpansionTile(
-                                initiallyExpanded: _isCategoriesExpanded,
-                                onExpansionChanged: (expanded) => setState(() => _isCategoriesExpanded = expanded),
-                                title: CrmSectionHeader(
-                                  title: 'تصنيفات الاهتمام',
-                                  icon: Icons.category,
-                                  isDark: isDark,
-                                ),
-                                children: [
-                                  CrmCategories(
-                                    categories: _data!.categories,
-                                    isDark: isDark,
-                                  ),
-                                ],
-                              ),
-
-                            _buildSectionDivider(isDark),
-
-                            // 9. ملخص المهام (قابل للطي)
-                            if (_data != null)
-                              ExpansionTile(
-                                initiallyExpanded: _isTasksExpanded,
-                                onExpansionChanged: (expanded) => setState(() => _isTasksExpanded = expanded),
-                                title: CrmSectionHeader(
-                                  title: 'ملخص المهام',
-                                  icon: Icons.task,
-                                  isDark: isDark,
-                                ),
-                                children: [
-                                  CrmTasksSummary(
-                                    tasks: _data!.tasks,
-                                    isDark: isDark,
-                                  ),
-                                ],
-                              ),
-
-                            _buildSectionDivider(isDark),
-
-                            // 10. تحليل التفاعلات (قابل للطي)
-                            if (_data != null)
-                              ExpansionTile(
-                                initiallyExpanded: _isInteractionsExpanded,
-                                onExpansionChanged: (expanded) => setState(() => _isInteractionsExpanded = expanded),
-                                title: CrmSectionHeader(
-                                  title: 'تحليل التفاعلات',
-                                  icon: Icons.touch_app,
-                                  isDark: isDark,
-                                ),
-                                children: [
-                                  CrmInteractions(
-                                    interactions: _data!.interactions,
-                                    isDark: isDark,
-                                  ),
-                                ],
-                              ),
-
-                            _buildSectionDivider(isDark),
-
-                            // 11. لوحة الشرف (قابل للطي)
-                            if (_data != null && _data!.leaderboard.isNotEmpty)
-                              ExpansionTile(
-                                initiallyExpanded: _isLeaderboardExpanded,
-                                onExpansionChanged: (expanded) => setState(() => _isLeaderboardExpanded = expanded),
-                                title: CrmSectionHeader(
-                                  title: 'لوحة الشرف',
-                                  icon: Icons.leaderboard,
-                                  isDark: isDark,
-                                ),
-                                children: [
-                                  CrmLeaderboard(
-                                    leaderboard: _data!.leaderboard,
-                                    isDark: isDark,
-                                  ),
-                                ],
-                              ),
-
-                            _buildSectionDivider(isDark),
-
-                            // 12. أسباب الخسارة (قابل للطي)
-                            if (_data != null && _data!.lostReasons.isNotEmpty)
-                              ExpansionTile(
-                                initiallyExpanded: _isLostReasonsExpanded,
-                                onExpansionChanged: (expanded) => setState(() => _isLostReasonsExpanded = expanded),
-                                title: CrmSectionHeader(
-                                  title: 'أسباب الخسارة',
-                                  icon: Icons.cancel,
-                                  isDark: isDark,
-                                ),
-                                children: [
-                                  CrmLostReasons(
-                                    lostReasons: _data!.lostReasons,
-                                    isDark: isDark,
-                                  ),
-                                ],
-                              ),
-
-                            _buildSectionDivider(isDark),
-
-                            // 13. المتابعات + الراكدة (قابل للطي)
-                            if (_data != null)
-                              ExpansionTile(
-                                initiallyExpanded: _isFollowUpsExpanded,
-                                onExpansionChanged: (expanded) => setState(() => _isFollowUpsExpanded = expanded),
-                                title: CrmSectionHeader(
-                                  title: 'المتابعات والراكدة',
-                                  icon: Icons.follow_the_signs,
-                                  isDark: isDark,
-                                ),
-                                children: [
-                                  CrmFollowUps(
-                                    followUps: _data!.followUps,
-                                    stagnant: _data!.stagnant,
-                                    isDark: isDark,
-                                  ),
-                                ],
-                              ),
-
-                            const SizedBox(height: 100),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+      body: _loading && _data == null
+          ? CrmShimmerLoading(isDark: isDark)
+          : _hasError && _data == null
+          ? AppError(message: _errorMessage, onRetry: _fetchData)
+          : RefreshIndicator(
+              onRefresh: _fetchData,
+              color: AppColors.classicGold(isDark),
+              child: CustomScrollView(
+                controller: _scrollController,
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
                 ),
+                slivers: [
+                  _buildAppBar(isDark),
+                  SliverToBoxAdapter(child: _buildBody(isDark)),
+                ],
+              ),
+            ),
     );
   }
 
-  // === App Bar ===
+  Widget _buildBody(bool isDark) {
+    final data = _data;
+    if (data == null) return const SizedBox.shrink();
+    final sources = data.sources.where((e) => _matches(e.name)).toList();
+    final adTypes = data.adTypes.where((e) => _matches(e.name)).toList();
+    final categories = data.categories.where((e) => _matches(e.name)).toList();
+    final leaderboard = data.leaderboard
+        .where((e) => _matches(e.fullName))
+        .toList();
+    final lostReasons = data.lostReasons
+        .where((e) => _matches(e.name))
+        .toList();
+    final followUps = data.followUps
+        .where(
+          (e) =>
+              _matches(e.clientName) ||
+              _matches(e.phone) ||
+              _matches(e.employeeName),
+        )
+        .toList();
+    final stagnant = data.stagnant
+        .where(
+          (e) =>
+              _matches(e.clientName) ||
+              _matches(e.phone) ||
+              _matches(e.employeeName),
+        )
+        .toList();
+
+    return Column(
+      children: [
+        const SizedBox(height: 12),
+        CrmPeriodChips(
+          selectedPeriod: _selectedPeriod,
+          onPeriodChanged: _onPeriodChanged,
+          onCustomDatePick: _pickCustomDateRange,
+          dateFrom: _dateFrom,
+          dateTo: _dateTo,
+          isDark: isDark,
+        ),
+        if (_activeFiltersCount > 0)
+          CrmFilterBar(
+            filterLists: data.filterLists,
+            selectedEmployeeId: _selectedEmployeeId,
+            selectedSourceId: _selectedSourceId,
+            selectedStageId: _selectedStageId,
+            selectedAdTypeId: _selectedAdTypeId,
+            onClear: () => _onFiltersChanged(clear: true),
+            isDark: isDark,
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: TextField(
+            style: TextStyle(
+              color: AppColors.classicText(isDark),
+              fontSize: 14,
+            ),
+            decoration: InputDecoration(
+              hintText: 'ابحث في المصادر والموظفين والمتابعات...',
+              hintStyle: TextStyle(
+                color: AppColors.classicHint(isDark),
+                fontSize: 13,
+              ),
+              prefixIcon: Icon(
+                Icons.search_rounded,
+                color: AppColors.classicGold(isDark),
+              ),
+              suffixIcon: _searching
+                  ? IconButton(
+                      icon: Icon(
+                        Icons.close_rounded,
+                        color: AppColors.classicHint(isDark),
+                      ),
+                      onPressed: () => setState(() => _searchQuery = ''),
+                    )
+                  : null,
+              filled: true,
+              fillColor: AppColors.classicCard(isDark),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide: BorderSide(color: AppColors.classicBorder(isDark)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide: BorderSide(color: AppColors.classicBorder(isDark)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide: BorderSide(color: AppColors.classicGold(isDark)),
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 12,
+              ),
+            ),
+            onChanged: (value) => setState(() => _searchQuery = value),
+          ),
+        ),
+        CrmStoryCards(kpi: data.kpi, period: data.period, isDark: isDark),
+        if (data.funnel.isNotEmpty)
+          CrmFunnelChart(funnel: data.funnel, isDark: isDark),
+        if (data.trend.data.isNotEmpty)
+          _section(
+            isDark: isDark,
+            title: 'الترند الزمني',
+            icon: Icons.trending_up_rounded,
+            expanded: _isTrendExpanded,
+            onChanged: (v) => setState(() => _isTrendExpanded = v),
+            child: CrmTrendChart(trend: data.trend, isDark: isDark),
+          ),
+        if (sources.isNotEmpty)
+          _section(
+            isDark: isDark,
+            title: 'تحليل المصادر',
+            icon: Icons.source_rounded,
+            expanded: _isSourcesExpanded,
+            onChanged: (v) => setState(() => _isSourcesExpanded = v),
+            child: CrmSourcesChart(sources: sources, isDark: isDark),
+          ),
+        if (adTypes.isNotEmpty)
+          _section(
+            isDark: isDark,
+            title: 'الحملات وأنواع الإعلانات',
+            icon: Icons.campaign_rounded,
+            expanded: _isAdTypesExpanded,
+            onChanged: (v) => setState(() => _isAdTypesExpanded = v),
+            child: CrmAdTypes(adTypes: adTypes, isDark: isDark),
+          ),
+        if (categories.isNotEmpty)
+          _section(
+            isDark: isDark,
+            title: 'تصنيفات الاهتمام',
+            icon: Icons.category_rounded,
+            expanded: _isCategoriesExpanded,
+            onChanged: (v) => setState(() => _isCategoriesExpanded = v),
+            child: CrmCategories(categories: categories, isDark: isDark),
+          ),
+        _section(
+          isDark: isDark,
+          title: 'ملخص المهام',
+          icon: Icons.task_alt_rounded,
+          expanded: _isTasksExpanded,
+          onChanged: (v) => setState(() => _isTasksExpanded = v),
+          child: CrmTasksSummary(tasks: data.tasks, isDark: isDark),
+        ),
+        _section(
+          isDark: isDark,
+          title: 'تحليل التفاعلات',
+          icon: Icons.touch_app_rounded,
+          expanded: _isInteractionsExpanded,
+          onChanged: (v) => setState(() => _isInteractionsExpanded = v),
+          child: CrmInteractions(
+            interactions: data.interactions,
+            isDark: isDark,
+          ),
+        ),
+        if (leaderboard.isNotEmpty)
+          _section(
+            isDark: isDark,
+            title: 'لوحة الشرف',
+            icon: Icons.leaderboard_rounded,
+            expanded: _isLeaderboardExpanded,
+            onChanged: (v) => setState(() => _isLeaderboardExpanded = v),
+            child: CrmLeaderboard(leaderboard: leaderboard, isDark: isDark),
+          ),
+        if (lostReasons.isNotEmpty)
+          _section(
+            isDark: isDark,
+            title: 'أسباب الخسارة',
+            icon: Icons.cancel_rounded,
+            expanded: _isLostReasonsExpanded,
+            onChanged: (v) => setState(() => _isLostReasonsExpanded = v),
+            child: CrmLostReasons(lostReasons: lostReasons, isDark: isDark),
+          ),
+        _section(
+          isDark: isDark,
+          title: 'المتابعات والراكدة',
+          icon: Icons.follow_the_signs_rounded,
+          expanded: _isFollowUpsExpanded,
+          onChanged: (v) => setState(() => _isFollowUpsExpanded = v),
+          child: CrmFollowUps(
+            followUps: followUps,
+            stagnant: stagnant,
+            isDark: isDark,
+          ),
+        ),
+        const SizedBox(height: 100),
+      ],
+    );
+  }
+
+  Widget _section({
+    required bool isDark,
+    required String title,
+    required IconData icon,
+    required bool expanded,
+    required ValueChanged<bool> onChanged,
+    required Widget child,
+  }) {
+    final effective = _searching ? true : expanded;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      decoration: BoxDecoration(
+        color: AppColors.classicCard(isDark),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.classicBorder(isDark)),
+      ),
+      child: ExpansionTile(
+        key: ValueKey('$title-$effective'),
+        initiallyExpanded: effective,
+        onExpansionChanged: (v) {
+          AppHaptics.selection();
+          onChanged(v);
+          _saveFilters();
+        },
+        shape: const Border(),
+        collapsedShape: const Border(),
+        iconColor: AppColors.classicGold(isDark),
+        collapsedIconColor: AppColors.classicHint(isDark),
+        title: CrmSectionHeader(title: title, icon: icon, isDark: isDark),
+        children: [child],
+      ),
+    );
+  }
+
   Widget _buildAppBar(bool isDark) {
     return SliverAppBar(
-      expandedHeight: 70,
-      floating: true,
       pinned: true,
+      floating: true,
       backgroundColor: AppColors.navy,
-      foregroundColor: Colors.white,
+      foregroundColor: const Color(0xFFF1EDE2),
       elevation: 0,
-      leading: AppDrawerMenuButton(color: Colors.white),
+      flexibleSpace: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: AlignmentDirectional.topStart,
+            end: AlignmentDirectional.bottomEnd,
+            colors: [AppColors.navyLight, AppColors.navy, AppColors.navyDark],
+          ),
+        ),
+      ),
+      bottom: PreferredSize(
+        preferredSize: const Size.fromHeight(2),
+        child: Container(height: 2, color: AppColors.gold),
+      ),
+      leading: const AppDrawerMenuButton(color: Color(0xFFF1EDE2)),
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            'لوحة تحكم المبيعات',
-            style: GoogleFonts.cairo(
-              color: Colors.white,
+          const Text(
+            'لوحة CRM',
+            style: TextStyle(
+              color: Color(0xFFF1EDE2),
               fontSize: 18,
               fontWeight: FontWeight.bold,
             ),
           ),
           Text(
             'آخر تحديث: ${_getLastUpdateText()}',
-            style: GoogleFonts.cairo(
-              color: Colors.white70,
-              fontSize: 11,
-            ),
+            style: const TextStyle(color: Color(0xFFB5C0D0), fontSize: 11),
           ),
         ],
       ),
       actions: [
-              // زرار الإجراءات (مشاركة وطباعة)
         if (_data != null)
           PopupMenuButton<String>(
-            icon: const Icon(Icons.share_rounded, color: AppColors.gold),
-            tooltip: 'تصدير ومشاركة',
+            icon: const Icon(Icons.more_vert_rounded, color: Color(0xFFF1EDE2)),
+            tooltip: 'إجراءات اللوحة',
+            color: AppColors.classicCard(isDark),
             onSelected: (value) {
+              AppHaptics.tap();
               if (value == 'print') {
-                _printPdfReport(); // طباعة
+                _printPdfReport();
               } else if (value == 'share_pdf') {
-                _sharePdfReport(); // مشاركة PDF
+                _sharePdfReport();
               } else if (value == 'whatsapp') {
-                _shareTextSummary(); // واتساب
+                _shareTextSummary();
               }
             },
             itemBuilder: (context) => [
@@ -672,9 +654,16 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
                 value: 'whatsapp',
                 child: Row(
                   children: [
-                    const Icon(Icons.chat, color: Colors.green, size: 20),
-                    const SizedBox(width: 8),
-                    Text('ملخص واتساب', style: GoogleFonts.cairo()),
+                    FaIcon(
+                      FontAwesomeIcons.whatsapp,
+                      color: AppColors.classicSuccess(isDark),
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      'ملخص واتساب',
+                      style: TextStyle(color: AppColors.classicText(isDark)),
+                    ),
                   ],
                 ),
               ),
@@ -682,9 +671,16 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
                 value: 'share_pdf',
                 child: Row(
                   children: [
-                    const Icon(Icons.share, color: Colors.blue, size: 20),
-                    const SizedBox(width: 8),
-                    Text('مشاركة PDF', style: GoogleFonts.cairo()),
+                    Icon(
+                      Icons.share_rounded,
+                      color: AppColors.classicGold(isDark),
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      'مشاركة PDF',
+                      style: TextStyle(color: AppColors.classicText(isDark)),
+                    ),
                   ],
                 ),
               ),
@@ -692,229 +688,325 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
                 value: 'print',
                 child: Row(
                   children: [
-                    const Icon(Icons.print, color: Colors.grey, size: 20),
-                    const SizedBox(width: 8),
-                    Text('طباعة / معاينة', style: GoogleFonts.cairo()),
+                    Icon(
+                      Icons.print_rounded,
+                      color: AppColors.classicGold(isDark),
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      'طباعة / معاينة',
+                      style: TextStyle(color: AppColors.classicText(isDark)),
+                    ),
                   ],
                 ),
               ),
             ],
           ),
-        // عدد الفلاتر النشطة
-        if (_activeFiltersCount > 0)
-          Container(
-            margin: const EdgeInsets.only(top: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: AppColors.gold.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              '$_activeFiltersCount',
-              style: GoogleFonts.cairo(
-                color: AppColors.gold,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            IconButton(
+              icon: Icon(
+                Icons.tune_rounded,
+                color: _activeFiltersCount > 0
+                    ? AppColors.goldLight
+                    : const Color(0xFFF1EDE2),
               ),
+              tooltip: 'الفلاتر',
+              onPressed: () {
+                AppHaptics.tap();
+                _showFilterSheet(isDark);
+              },
             ),
-          ),
-        // زرار الفلتر
-        IconButton(
-          icon: Icon(
-            Icons.tune_rounded,
-            color: _activeFiltersCount > 0 ? AppColors.gold : Colors.white70,
-          ),
-          onPressed: () => _showFilterSheet(isDark),
+            if (_activeFiltersCount > 0)
+              PositionedDirectional(
+                top: 6,
+                end: 6,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.gold,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$_activeFiltersCount',
+                    style: const TextStyle(
+                      color: AppColors.navy,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
-        // زرار التحديث
         IconButton(
-          icon: Icon(
-            Icons.refresh_rounded,
-            color: Colors.white70,
-          ),
-          onPressed: _fetchData,
+          icon: const Icon(Icons.refresh_rounded, color: Color(0xFFF1EDE2)),
+          tooltip: 'تحديث',
+          onPressed: () {
+            AppHaptics.tap();
+            _fetchData();
+          },
         ),
       ],
     );
   }
 
-  // === Bottom Sheet للفلاتر ===
   void _showFilterSheet(bool isDark) {
     if (_data == null) return;
+    var tempEmployee = _selectedEmployeeId;
+    var tempSource = _selectedSourceId;
+    var tempStage = _selectedStageId;
+    var tempAdType = _selectedAdTypeId;
 
-    int? tempEmployee = _selectedEmployeeId;
-    int? tempSource = _selectedSourceId;
-    int? tempStage = _selectedStageId;
-    int? tempAdType = _selectedAdTypeId;
-
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
-      backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+      backgroundColor: AppColors.classicCard(isDark),
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) {
+      builder: (sheetContext) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 16,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Handle
-                  Container(
-                    width: 40,
-                    height: 4,
+            String nameOf(Map<int, String> options, int? id) =>
+                id == null ? 'الكل' : (options[id] ?? 'الكل');
+            final employees = {
+              for (final e in _data!.filterLists.employees)
+                e.employeeId: e.fullName,
+            };
+            final sources = {
+              for (final e in _data!.filterLists.sources) e.sourceId: e.name,
+            };
+            final stages = {
+              for (final e in _data!.filterLists.stages) e.stageId: e.name,
+            };
+            final adTypes = {
+              for (final e in _data!.filterLists.adTypes) e.adTypeId: e.name,
+            };
+
+            Widget selector({
+              required String label,
+              required IconData icon,
+              required Map<int, String> options,
+              required int? value,
+              required ValueChanged<int?> onChanged,
+            }) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () async {
+                    AppHaptics.tap();
+                    final picked = await _pickFromList(
+                      isDark: isDark,
+                      title: label,
+                      options: options,
+                      current: value,
+                    );
+                    if (picked != null) onChanged(picked == -1 ? null : picked);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 14,
+                    ),
                     decoration: BoxDecoration(
-                      color: AppColors.textHint(isDark),
-                      borderRadius: BorderRadius.circular(2),
+                      color: AppColors.classicInner(isDark),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: AppColors.classicBorder(isDark),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          icon,
+                          color: AppColors.classicGold(isDark),
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                label,
+                                style: TextStyle(
+                                  color: AppColors.classicHint(isDark),
+                                  fontSize: 12,
+                                ),
+                              ),
+                              Text(
+                                nameOf(options, value),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppColors.classicText(isDark),
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: AppColors.classicHint(isDark),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 16),
+                ),
+              );
+            }
 
-                  // Title
-                  Row(
-                    children: [
-                      Icon(Icons.tune_rounded, color: AppColors.gold, size: 22),
-                      const SizedBox(width: 8),
-                      Text(
-                        'الفلاتر',
-                        style: GoogleFonts.cairo(
-                          color: AppColors.text(isDark),
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: 20,
+                  right: 20,
+                  top: 14,
+                  bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.classicHint(isDark),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.tune_rounded,
+                          color: AppColors.classicGold(isDark),
+                          size: 22,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'الفلاتر',
+                          style: TextStyle(
+                            color: AppColors.classicText(isDark),
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          children: [
+                            selector(
+                              label: 'الموظف',
+                              icon: Icons.person_rounded,
+                              options: employees,
+                              value: tempEmployee,
+                              onChanged: (v) =>
+                                  setSheetState(() => tempEmployee = v),
+                            ),
+                            selector(
+                              label: 'المصدر',
+                              icon: Icons.source_rounded,
+                              options: sources,
+                              value: tempSource,
+                              onChanged: (v) =>
+                                  setSheetState(() => tempSource = v),
+                            ),
+                            selector(
+                              label: 'المرحلة',
+                              icon: Icons.stairs_rounded,
+                              options: stages,
+                              value: tempStage,
+                              onChanged: (v) =>
+                                  setSheetState(() => tempStage = v),
+                            ),
+                            selector(
+                              label: 'الحملة الإعلانية',
+                              icon: Icons.campaign_rounded,
+                              options: adTypes,
+                              value: tempAdType,
+                              onChanged: (v) =>
+                                  setSheetState(() => tempAdType = v),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-
-                  // 👤 الموظف
-                  _buildFilterDropdown(
-                    isDark: isDark,
-                    label: '👤 الموظف',
-                    value: tempEmployee,
-                    items: _data!.filterLists.employees
-                        .map((e) => DropdownMenuItem<int>(
-                              value: e.employeeId,
-                              child: Text(e.fullName,
-                                  style: GoogleFonts.cairo(
-                                      color: AppColors.text(isDark))),
-                            ))
-                        .toList(),
-                    onChanged: (v) => setSheetState(() => tempEmployee = v),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // 📱 المصدر
-                  _buildFilterDropdown(
-                    isDark: isDark,
-                    label: '📱 المصدر',
-                    value: tempSource,
-                    items: _data!.filterLists.sources
-                        .map((e) => DropdownMenuItem<int>(
-                              value: e.sourceId,
-                              child: Text(e.name,
-                                  style: GoogleFonts.cairo(
-                                      color: AppColors.text(isDark))),
-                            ))
-                        .toList(),
-                    onChanged: (v) => setSheetState(() => tempSource = v),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // 📊 المرحلة
-                  _buildFilterDropdown(
-                    isDark: isDark,
-                    label: '📊 المرحلة',
-                    value: tempStage,
-                    items: _data!.filterLists.stages
-                        .map((e) => DropdownMenuItem<int>(
-                              value: e.stageId,
-                              child: Text(e.name,
-                                  style: GoogleFonts.cairo(
-                                      color: AppColors.text(isDark))),
-                            ))
-                        .toList(),
-                    onChanged: (v) => setSheetState(() => tempStage = v),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // 📢 الحملة الإعلانية
-                  _buildFilterDropdown(
-                    isDark: isDark,
-                    label: '📢 الحملة الإعلانية',
-                    value: tempAdType,
-                    items: _data!.filterLists.adTypes
-                        .map((e) => DropdownMenuItem<int>(
-                              value: e.adTypeId,
-                              child: Text(e.name,
-                                  style: GoogleFonts.cairo(
-                                      color: AppColors.text(isDark))),
-                            ))
-                        .toList(),
-                    onChanged: (v) => setSheetState(() => tempAdType = v),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Buttons
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.pop(context);
-                            _onFiltersChanged(clear: true);
-                          },
-                          icon: const Icon(Icons.refresh, size: 18),
-                          label: Text('إعادة تعيين',
-                              style: GoogleFonts.cairo()),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.textSecondary(isDark),
-                            side: BorderSide(
-                                color: AppColors.divider(isDark)),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              AppHaptics.tap();
+                              Navigator.pop(sheetContext);
+                              _onFiltersChanged(clear: true);
+                            },
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('إعادة تعيين'),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.classicText2(isDark),
+                              side: BorderSide(
+                                color: AppColors.classicBorder(isDark),
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            Navigator.pop(context);
-                            _onFiltersChanged(
-                              employeeId: tempEmployee,
-                              sourceId: tempSource,
-                              stageId: tempStage,
-                              adTypeId: tempAdType,
-                            );
-                          },
-                          icon: const Icon(Icons.check, size: 18),
-                          label: Text('تطبيق',
-                              style: GoogleFonts.cairo(
-                                  fontWeight: FontWeight.bold)),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.gold,
-                            foregroundColor: AppColors.navy,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: AppRadius.all(AppRadius.sm),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: () {
+                              AppHaptics.tap();
+                              Navigator.pop(sheetContext);
+                              _onFiltersChanged(
+                                employeeId: tempEmployee,
+                                sourceId: tempSource,
+                                stageId: tempStage,
+                                adTypeId: tempAdType,
+                              );
+                            },
+                            icon: const Icon(Icons.check_rounded, size: 18),
+                            label: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'تطبيق الفلاتر',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.navy,
+                              foregroundColor: const Color(0xFFF1EDE2),
+                              side: const BorderSide(color: AppColors.gold),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             );
           },
@@ -923,175 +1015,219 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
     );
   }
 
-  // === Dropdown Builder ===
-  Widget _buildFilterDropdown({
+  /// قائمة اختيار ببحث؛ ترجع -1 لاختيار «الكل» وnull للإلغاء.
+  Future<int?> _pickFromList({
     required bool isDark,
-    required String label,
-    required int? value,
-    required List<DropdownMenuItem<int>> items,
-    required ValueChanged<int?> onChanged,
+    required String title,
+    required Map<int, String> options,
+    required int? current,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: GoogleFonts.cairo(
-            color: AppColors.textSecondary(isDark),
-            fontSize: 13,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: AppColors.inputFill(isDark),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.divider(isDark)),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<int>(
-              value: value,
-              hint: Text(
-                'الكل',
-                style: GoogleFonts.cairo(
-                  color: AppColors.textHint(isDark),
+    var query = '';
+    return showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: AppColors.classicCard(isDark),
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            final entries = options.entries
+                .where(
+                  (e) =>
+                      query.isEmpty ||
+                      e.value.toLowerCase().contains(query.toLowerCase()),
+                )
+                .toList();
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: 16,
+                  right: 16,
+                  top: 14,
+                  bottom: MediaQuery.of(context).viewInsets.bottom + 12,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: AppColors.classicText(isDark),
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      style: TextStyle(color: AppColors.classicText(isDark)),
+                      decoration: InputDecoration(
+                        hintText: 'ابحث في الخيارات...',
+                        hintStyle: TextStyle(
+                          color: AppColors.classicHint(isDark),
+                        ),
+                        prefixIcon: Icon(
+                          Icons.search_rounded,
+                          color: AppColors.classicGold(isDark),
+                        ),
+                        filled: true,
+                        fillColor: AppColors.classicInner(isDark),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          borderSide: BorderSide(
+                            color: AppColors.classicBorder(isDark),
+                          ),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          borderSide: BorderSide(
+                            color: AppColors.classicBorder(isDark),
+                          ),
+                        ),
+                      ),
+                      onChanged: (v) => setSheetState(() => query = v),
+                    ),
+                    const SizedBox(height: 8),
+                    Flexible(
+                      child: ListView(
+                        shrinkWrap: true,
+                        children: [
+                          ListTile(
+                            title: Text(
+                              'الكل',
+                              style: TextStyle(
+                                color: AppColors.classicText(isDark),
+                              ),
+                            ),
+                            trailing: current == null
+                                ? Icon(
+                                    Icons.check_rounded,
+                                    color: AppColors.classicGold(isDark),
+                                  )
+                                : null,
+                            onTap: () {
+                              AppHaptics.selection();
+                              Navigator.pop(sheetContext, -1);
+                            },
+                          ),
+                          if (entries.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Text(
+                                'لا توجد نتائج مطابقة',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: AppColors.classicHint(isDark),
+                                ),
+                              ),
+                            ),
+                          for (final entry in entries)
+                            ListTile(
+                              title: Text(
+                                entry.value,
+                                style: TextStyle(
+                                  color: AppColors.classicText(isDark),
+                                ),
+                              ),
+                              trailing: current == entry.key
+                                  ? Icon(
+                                      Icons.check_rounded,
+                                      color: AppColors.classicGold(isDark),
+                                    )
+                                  : null,
+                              onTap: () {
+                                AppHaptics.selection();
+                                Navigator.pop(sheetContext, entry.key);
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              isExpanded: true,
-              dropdownColor:
-                  isDark ? AppColors.darkCard : AppColors.lightCard,
-              icon: Icon(Icons.keyboard_arrow_down,
-                  color: AppColors.textSecondary(isDark)),
-              items: [
-                DropdownMenuItem<int>(
-                  value: null,
-                  child: Text('الكل',
-                      style: GoogleFonts.cairo(
-                          color: AppColors.textHint(isDark))),
-                ),
-                ...items,
-              ],
-              onChanged: onChanged,
-            ),
-          ),
-        ),
-      ],
+            );
+          },
+        );
+      },
     );
   }
 
-  // === Loading ===
-  Widget _buildLoading(bool isDark) {
-    return CrmShimmerLoading(isDark: isDark);
-  }
-
-  // === Error ===
-  Widget _buildError(bool isDark) {
-    return AppError(message: _errorMessage, onRetry: _fetchData);
-  }
-
-  // === Last Update Text ===
   String _getLastUpdateText() {
     final diff = DateTime.now().difference(_lastUpdate);
     if (diff.inSeconds < 30) return 'الآن';
-    if (diff.inMinutes < 1) return '${diff.inSeconds} ث';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} د';
-    if (diff.inHours < 24) return '${diff.inHours} س';
-    return '${diff.inDays} ي';
+    if (diff.inMinutes < 1) return 'منذ ${diff.inSeconds} ثانية';
+    if (diff.inMinutes < 60) return 'منذ ${diff.inMinutes} دقيقة';
+    if (diff.inHours < 24) return 'منذ ${diff.inHours} ساعة';
+    return 'منذ ${diff.inDays} يوم';
   }
 
-    // === فاصل بين الأقسام ===
-  Widget _buildSectionDivider(bool isDark) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Container(
-              height: 1,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.transparent,
-                    AppColors.divider(isDark).withValues(alpha: 0.5),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Icon(
-              Icons.diamond_outlined,
-              size: 8,
-              color: AppColors.gold.withValues(alpha: 0.4),
-            ),
-          ),
-          Expanded(
-            child: Container(
-              height: 1,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.transparent,
-                    AppColors.divider(isDark).withValues(alpha: 0.5),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-    String _getPeriodName() {
+  String _getPeriodName() {
     switch (_selectedPeriod) {
-      case 'today': return 'اليوم';
-      case 'week': return 'هذا الأسبوع';
-      case 'month': return 'هذا الشهر';
-      case '3months': return 'آخر 3 شهور';
-      case '6months': return 'آخر 6 شهور';
-      case 'year': return 'هذا العام';
-      case 'custom': 
+      case 'today':
+        return 'اليوم';
+      case 'week':
+        return 'هذا الأسبوع';
+      case 'month':
+        return 'هذا الشهر';
+      case '3months':
+        return 'آخر 3 شهور';
+      case '6months':
+        return 'آخر 6 شهور';
+      case 'year':
+        return 'هذا العام';
+      case 'custom':
         if (_dateFrom != null && _dateTo != null) {
-          return '$_dateFrom إلى $_dateTo';
+          return 'من ${_arabicDate(_dateFrom!)} إلى ${_arabicDate(_dateTo!)}';
         }
         return 'فترة مخصصة';
-      default: return '';
+      default:
+        return '';
     }
   }
-  
-    // === 1. طباعة التقرير ===
-  void _printPdfReport() {
-    _createPdfGenerator().generateAndPrint();
+
+  String _arabicDate(String iso) {
+    const months = [
+      'يناير',
+      'فبراير',
+      'مارس',
+      'أبريل',
+      'مايو',
+      'يونيو',
+      'يوليو',
+      'أغسطس',
+      'سبتمبر',
+      'أكتوبر',
+      'نوفمبر',
+      'ديسمبر',
+    ];
+    final parsed = DateTime.tryParse(iso);
+    if (parsed == null) return iso;
+    return '${parsed.day} ${months[parsed.month - 1]} ${parsed.year}';
   }
 
-  // === 2. مشاركة PDF ===
-  void _sharePdfReport() {
-    _createPdfGenerator().generateAndShare();
-  }
+  void _printPdfReport() => _createPdfGenerator().generateAndPrint();
 
-  // === Helper لإنشاء الـ Generator (عشان منكررش الكود) ===
+  void _sharePdfReport() => _createPdfGenerator().generateAndShare();
+
   CrmPdfGenerator _createPdfGenerator() {
     String? employeeName;
     if (_selectedEmployeeId != null) {
       final emp = _data!.filterLists.employees.firstWhere(
-          (e) => e.employeeId == _selectedEmployeeId,
-          orElse: () => FilterEmployee(employeeId: 0, fullName: ''));
+        (e) => e.employeeId == _selectedEmployeeId,
+        orElse: () => FilterEmployee(employeeId: 0, fullName: ''),
+      );
       if (emp.fullName.isNotEmpty) employeeName = emp.fullName;
     }
-
     String? sourceName;
     if (_selectedSourceId != null) {
       final src = _data!.filterLists.sources.firstWhere(
-          (e) => e.sourceId == _selectedSourceId,
-          orElse: () => FilterSource(sourceId: 0, name: ''));
+        (e) => e.sourceId == _selectedSourceId,
+        orElse: () => FilterSource(sourceId: 0, name: ''),
+      );
       if (src.name.isNotEmpty) sourceName = src.name;
     }
-
     return CrmPdfGenerator(
       data: _data!,
       username: widget.username,
@@ -1101,54 +1237,61 @@ class _CrmDashboardScreenState extends State<CrmDashboardScreen> {
     );
   }
 
-  // === 3. مشاركة واتساب (تم إضافة الفلاتر) ===
   void _shareTextSummary() {
     if (_data == null) return;
     final kpi = _data!.kpi;
-
-    // تجهيز أسماء الفلاتر
-    String filtersText = '';
+    var filtersText = '';
     if (_selectedEmployeeId != null) {
       final emp = _data!.filterLists.employees.firstWhere(
-          (e) => e.employeeId == _selectedEmployeeId,
-          orElse: () => FilterEmployee(employeeId: 0, fullName: ''));
-      if (emp.fullName.isNotEmpty) filtersText += '\n👤 الموظف: ${emp.fullName}';
+        (e) => e.employeeId == _selectedEmployeeId,
+        orElse: () => FilterEmployee(employeeId: 0, fullName: ''),
+      );
+      if (emp.fullName.isNotEmpty) {
+        filtersText += '\nالموظف: ${emp.fullName}';
+      }
     }
     if (_selectedSourceId != null) {
       final src = _data!.filterLists.sources.firstWhere(
-          (e) => e.sourceId == _selectedSourceId,
-          orElse: () => FilterSource(sourceId: 0, name: ''));
-      if (src.name.isNotEmpty) filtersText += '\n📱 المصدر: ${src.name}';
+        (e) => e.sourceId == _selectedSourceId,
+        orElse: () => FilterSource(sourceId: 0, name: ''),
+      );
+      if (src.name.isNotEmpty) filtersText += '\nالمصدر: ${src.name}';
     }
 
-    final String summary = '''
-*📊 ملخص مؤشرات CRM - COCOBOLO*
-📅 الفترة: ${_getPeriodName()}$filtersText
+    final summary =
+        '''
+*ملخص مؤشرات CRM - COCOBOLO*
+الفترة: ${_getPeriodName()}$filtersText
 
-*💰 الموقف المالي:*
+*الموقف المالي:*
 • الإيراد الفعلي: ${_formatCurrency(kpi.currentActualRevenue)} ج.م
 • الإيراد المتوقع: ${_formatCurrency(kpi.currentExpectedRevenue)} ج.م
 • المحصل (كاش): ${_formatCurrency(kpi.currentCollected)} ج.م
 
-*📈 الأداء البيعي:*
+*الأداء البيعي:*
 • فرص جديدة: ${kpi.currentOpportunities}
 • صفقات ناجحة: ${kpi.currentWon}
 • نسبة التحويل: ${kpi.currentConversion}%
 
-*⚠️ تنبيهات هامة:*
+*تنبيهات هامة:*
 • مهام متأخرة: ${kpi.overdueTasks}
 • فرص راكدة: ${kpi.stagnantOpportunities}
 • متابعات فائتة: ${kpi.overdueFollowUps}
 
 _تم الاستخراج بواسطة: ${widget.username}_
 ''';
-
     Share.share(summary);
   }
-  
-    String _formatCurrency(double amount) {
-    if (amount >= 1000000) return '${(amount / 1000000).toStringAsFixed(1)}M';
-    if (amount >= 1000) return '${(amount / 1000).toStringAsFixed(0)}K';
-    return amount.toStringAsFixed(0);
+
+  String _formatCurrency(double amount) {
+    final rounded = amount.round();
+    final sign = rounded < 0 ? '-' : '';
+    final digits = rounded.abs().toString();
+    final buffer = StringBuffer(sign);
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');
+      buffer.write(digits[i]);
+    }
+    return buffer.toString();
   }
 }
