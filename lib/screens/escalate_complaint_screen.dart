@@ -47,7 +47,8 @@ class _EscalateComplaintScreenState extends State<EscalateComplaintScreen> {
       final employeeService = EmployeeService();
       // جلب المدراء (الموظفين المناسبين للتصعيد)
       final employees = await employeeService.getActiveEmployees();
-      
+      if (!mounted) return;
+
       setState(() {
         // فلترة: ناخد المديرين أو أي تصنيف مناسب
         _managers = employees.where((e) {
@@ -59,6 +60,7 @@ class _EscalateComplaintScreenState extends State<EscalateComplaintScreen> {
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => _isLoading = false);
       if (mounted) {
         AppSnackbar.show(context, 'فشل تحميل قائمة المدراء: $e', type: AppSnackType.error);
@@ -76,11 +78,17 @@ class _EscalateComplaintScreenState extends State<EscalateComplaintScreen> {
     setState(() => _isSaving = true);
 
     try {
-      await ComplaintsService.escalateComplaint(
+      final success = await ComplaintsService.escalateComplaint(
         complaintId: widget.complaintId,
         escalatedTo: _selectedEmployeeId!,
-        reason: _reasonController.text,
+        reason: _reasonController.text.trim(),
       );
+      if (!success) {
+        if (mounted) {
+          AppSnackbar.show(context, 'فشل تصعيد الشكوى', type: AppSnackType.error);
+        }
+        return;
+      }
 
       if (mounted) {
         Navigator.pop(context, true); // رجع بنجاح
@@ -178,7 +186,7 @@ class _EscalateComplaintScreenState extends State<EscalateComplaintScreen> {
                               border: OutlineInputBorder(),
                             ),
                             validator: (value) {
-                              if (value == null || value.isEmpty) {
+                              if (value == null || value.trim().isEmpty) {
                                 return 'سبب التصعيد مطلوب';
                               }
                               return null;
