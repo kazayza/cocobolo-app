@@ -83,6 +83,7 @@ const Map<String, String> _statusLabels = {
   'completed': 'منتهية',
   'complete': 'منتهية',
   'done': 'منتهية',
+  'started': 'بدأت',
   'inprogress': 'جارية',
   'running': 'جارية',
   'notstarted': 'لم تبدأ',
@@ -146,6 +147,42 @@ Widget mStatusBadge(bool isDark, dynamic raw, {bool small = true}) {
   );
 }
 
+/// خطة صيانة كما في بلازور: تُميَّز بشارة «صيانة» وتُسمّى «أمر
+/// الصيانة»، ولا فاتورة ولا أمر تنفيذ وهمي لها، ولا اعتماد مهندس
+/// تنفيذ عليها. الخادم يرسل العلامة صراحة (isMaintenance
+/// وplanKind وmaintenanceId)، والقراءة الدفاعية تبقى للصفوف
+/// القديمة فقط ولا تخترع علامة غير موجودة.
+bool mIsMaintenance(Map<String, dynamic> row) {
+  if (mBool(row['isMaintenance'])) return true;
+  final kind = mStr(row['planKind'] ?? row['kind']).toLowerCase();
+  if (kind == 'maintenance' || kind.contains('صيانة')) return true;
+  return mInt(row['maintenanceId']) > 0;
+}
+
+/// رقم أمر الصيانة بصيغة بلازور «صيانة #رقم» كما يرسله الخادم.
+String mMaintenanceNumber(Map<String, dynamic> row) {
+  final label = mStr(row['maintenanceNumber']);
+  if (label.isNotEmpty) return label;
+  final id = mInt(row['maintenanceId']);
+  return id > 0 ? 'صيانة #$id' : 'صيانة';
+}
+
+/// سبب منع بدء المرحلة كما يرسله الخادم (بوابة السابقات)، أو فارغ.
+String mBlockedReason(Map<String, dynamic> stage) {
+  final actions = mMap(stage['actions']);
+  return mStr(
+    stage['blockedReason'] ?? actions['blockedReason'] ?? stage['gateText'],
+  );
+}
+
+/// شارة «صيانة» المظللة — نص وأيقونة، لا لون وحده.
+Widget mMaintenanceBadge(bool isDark) => StatusBadge(
+      label: 'صيانة',
+      color: AppColors.classicWarning(isDark),
+      icon: Icons.build_circle_rounded,
+      small: true,
+    );
+
 // ═══ هيكل الشاشة والمرساة ═══
 
 PreferredSizeWidget mAppBar(
@@ -166,8 +203,18 @@ PreferredSizeWidget mAppBar(
     foregroundColor: AppColors.classicText(true),
     elevation: 0,
     centerTitle: true,
+    // خط ذهبي شعري يختم الترويسة الكحلية كما في شاشات الفرع
+    bottom: PreferredSize(
+      preferredSize: const Size.fromHeight(1),
+      child: Container(
+        height: 1,
+        color: AppColors.gold.withValues(alpha: 0.55),
+      ),
+    ),
     title: Text(
       title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: Theme.of(context).textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.w800,
             color: AppColors.classicText(true),
@@ -177,7 +224,8 @@ PreferredSizeWidget mAppBar(
   );
 }
 
-/// مرساة الهوية: كحلي في الوضعين يختمه خط ذهبي شعري.
+/// مرساة الهوية: كحلي في الوضعين يختمه خط ذهبي شعري داخل القصّ
+/// حتى لا يُقتطع عند الزوايا المستديرة.
 Widget mAnchor(
   BuildContext context, {
   required IconData icon,
@@ -186,70 +234,80 @@ Widget mAnchor(
   Widget? trailing,
 }) {
   final textTheme = Theme.of(context).textTheme;
-  return Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        colors: AppGradients.identityHeader,
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ),
-      borderRadius: BorderRadius.circular(AppRadius.xl),
-      border: Border(
-        bottom: BorderSide(
-          color: AppColors.gold.withValues(alpha: 0.55),
-          width: 1,
+  return ClipRRect(
+    borderRadius: BorderRadius.circular(AppRadius.xl),
+    child: Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: AppGradients.identityHeader,
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
         ),
       ),
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: AppColors.gold.withValues(alpha: 0.18),
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            border: Border.all(
-              color: AppColors.gold.withValues(alpha: 0.35),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: AppColors.gold.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(
+                      color: AppColors.gold.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Icon(icon, color: AppColors.gold, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleLarge?.copyWith(
+                          color: AppColors.classicText(true),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 17,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: AppColors.goldLight,
+                          fontSize: 12,
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (trailing != null) ...[
+                  const SizedBox(width: 8),
+                  Flexible(child: trailing),
+                ],
+              ],
             ),
           ),
-          child: Icon(icon, color: AppColors.gold, size: 22),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.titleLarge?.copyWith(
-                  color: AppColors.classicText(true),
-                  fontWeight: FontWeight.w800,
-                  fontSize: 17,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                subtitle,
-                style: textTheme.bodySmall?.copyWith(
-                  color: AppColors.goldLight,
-                  fontSize: 12,
-                  height: 1.5,
-                ),
-              ),
-            ],
+          Container(
+            height: 1,
+            margin: const EdgeInsets.symmetric(horizontal: 20),
+            color: AppColors.gold.withValues(alpha: 0.55),
           ),
-        ),
-        if (trailing != null) ...[
-          const SizedBox(width: 8),
-          trailing,
         ],
-      ],
+      ),
     ),
   );
 }
@@ -354,7 +412,11 @@ class MChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final gold = AppColors.classicGold(isDark);
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      selected: active,
+      label: label,
+      child: GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
@@ -385,6 +447,8 @@ class MChip extends StatelessWidget {
             ],
             Text(
               label,
+              maxLines: 1,
+              softWrap: false,
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
                     color: active ? gold : AppColors.classicText2(isDark),
                     fontSize: 12.5,
@@ -394,6 +458,223 @@ class MChip extends StatelessWidget {
           ],
         ),
       ),
+      ),
+    );
+  }
+}
+
+/// بلاطة حالة بعدّاد حقيقي هي نفسها المرشح — لغة بلاطات المخزون
+/// والمهام العامة في الفرع: المختارة كحلية بحدّ ذهبي شعري،
+/// ونقطة لون مع نص وعدد، فلا تعتمد الحالة على اللون وحده.
+/// هدف اللمس لا يقل عن 44.
+class MStatTile extends StatelessWidget {
+  final String label;
+  final int count;
+  final IconData icon;
+  final Color color;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const MStatTile({
+    super.key,
+    required this.label,
+    required this.count,
+    required this.icon,
+    required this.color,
+    required this.selected,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final labelColor =
+        selected ? AppColors.classicText(true) : AppColors.classicText2(isDark);
+    final countColor =
+        selected ? AppColors.classicText(true) : AppColors.classicText(isDark);
+    return Semantics(
+      button: onTap != null,
+      selected: selected,
+      label: '$label: $count',
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+          constraints: const BoxConstraints(minHeight: 62, minWidth: 76),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.navy : AppColors.classicCard(isDark),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(
+              color: selected
+                  ? AppColors.gold.withValues(alpha: 0.65)
+                  : AppColors.classicBorder(isDark),
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration:
+                        BoxDecoration(color: color, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: labelColor,
+                          fontSize: 11.5,
+                          fontWeight:
+                              selected ? FontWeight.w900 : FontWeight.w600,
+                        ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '$count',
+                  maxLines: 1,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: countColor,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                        height: 1.1,
+                      ),
+                ),
+              ),
+              Container(
+                width: 22,
+                height: 3,
+                margin: const EdgeInsets.only(top: 4),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? AppColors.gold
+                      : AppColors.classicBorder(isDark),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// شريط بحث مضغوط في سطر واحد: حقل حبّة وزر بحث كحلي بجواره،
+/// بدل بطاقة تصفية تأكل نصف الشاشة. الإرسال من لوحة المفاتيح
+/// أو الزر، والمسح يظهر عند وجود نص.
+class MSearchBar extends StatelessWidget {
+  final TextEditingController controller;
+  final String hint;
+  final VoidCallback onSearch;
+  final ValueChanged<String>? onChanged;
+
+  const MSearchBar({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.onSearch,
+    this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textTheme = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 52),
+            decoration: BoxDecoration(
+              color: AppColors.classicCard(isDark),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              border: Border.all(color: AppColors.classicBorder(isDark)),
+            ),
+            child: TextField(
+              controller: controller,
+              textInputAction: TextInputAction.search,
+              onChanged: onChanged,
+              onSubmitted: (_) => onSearch(),
+              style: textTheme.bodyMedium?.copyWith(
+                color: AppColors.classicText(isDark),
+                fontSize: 14,
+              ),
+              decoration: InputDecoration(
+                hintText: hint,
+                hintStyle: textTheme.bodyMedium?.copyWith(
+                  color: AppColors.classicHint(isDark),
+                  fontSize: 13,
+                ),
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: AppColors.classicGold(isDark),
+                ),
+                suffixIcon: controller.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'مسح البحث',
+                        constraints:
+                            const BoxConstraints(minWidth: 44, minHeight: 44),
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        color: AppColors.classicText2(isDark),
+                        onPressed: () {
+                          controller.clear();
+                          onChanged?.call('');
+                          onSearch();
+                        },
+                      ),
+                border: InputBorder.none,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Semantics(
+          button: true,
+          label: 'بحث',
+          child: Material(
+            color: isDark ? AppColors.darkCard : AppColors.navy,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            child: InkWell(
+              onTap: onSearch,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              child: Container(
+                constraints:
+                    const BoxConstraints(minWidth: 52, minHeight: 52),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                  border: isDark
+                      ? Border.all(
+                          color: AppColors.gold.withValues(alpha: 0.45))
+                      : null,
+                ),
+                child: Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: AppColors.classicText(true),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -424,7 +705,7 @@ class MActionButton extends StatelessWidget {
         onTap: busy ? null : onTap,
         borderRadius: BorderRadius.circular(AppRadius.sm),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
+          constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -479,10 +760,12 @@ Widget mInfoLine(
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: 118,
+        Expanded(
+          flex: 2,
           child: Text(
             label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: textTheme.bodyMedium?.copyWith(
               color: AppColors.classicText2(isDark),
               fontSize: 12.5,
@@ -490,7 +773,9 @@ Widget mInfoLine(
             ),
           ),
         ),
+        const SizedBox(width: 8),
         Expanded(
+          flex: 3,
           child: Text(
             value,
             style: textTheme.bodyMedium?.copyWith(
@@ -683,6 +968,8 @@ class MDateField extends StatelessWidget {
                   ),
                   if (clearable && value != null)
                     IconButton(
+                      constraints:
+                          const BoxConstraints(minWidth: 44, minHeight: 44),
                       icon: const Icon(Icons.close_rounded, size: 18),
                       color: AppColors.classicText2(isDark),
                       tooltip: 'مسح التاريخ',
@@ -827,6 +1114,8 @@ class MStageCard extends StatelessWidget {
   final String? contextLine;
   final VoidCallback? onTapContext;
   final bool busy;
+  final VoidCallback? onStart;
+  final VoidCallback? onUnable;
   final void Function(String kind)? onApprove;
   final VoidCallback? onComplete;
   final VoidCallback? onDateChange;
@@ -839,6 +1128,8 @@ class MStageCard extends StatelessWidget {
     this.contextLine,
     this.onTapContext,
     this.busy = false,
+    this.onStart,
+    this.onUnable,
     this.onApprove,
     this.onComplete,
     this.onDateChange,
@@ -857,11 +1148,35 @@ class MStageCard extends StatelessWidget {
     final imagesCount = mInt(stage['imagesCount']);
     final materialsCount = mInt(stage['materialsCount']);
     final qualityStatus = mStr(stage['qualityStatus']);
+    final isMaintenance = mIsMaintenance(stage);
+    // بلازور: لا اعتماد مهندس تنفيذ على خطة الصيانة
+    final approvalKinds = isMaintenance
+        ? mApprovalKinds.where((k) => k.$1 != 'execution').toList()
+        : mApprovalKinds;
+    final approvalsDone = approvalKinds
+        .where((k) => mBool(mMap(approvals[k.$1])['done']))
+        .length;
+    // بوابة السابقات كما يرسلها الخادم (لا اشتقاق محلي: العلاقات
+    // قد تكون متوازية كالدهان والتنجيد). السبب يظهر على البطاقة،
+    // وزر «بدء» يظهر فقط بعلم الخادم canStart.
+    final gateText = mBlockedReason(stage);
+    final isPending = mStr(stage['status']) == 'Pending' ||
+        mStatusLabel(stage['status'], '') == 'لم تبدأ';
+    final startBlocked = isPending && gateText.isNotEmpty;
+    final excuses = mList(stage['excuses']);
     final instructions = mStr(stage['instructions']);
     final note = mStr(stage['note']);
     final datesSetBy = mStr(stage['datesSetBy']);
 
     final approvalButtons = <Widget>[
+      if (mBool(actions['canStart']) && onStart != null)
+        MActionButton(
+          label: 'بدء المرحلة',
+          icon: Icons.play_arrow_rounded,
+          color: AppColors.classicGold(isDark),
+          busy: busy,
+          onTap: onStart,
+        ),
       if (mBool(actions['canComplete']) && onComplete != null)
         MActionButton(
           label: 'إنهاء المرحلة',
@@ -871,6 +1186,7 @@ class MStageCard extends StatelessWidget {
           onTap: onComplete,
         ),
       for (final kind in const ['factory', 'production', 'execution', 'quality'])
+        if (!(isMaintenance && kind == 'execution'))
         if (mBool(actions[
                 mApprovalKinds.firstWhere((e) => e.$1 == kind).$3]) &&
             onApprove != null)
@@ -894,7 +1210,10 @@ class MStageCard extends StatelessWidget {
           if (contextLine != null && contextLine!.isNotEmpty) ...[
             GestureDetector(
               onTap: onTapContext,
-              child: Row(
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 44),
+                alignment: Alignment.center,
+                child: Row(
                 children: [
                   Expanded(
                     child: Text(
@@ -915,6 +1234,7 @@ class MStageCard extends StatelessWidget {
                       color: AppColors.classicGold(isDark),
                     ),
                 ],
+                ),
               ),
             ),
             const SizedBox(height: 6),
@@ -922,9 +1242,28 @@ class MStageCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: isDark ? 0.18 : 0.14),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                    color: AppColors.gold.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Icon(
+                  Icons.precision_manufacturing_rounded,
+                  size: 19,
+                  color: AppColors.classicGold(isDark),
+                ),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   mStr(stage['stageName'], 'مرحلة'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: textTheme.titleMedium?.copyWith(
                     color: AppColors.classicText(isDark),
                     fontWeight: FontWeight.w800,
@@ -933,12 +1272,65 @@ class MStageCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              mStatusBadge(isDark, stage['status']),
+              Flexible(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    if (isMaintenance) mMaintenanceBadge(isDark),
+                    mStatusBadge(isDark, stage['status']),
+                  ],
+                ),
+              ),
             ],
           ),
+          if (startBlocked) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.classicWarning(isDark)
+                    .withValues(alpha: isDark ? 0.16 : 0.10),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                border: Border.all(
+                  color: AppColors.classicWarning(isDark)
+                      .withValues(alpha: 0.45),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.lock_clock_rounded,
+                    size: 18,
+                    color: AppColors.classicWarning(isDark),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      gateText.isNotEmpty
+                          ? gateText
+                          : 'لا تبدأ هذه المرحلة قبل اعتماد المرحلة السابقة.',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: AppColors.classicText(isDark),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        height: 1.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (qualityStatus.isNotEmpty) ...[
             const SizedBox(height: 6),
-            Row(
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              runSpacing: 4,
               children: [
                 Text(
                   'الجودة: ',
@@ -1034,13 +1426,19 @@ class MStageCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Text(
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
                       sub['plannedStart'] == null && sub['plannedEnd'] == null
                           ? 'بلا مواعيد'
                           : '${mDate(sub['plannedStart'])} إلى ${mDate(sub['plannedEnd'])}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
                       style: textTheme.bodySmall?.copyWith(
                         color: AppColors.classicText2(isDark),
                         fontSize: 12,
+                      ),
                       ),
                     ),
                   ],
@@ -1055,25 +1453,85 @@ class MStageCard extends StatelessWidget {
           ],
           if (note.isNotEmpty)
             mInfoLine(context, isDark, 'ملاحظة', note),
-          const SizedBox(height: 10),
-          Text(
-            'الاعتمادات',
-            style: textTheme.bodyMedium?.copyWith(
-              color: AppColors.classicText2(isDark),
-              fontSize: 12.5,
-              fontWeight: FontWeight.w800,
+          for (final excuse in excuses)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.classicError(isDark)
+                      .withValues(alpha: isDark ? 0.16 : 0.10),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                    color: AppColors.classicError(isDark)
+                        .withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.report_problem_rounded,
+                      size: 18,
+                      color: AppColors.classicError(isDark),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'تعذر مفتوح: ${mStr(excuse['note'])}'
+                        '${mStr(excuse['requestedBy']).isNotEmpty ? ' — ${mStr(excuse['requestedBy'])}' : ''}'
+                        '${excuse['requestedAt'] != null ? ' بتاريخ ${mDate(excuse['requestedAt'])}' : ''}',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: AppColors.classicText(isDark),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'الاعتمادات',
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: AppColors.classicText2(isDark),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              StatusBadge(
+                label: approvalsDone == approvalKinds.length
+                    ? 'اكتملت الاعتمادات'
+                    : 'تم $approvalsDone من ${approvalKinds.length}',
+                color: approvalsDone == approvalKinds.length
+                    ? AppColors.classicSuccess(isDark)
+                    : AppColors.classicWarning(isDark),
+                icon: approvalsDone == approvalKinds.length
+                    ? Icons.verified_rounded
+                    : Icons.hourglass_top_rounded,
+                small: true,
+              ),
+            ],
           ),
           const SizedBox(height: 6),
           Wrap(
             spacing: 6,
             runSpacing: 6,
             children: [
-              for (final kind in mApprovalKinds)
+              for (final kind in approvalKinds)
                 _approvalChip(context, isDark, kind.$2, mMap(approvals[kind.$1])),
             ],
           ),
-          for (final kind in mApprovalKinds)
+          for (final kind in approvalKinds)
             if (mBool(mMap(approvals[kind.$1])['done']) &&
                 mStr(mMap(approvals[kind.$1])['by']).isNotEmpty)
               Padding(
@@ -1140,6 +1598,16 @@ class MStageCard extends StatelessWidget {
               onTap: onDateChange,
             ),
           ],
+          if (mBool(actions['canReportUnable']) && onUnable != null) ...[
+            const SizedBox(height: 8),
+            MActionButton(
+              label: 'إبلاغ بتعذر',
+              icon: Icons.report_problem_rounded,
+              color: AppColors.classicError(isDark),
+              busy: busy,
+              onTap: onUnable,
+            ),
+          ],
         ],
       ),
     );
@@ -1173,7 +1641,9 @@ class MStageCard extends StatelessWidget {
           ),
           const SizedBox(width: 5),
           Text(
-            label,
+            '$label: ${done ? 'تم' : 'معلّق'}',
+            maxLines: 1,
+            softWrap: false,
             style: Theme.of(context).textTheme.labelLarge?.copyWith(
                   color: color,
                   fontSize: 11.5,
@@ -1191,6 +1661,51 @@ class MStageCard extends StatelessWidget {
 class MStageActions {
   MStageActions._();
 
+  static Future<bool> start(
+    BuildContext context,
+    ManufacturingService service,
+    Map<String, dynamic> stage,
+  ) async {
+    final stageId = mInt(stage['stageId']);
+    if (stageId <= 0) return false;
+    final confirmed = await showIdentityConfirmDialog(
+      context: context,
+      icon: Icons.play_arrow_rounded,
+      title: 'بدء المرحلة',
+      subtitle: mStr(stage['stageName']),
+      message:
+          'سيتم تسجيل بدء مرحلة ${mStr(stage['stageName'])} الآن. متابعة؟',
+      confirmLabel: 'بدء المرحلة',
+    );
+    if (!confirmed || !context.mounted) return false;
+    try {
+      final res = await service.startStage(stageId);
+      if (context.mounted) {
+        mSnack(context, mStr(res['message'], 'بدأت المرحلة'));
+      }
+      return true;
+    } catch (e) {
+      if (context.mounted) mSnack(context, e.toString(), error: true);
+      return false;
+    }
+  }
+
+  /// حوار «إبلاغ بتعذر»: سبب مكتوب إلزامي، يصل مدير الإنتاج
+  /// وعمليات الموارد البشرية، ولا يغيّر تاريخ التنفيذ.
+  static Future<bool> reportUnable(
+    BuildContext context,
+    ManufacturingService service,
+    Map<String, dynamic> stage,
+  ) async {
+    final stageId = mInt(stage['stageId']);
+    if (stageId <= 0) return false;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (_) => _UnableDialog(service: service, stage: stage),
+    );
+    return result ?? false;
+  }
+
   static Future<bool> complete(
     BuildContext context,
     ManufacturingService service,
@@ -1203,8 +1718,9 @@ class MStageActions {
       icon: Icons.task_alt_rounded,
       title: 'إنهاء المرحلة',
       subtitle: mStr(stage['stageName']),
-      message:
-          'سيتم تسجيل انتهاء مرحلة ${mStr(stage['stageName'])} وانتقالها إلى الاعتمادات الأربعة. متابعة؟',
+      message: mIsMaintenance(stage)
+          ? 'سيتم تسجيل انتهاء مرحلة ${mStr(stage['stageName'])} وانتقالها إلى اعتماد الجودة والمديرين. متابعة؟'
+          : 'سيتم تسجيل انتهاء مرحلة ${mStr(stage['stageName'])} وانتقالها إلى الاعتمادات الأربعة. متابعة؟',
       confirmLabel: 'إنهاء المرحلة',
     );
     if (!confirmed || !context.mounted) return false;
@@ -1300,6 +1816,105 @@ class MStageActions {
       ),
     );
     return changed ?? false;
+  }
+}
+
+class _UnableDialog extends StatefulWidget {
+  final ManufacturingService service;
+  final Map<String, dynamic> stage;
+
+  const _UnableDialog({required this.service, required this.stage});
+
+  @override
+  State<_UnableDialog> createState() => _UnableDialogState();
+}
+
+class _UnableDialogState extends State<_UnableDialog> {
+  final TextEditingController _note = TextEditingController();
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    if (_note.text.trim().isEmpty) {
+      setState(() => _error = 'اكتب سبب التعذر.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final res = await widget.service.reportUnable(
+        mInt(widget.stage['stageId']),
+        note: _note.text.trim(),
+      );
+      if (!mounted) return;
+      mSnack(
+        context,
+        mStr(res['message'],
+            'أُرسل طلب التعذر إلى مدير الإنتاج، ولم يتغير تاريخ التنفيذ.'),
+      );
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stage = widget.stage;
+    return IdentityDialog(
+      icon: Icons.report_problem_rounded,
+      title: 'إبلاغ بتعذر',
+      subtitle: mStr(stage['stageName']),
+      errorText: _error,
+      actions: [
+        IdentityDialogAction(
+          label: 'تراجع',
+          onPressed: _saving ? null : () => Navigator.pop(context, false),
+        ),
+        IdentityDialogAction(
+          label: _saving ? 'جارٍ الإرسال…' : 'إرسال الإبلاغ',
+          icon: Icons.send_rounded,
+          filled: true,
+          onPressed: _saving ? null : _save,
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'يصل الإبلاغ مدير الإنتاج وعمليات الموارد البشرية، '
+            'ولا يغيّر تاريخ التنفيذ.',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: AppColors.classicText2(
+                      Theme.of(context).brightness == Brightness.dark),
+                  fontSize: 13,
+                  height: 1.6,
+                ),
+          ),
+          const SizedBox(height: 14),
+          MTextField(
+            label: 'سبب التعذر',
+            controller: _note,
+            hint: 'اكتب سبب تعذر تنفيذ المرحلة',
+            requiredMark: true,
+            maxLines: 3,
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -130,6 +130,11 @@ class PermissionService {
   bool get isAccountManager =>
       _isRole('AccountManager') || _isRole('AccountsManager');
   bool get isAccount => _isRole('Account') || _isRole('Accountant');
+  /// صيغة مدير الحسابات الحرفية وحدها — بوابات الاعتماد في الويب
+  /// لا تقبل AccountsManager، فلا تستخدم isAccountManager هناك.
+  bool get isAccountManagerExact => _isRole('AccountManager');
+  /// دور Account حرفيًا — بوابة استيراد البصمة لا تقبل Accountant.
+  bool get isAccountExact => _isRole('Account');
   bool get isWarehouse => _isRole('Warehouse');
   bool get isCashier => _isRole('Cashier');
   bool get isSocial => _isRole('Social');
@@ -140,6 +145,11 @@ class PermissionService {
   bool get isProductionManager => _isRole('ProductionManager');
   bool get isDeliveryOfficer => _isRole('DeliveryOfficer');
   bool get isFactoryManager => _isRole('FactoryManager');
+  bool get isProductionOfficer => _isRole('ProductionOfficer');
+  bool get isMaterialStorekeeper => _isRole('MaterialStorekeeper');
+  bool get isDesignEngineer => _isRole('DesignEngineer');
+  bool get isExecutionEngineer => _isRole('ExecutionEngineer');
+  bool get isPlanningManager => _isRole('PlanningManager');
   bool get isUserRole => _isRole('User');
 
   // هل هو خدمة عملاء؟
@@ -204,6 +214,93 @@ class PermissionService {
   bool hasClaim(String claim) => _claims.contains(claim);
   bool hasAnyClaim(Iterable<String> claims) => claims.any(_claims.contains);
   Set<String> get claims => Set.unmodifiable(_claims);
+
+  // ═══════════════════════════════════════════════════════════
+  // وحدة L — بوابات مرآة API misc وبلازور
+  // ═══════════════════════════════════════════════════════════
+
+  /// إدارة B2B: Admin/GeneralManager/AccountManager أو B2B:View.
+  bool get canManageB2b =>
+      isAdmin ||
+      isGeneralManager ||
+      isAccountManager ||
+      hasClaim('B2B:View') ||
+      canView('B2B');
+
+  /// سجل التدقيق: Admin/AccountManager أو frm_AuditViewer:View.
+  bool get canViewAudit =>
+      isAdmin ||
+      isAccountManager ||
+      hasClaim('frm_AuditViewer:View') ||
+      canView(FormNames.auditViewer);
+
+  /// تصدير التدقيق: Admin أو frm_AuditViewer:Export.
+  bool get canExportAudit =>
+      isAdmin || hasClaim('frm_AuditViewer:Export');
+
+  /// لوحة التسويق بأدوار MarketingDashboard في بلازور.
+  bool get canViewMarketing =>
+      isAdmin ||
+      isGeneralManager ||
+      isSalesManager ||
+      isAccountManager ||
+      isSocialManager ||
+      isSocialView;
+
+  /// متغيرات المنتج: Admin/factory أو frm_Products:Edit.
+  bool get canManageProductVariables =>
+      isAdmin ||
+      isFactory ||
+      hasClaim('frm_Products:Edit') ||
+      canEdit(FormNames.productsAdd);
+
+  /// الفروع للمدير فقط كما Admin/Branches.
+  bool get canManageBranches => isAdmin;
+
+  /// بيانات الشركة: بوابة الأدوار القائمة أو frm_CompanyInfo.
+  bool get canViewCompanyInfo =>
+      isAdmin ||
+      isAccountManager ||
+      isAccount ||
+      hasClaim('frm_CompanyInfo:View') ||
+      canView(FormNames.companyInfo);
+
+  bool get canEditCompanyInfo =>
+      isAdmin ||
+      hasAnyClaim(const ['frm_CompanyInfo:Edit', 'frm_CompanyInfo:Add']) ||
+      canEdit(FormNames.companyInfo) ||
+      canAdd(FormNames.companyInfo);
+
+  /// سلف العملاء كما CustomerAdvances.
+  bool get canAddAdvance =>
+      isAdmin || hasClaim('frmInvoices:Add') || canAdd('frmInvoices');
+
+  bool get canDeleteAdvance =>
+      isAdmin ||
+      hasClaim('frmInvoices:Delete') ||
+      canDelete('frmInvoices');
+
+  /// أنواع الشكاوى وتصديرها كما ComplaintPermissions.
+  bool get canManageComplaintTypes =>
+      isAdmin || isSalesManager || isGeneralManager;
+
+  bool get canExportComplaints =>
+      canManageComplaintTypes || isAccountManager;
+
+  /// إنشاء التكليفات العامة: الأدوار الثلاثة أو مطالبة الإضافة.
+  bool get canCreateGeneralTasks =>
+      isAdmin ||
+      isGeneralManager ||
+      isAccountManager ||
+      hasAnyClaim(const [
+        'frm_GeneralTasks:Add',
+        'frm_GeneralTasks:Create',
+      ]) ||
+      canAdd(FormNames.generalTasks);
+
+  /// إدارة كل التكليفات العامة للأدوار الثلاثة فقط.
+  bool get canManageAllGeneralTasks =>
+      isAdmin || isGeneralManager || isAccountManager;
 
   // ═══════════════════════════════════════════════════════════
   // Policies مطابقة لمراجع الصلاحيات في Blazor 913cc57
@@ -288,6 +385,37 @@ class PermissionService {
       hasClaim('frm_Payroll:View') ||
       hasClaim('frmPayrollProcessor:View');
 
+  /// معالجة/حفظ الرواتب — CanProcessPayroll في الويب حرفيًا.
+  bool get canProcessPayroll =>
+      isAdmin ||
+      isHrManager ||
+      isAccountManager ||
+      hasClaim('frm_Payroll:Edit');
+
+  /// اعتماد/رفض الرواتب — Admin وAccountManager فقط، بلا محاسب
+  /// ولا مدير موارد ولا AccountsManager بصيغتها الأخرى.
+  bool get canApprovePayroll => isAdmin || isAccountManagerExact;
+
+  /// صرف الرواتب — الاعتماد مضافًا إليه المحاسب بصيغتي دوره.
+  bool get canPayPayroll => canApprovePayroll || isAccount;
+
+  /// استيراد/معالجة البصمة — بوابة BiometricImportPage حرفيًا:
+  /// Admin/HrManager/HRManager/AccountManager/Account أو المطالبة.
+  bool get canImportBiometric =>
+      isAdmin ||
+      isHrManager ||
+      isAccountManagerExact ||
+      isAccountExact ||
+      hasClaim('frm_ImportBiometric:View');
+
+  /// التقارير الشهرية للحضور والرواتب — عائلة مديري الحضور أو
+  /// مطالبة عرض الحضور/تقرير الرواتب، وعرض الرواتب نفسه.
+  bool get canViewMonthlyHrReports =>
+      canViewPayrollModule ||
+      isSalesManager ||
+      hasClaim('frm_Attendance:View') ||
+      hasClaim('frmPayrollReport:View');
+
   /// دفعات خارج الراتب — بوابة OffPayrollPaymentsPage.razor: نفس
   /// عائلة الرواتب، ومطالباتها frm_PayrollPayment:View / frm_Payroll:View
   /// (ويقبل الـAPI أيضًا frmPayrollProcessor:View في canEnter).
@@ -312,46 +440,45 @@ class PermissionService {
   bool get canViewHrDashboard =>
       canView('frm_HR_Dashboard') || hasClaim('frm_HR_Dashboard:View');
 
-  // ═══ العمولات — بوابة بلازور الوحيدة frm_Commissions:View ═══
-  // في بلازور لا شاشة عمولات عاملة (رابط القائمة معلّق)، والبوابة
-  // الوحيدة المعلنة هي صلاحية frm_Commissions. وفي الـAPI مسارات
-  // الوحدة تطلب جلسة صالحة فقط بلا بوابة دور، فبوابة التطبيق هنا
-  // هي الحاجز الفعلي: مطالبة الشاشة أو أدوار إدارة الحسابات
-  // والموارد البشرية (عائلة الرواتب نفسها) حتى لا يختفي المدخل
-  // عن المديرين قبل منح المطالبة في قاعدة الصلاحيات.
+  // ═══ العمولات — بوابة الخادم نفسها حرفيًا ═══
+  // الخادم يفرض frm_Commissions:View للعرض و:Add للإنشاء و:Edit
+  // للاعتماد و:Delete للحذف، وAdmin بديلًا (لا مطالبة اعتماد
+  // مستقلة في بلازور). التطبيق مرآة لها بلا أي توسيع بالأدوار:
+  // مدير الحسابات/الموارد/العام لا يرون ولا يكتبون إلا بمطالبة.
 
-  /// فتح شاشة العمولات: مطالبة العرض أو عائلة إدارة الرواتب.
+  /// فتح شاشة العمولات: الأدمن أو مطالبة العرض.
   bool get canViewCommissions =>
       isAdmin ||
-      isAccountManager ||
-      isHrManager ||
-      isGeneralManager ||
       canView(FormNames.commissions) ||
       hasClaim('frm_Commissions:View');
 
-  /// إنشاء تكليف عمولة: مطالبة الإضافة أو مديرو الحسابات/الموارد.
+  /// إنشاء تكليف عمولة: الأدمن أو مطالبة الإضافة.
   bool get canAddCommissions =>
       isAdmin ||
-      isAccountManager ||
-      isHrManager ||
       canAdd(FormNames.commissions) ||
       hasClaim('frm_Commissions:Add');
 
-  /// اعتماد عمولة أو شهر كامل: مطالبة التعديل (لا مطالبة اعتماد
-  /// مستقلة في النموذج) أو الأدمن ومدير الحسابات والمدير العام.
+  /// اعتماد عمولة أو شهر كامل: الأدمن أو مطالبة التعديل.
   bool get canApproveCommissions =>
       isAdmin ||
-      isAccountManager ||
-      isGeneralManager ||
       canEdit(FormNames.commissions) ||
       hasClaim('frm_Commissions:Edit');
 
-  /// حذف تكليف قيد الاعتماد: مطالبة الحذف أو الأدمن ومدير الحسابات.
+  /// حذف تكليف قيد الاعتماد: الأدمن أو مطالبة الحذف.
   bool get canDeleteCommissions =>
       isAdmin ||
-      isAccountManager ||
       canDelete(FormNames.commissions) ||
       hasClaim('frm_Commissions:Delete');
+
+  // ═══ الراتب الأساسي — قرار المالك 2026-12-20 ═══
+  /// الأدمن أو حامل frm_EmployeeBasicSalary:View الممنوحة للشخص
+  /// بعينه فقط (بلازور CanViewEmployeeBasicSalary) — لا دور آخر
+  /// يعوّضها. الخادم يفرّغ الراتب ويُبقي القائم عند الحفظ بلا
+  /// صلاحية، والتطبيق يخفي الحقل والسجل لمن لا يملكها.
+  bool get canViewEmployeeBasicSalary =>
+      isAdmin ||
+      canView(FormNames.employeeBasicSalary) ||
+      hasClaim('frm_EmployeeBasicSalary:View');
 
   // ═══ الاستثناءات اليومية — مرآة ExemptionsPage + MyExemptions ═══
 
@@ -529,9 +656,24 @@ class PermissionService {
     return isFactory;
   }
 
-  /// Sales + SalesManager: يشوفوا سعر البيع فقط
+  /// سعر بيع المنتج — قائمة سماح صريحة (قرار المالك 2026-12-20،
+  /// بلازور CanViewProductSalePrice): Admin وSales وSalesManager
+  /// وGeneralManager والمحاسب (Account) وAccountManager فقط.
+  /// لا أحد غيرهم — المصنع خصوصًا لا يراه أبدًا.
+  bool get canViewProductSalePrice {
+    return isAdmin ||
+        isSales ||
+        isSalesManager ||
+        _isRole('GeneralManager') ||
+        isAccount ||
+        _isRole('AccountManager');
+  }
+
+  /// Sales + SalesManager + GeneralManager: يشوفوا سعر البيع فقط
+  /// (بلا تكلفة) — كان «كل من ليس كاملًا ولا مصنعًا» فيصل البيع
+  /// لأي دور آخر.
   bool get canSeeSaleOnlyProductPricing {
-    return !canSeeFullProductPricing && !canSeeCostOnlyProductPricing;
+    return isSales || isSalesManager || _isRole('GeneralManager');
   }
 
   /// هل يقدر يعدل سعر البيع مباشرة؟ (Admin + AccountManager)
@@ -577,7 +719,9 @@ class PermissionService {
   }
 
   bool get canViewPriceList => isAdmin || canView(FormNames.priceList);
-  bool get canSeePriceListSalePrices => !isFactory;
+  /// أسعار بيع قائمة الأسعار بنفس قائمة السماح الستة (كانت «غير
+  /// المصنع») — والخادم يرسل القدرة نفسها في capabilities.
+  bool get canSeePriceListSalePrices => canViewProductSalePrice;
   bool get canSeePriceListCosts => isAdmin || isAccountManager || isAccount;
   bool get canEditPriceListSalePrice => isAdmin || isAccountManager;
   bool get canEditPriceListCost => isAdmin || isAccountManager || isAccount;
@@ -617,6 +761,26 @@ class PermissionService {
       isProductionManager ||
       isFactoryManager ||
       canEdit(FormNames.jobOrders);
+  // ═══ الجوب أوردر وتسعير المصنع (مرآة JobSpec في بلازور) ═══
+  // العرض لأدوار الملف ومطالبة frm_JobOrders:View؛ التسعير
+  // Admin/AccountManager/factory فقط؛ التكلفة Admin/AccountManager/
+  // Account/factory (المبيعات لا تراها، والمصنع لا يرى سعر بيع).
+  bool get canViewJobSpec =>
+      isAdmin ||
+      isSalesManager ||
+      isSales ||
+      isAccountManager ||
+      isGeneralManager ||
+      isProductionManager ||
+      isProductionOfficer ||
+      isFactoryManager ||
+      isFactory ||
+      isDesignEngineer ||
+      isExecutionEngineer ||
+      canView(FormNames.jobOrders);
+  bool get canPriceJobSpec => isAdmin || isAccountManager || isFactory;
+  bool get canSeeJobSpecCost =>
+      isAdmin || isAccountManager || isAccount || isFactory;
   bool get canOpenJobOrderInvoices =>
       isAdmin ||
       isFactory ||
@@ -624,6 +788,247 @@ class PermissionService {
       isFactoryManager ||
       canView(FormNames.partiesInvoices) ||
       canView(FormNames.supplierInvoices);
+
+  // ═══ التصنيع — خطط الإنتاج ومتابعة المراحل (مرآة بلازور الحالي) ═══
+  // بلازور: صفحة الخطة ومتابعة المراحل بالأدوار، ومدير الموارد
+  // البشرية يراهما، ومطالبة frm_ProductionPlans:View الشخصية تفتح
+  // الخطط ومتابعة المراحل ولوحة متابعة التصنيع للعرض فقط (إجراءات
+  // الخطة وخاماتها تبقى ببواباتها). مهندسا التصميم والتنفيذ مقعداهما
+  // فقط (نطاق «خططي»)، وباقي المستخدمين مشاركتهم الشخصية (مسؤول
+  // مرحلة أو مدعو اجتماع أو مسؤول جودة) — الخادم يفرض النطاق فعليًا
+  // في scope=mine|all، وهذه البوابات للعرض والنطاق الافتراضي فقط.
+  // خطط الصيانة تدخل القوائم نفسها موسومة «صيانة» بلا فاتورة أو أمر
+  // تنفيذ وهمي، فلا بوابة منفصلة لها هنا.
+
+  /// أدوار الخطة التي ترى كل الخطط (نطاق all).
+  bool get canViewAllManufacturingPlans =>
+      isAdmin ||
+      isProductionManager ||
+      isFactoryManager ||
+      isProductionOfficer ||
+      isFactory ||
+      isHrManager ||
+      isGeneralManager ||
+      canView(FormNames.productionPlans);
+
+  /// فتح مدخل خطط الإنتاج: أصحاب النطاق الكلي، ومهندسا التصميم
+  /// والتنفيذ لمقعديهما، وأي مستخدم مسجل لمشاركته الشخصية.
+  bool get canViewManufacturingPlans =>
+      canViewAllManufacturingPlans ||
+      isDesignEngineer ||
+      isExecutionEngineer ||
+      userId != null;
+
+  /// متابعة المراحل وخطة الأقسام: نفس جمهور الخطط؛ النطاق الكلي
+  /// (كل العملاء) لأدوار الخطة وحامل المطالبة، وغيرهم «مراحلي فقط».
+  bool get canViewAllStageFollow => canViewAllManufacturingPlans;
+  bool get canViewStageFollow => canViewManufacturingPlans;
+
+  /// قرار طلبات تغيير تاريخ المرحلة: مدير الإنتاج والأدمن فقط
+  /// (مسؤول الإنتاج نائب المدير في التحضير ولا يقرر التغيير).
+  bool get canDecideManufacturingDateChanges =>
+      isAdmin || isProductionManager;
+
+  // ═══ خامات المصنع — مرآة MaterialGates في بلازور ═══
+  // فواتير شراء الخامات وأسعارها وبنودها للأدمن ومدير الحسابات
+  // والمحاسب وصلاحية المصنع فقط؛ المعرض والمبيعات لا شيء.
+  // الخادم يفرض البوابات قبل أي استعلام، وهذه للعرض والمداخل.
+
+  bool get canViewMaterialsCatalog =>
+      isAdmin || isAccountManager || isAccount || isFactory || isMaterialStorekeeper;
+  bool get canManageMaterialsCatalog =>
+      isAdmin || isFactory || isMaterialStorekeeper;
+  bool get canViewMaterialsDashboard => canViewMaterialsCatalog;
+  bool get canViewMaterialsStock => canViewMaterialsCatalog;
+  bool get canViewMaterialPurchaseInvoices =>
+      isAdmin || isAccountManager || isAccount || isFactory;
+  bool get canWriteMaterialPurchaseInvoices => isAdmin || isFactory;
+  bool get canReceiveMaterials =>
+      isMaterialStorekeeper || isFactory || isAdmin;
+  bool get canCreateMaterialPurchaseRequest =>
+      isAdmin ||
+      isFactory ||
+      isMaterialStorekeeper ||
+      isProductionManager ||
+      isFactoryManager ||
+      isProductionOfficer;
+  bool get canReviewMaterialPurchaseRequest => isFactory || isAdmin;
+  bool get canApproveMaterialPurchaseRequest => isAccountManager || isAdmin;
+  bool get canViewAllMaterialPurchaseRequests =>
+      isFactory || isAccountManager || isAdmin;
+  bool get canViewMaterialPurchaseRequests =>
+      canCreateMaterialPurchaseRequest || canViewAllMaterialPurchaseRequests;
+
+  // ═══ Module C — مراجعة الجوب أوردر وورقته وأمر التنفيذ ═══
+  // مرآة بلازور عند 301b3e9: الاعتماد للمبيعات بمستوياتها
+  // والأدمن، والعرض لطاقم المصنع والإنتاج والمهندسين وحامل
+  // frm_JobOrders:View، والورقة لأصحاب frm_JobOrderSheet:View
+  // وطاقم الإنتاج والمصنع والمهندسين (وموظف مبيعات العميل نفسه
+  // فحص صفي على الخادم). الخادم يفرض كل ذلك فعليًا.
+  bool get canApproveExecutionOrder =>
+      isAdmin ||
+      isSales ||
+      isSalesManager ||
+      isAccountManager ||
+      isGeneralManager;
+  bool get canViewExecutionOrders =>
+      canApproveExecutionOrder ||
+      isFactory ||
+      isFactoryManager ||
+      isProductionManager ||
+      isProductionOfficer ||
+      isDesignEngineer ||
+      isExecutionEngineer ||
+      canView(FormNames.jobOrders);
+  bool get canViewJobOrderReview => canViewExecutionOrders;
+  bool get canViewJobOrderSheet =>
+      isAdmin ||
+      isProductionManager ||
+      isFactoryManager ||
+      isProductionOfficer ||
+      isDesignEngineer ||
+      isExecutionEngineer ||
+      isSales ||
+      canView(FormNames.jobOrderSheet);
+
+  /// كشف حساب العملاء والموردين (قرار المالك 2026-12-22،
+  /// AppAuthorization.CanViewPartyStatement حرفيًا): الأدمن ومدير
+  /// الحسابات والمحاسب بصيغتي دوره (Account/Accountant) فقط.
+  /// لا Claim يفتحه، و«AccountsManager» ليست في بوابة بلازور
+  /// فلا تُستخدم isAccountManager الواسعة هنا. الحجب الفعلي
+  /// خادمي في /api/reports/party-statement قبل أي رصيد، وهذه
+  /// البوابة لإظهار المدخل والشاشة فقط.
+  bool get canViewPartyStatement =>
+      isAdmin || _isRole('AccountManager') || isAccount;
+
+  // ═══ أوامر الصيانة (Module H — مرآة بلازور 301b3e9) ═══
+  // صلاحية frmDeliveryMaintenance:View للعرض فقط بذاتها: لا
+  // تنشئ ولا تنقل ولا تحسم؛ و:Edit مطالبة الانتقالات/الإنشاء.
+  // هذه البوابات لعرض المداخل فقط — الخادم يرسل capabilities
+  // وأعلام actions لكل أمر ويحجب المبالغ بحسب الدور.
+
+  /// عرض متابعة الصيانة: إدارة/حسابات/إنتاج/مصنع/تسليمات/
+  /// موارد بشرية/مبيعات أو مطالبة العرض الشخصية.
+  bool get canViewMaintenance =>
+      isAdmin ||
+      isAccountManager ||
+      isProductionManager ||
+      isFactoryManager ||
+      isDeliveryOfficer ||
+      isHrManager ||
+      isSales ||
+      canView(FormNames.deliveryMaintenance);
+
+  /// إنشاء أمر صيانة من بحث عميل أو شكوى.
+  bool get canCreateMaintenanceOrder =>
+      isAdmin ||
+      isAccountManager ||
+      isProductionManager ||
+      isFactoryManager ||
+      isDeliveryOfficer ||
+      isSales ||
+      canEdit(FormNames.deliveryMaintenance);
+
+  /// انتقالات الطابور (بدء/جاهزية/تعذّر) وإغلاق الأمر.
+  bool get canTransitionMaintenance =>
+      isAdmin ||
+      isProductionManager ||
+      isFactoryManager ||
+      canEdit(FormNames.deliveryMaintenance);
+
+  /// خطة مراحل الصيانة: إنشاؤها لمدير الإنتاج ومسؤول الإنتاج
+  /// ومدير المصنع والمدير؛ ورؤيتها لأصحاب المتابعة ومسؤولي
+  /// مراحلها (الخادم يسمح للمعيّن ولو بلا دور).
+  bool get canCreateMaintenancePlan =>
+      isAdmin || isProductionManager || isFactoryManager || isProductionOfficer;
+  bool get canViewMaintenancePlan =>
+      canCreateMaintenancePlan || isFactory || canViewMaintenance;
+
+  // ═══ تقارير CRM والتقويم وملف العميل وسجل التواصلات (Module J)
+  // مرآة CrmSecurity في بلازور (301b3e9)؛ الخادم يفرضها فعليًا
+  // وهذه البوابات لظهور المداخل فقط.
+
+  /// مدراء الليدز في بلازور.
+  bool get isCrmLeadManager =>
+      isAdmin ||
+      isSalesManager ||
+      isGeneralManager ||
+      isSocialManager ||
+      isAccountManager;
+
+  /// جمهور B2B: مدراؤه ومختصه وحامل صلاحيته.
+  bool get canViewB2bCrm =>
+      isAdmin ||
+      isAccountManager ||
+      isGeneralManager ||
+      isB2B ||
+      hasClaim('frm_B2BCrm:View');
+
+  /// التقارير الاثنا عشر وفهرسها.
+  bool get canViewCrmReports =>
+      isCrmLeadManager ||
+      hasClaim('frmCRM_Dashboard:View') ||
+      hasClaim('frmCrmDashboard:View');
+
+  /// سجل التواصلات العام.
+  bool get canViewInteractionLog =>
+      isCrmLeadManager ||
+      hasClaim('frmInteractionsLog:View') ||
+      hasClaim('frmNewInteraction:View') ||
+      canViewB2bCrm;
+
+  /// ملف العميل الموحد.
+  bool get canViewClientFile =>
+      isAdmin ||
+      hasClaim('frmClientCard:View') ||
+      hasClaim('frm_PartiesList:View');
+
+  /// تقويمي: أي مستخدم مسجل، واختيار موظف آخر للمدير خادميًا.
+  bool get canViewMyCalendar => userId != null;
+  bool get canPickCalendarEmployee => isAdmin || isSalesManager;
+
+  // ═══ مركز تقارير المصنع ومتابعة التصنيع وإدارة المراحل ═══
+  // مرآة FactoryReportsService في بلازور: التشغيلي بمطالبة
+  // frm_FactoryReports:View أو أدواره، والصيانة ببوابتها،
+  // والخامات لأصحاب مخزونها فقط (المبيعات والمعرض لا يرونها)،
+  // والربحية للأدمن ومدير الحسابات فقط. الخادم يفرض الحجب
+  // فعليًا؛ هذه البوابة لمدخل القائمة فقط.
+
+  /// دخول مركز تقارير المصنع: أيٌّ من بواباته الأربع.
+  bool get canViewFactoryReports =>
+      // تشغيلي
+      canView(FormNames.factoryReports) ||
+      isAdmin ||
+      // صيغتا بلازور الحرفيتان هنا: الربحية والتكلفة لا تتسعان
+      // لاختصارات الأدوار العامة في التطبيق
+      _isRole('GeneralManager') ||
+      _isRole('AccountManager') ||
+      isProductionManager ||
+      isFactoryManager ||
+      isProductionOfficer ||
+      isFactory ||
+      isPlanningManager ||
+      isSales ||
+      isSalesManager ||
+      isDeliveryOfficer ||
+      // صيانة
+      isHrManager ||
+      canView(FormNames.deliveryMaintenance) ||
+      // خامات (كميات؛ الأسعار لأصحابها على الخادم)
+      isAccount ||
+      isMaterialStorekeeper;
+
+  /// لوحة متابعة التصنيع: طاقم المصنع أو مطالبة خطط الإنتاج.
+  bool get canViewProductionDashboard =>
+      isAdmin ||
+      isFactory ||
+      isFactoryManager ||
+      isProductionManager ||
+      isProductionOfficer ||
+      canView(FormNames.productionPlans);
+
+  /// إدارة المراحل (أسماء ومسؤولون افتراضيون): الأدمن فقط.
+  bool get canManageStages => isAdmin;
 
   /// هل يشوف ملف PDF؟ (الكل ماعدا Account)
   bool get canSeePDF {
@@ -719,6 +1124,7 @@ class FormNames {
   static const String employeesAdd = 'frm_Employees';
   static const String payroll = 'frm_Payroll';
   static const String commissions = 'frm_Commissions';
+  static const String employeeBasicSalary = 'frm_EmployeeBasicSalary';
   static const String importBiometric = 'frm_ImportBiometric';
   static const String payrollProcessor = 'frmPayrollProcessor';
   static const String employeeShifts = 'frm_EmpolyeeShifts';
@@ -764,6 +1170,13 @@ class FormNames {
   static const String comparePeriods = 'frmComparePeriods';
   static const String expensesFilter = 'frmExpensesFilter';
   static const String payrollReport = 'frmPayrollReport';
+  // مداخل Module K — مفاتيح توجيه داخل التطبيق، وبواباتها في
+  // PermissionService مرآة للويب (لا صلاحيات جديدة مخترعة).
+  static const String biometricProcessing = 'frm_ImportBiometric/processing';
+  static const String payrollProcessing = 'frmPayrollProcessor/branch';
+  static const String monthlyHrReports = 'frmPayrollReport/monthly';
+  static const String myAttendance = 'frm_empAttendance/my';
+  static const String myExemptions = 'frmDailyExemptions/my';
   static const String dashboardMain = 'DashBoard';
   static const String dashboardCRM = 'frmCRM_Dashboard';
   static const String reportCustomerBalance = 'rpt_BalanseCustomer';
@@ -779,6 +1192,12 @@ class FormNames {
   static const String newQuotation = 'frmNewQuotation';
   static const String interactionsLog = 'frmInteractionsLog';
   static const String clientCard = 'frmClientCard';
+  // تقارير CRM الاثنا عشر بوابتها صلاحية لوحة CRM نفسها في بلازور؛
+  // مفتاح المدخل مشتق منها لتمييزه في القائمة فقط.
+  static const String crmReports = 'frmCRM_Dashboard/reports';
+  // تقويمي بلا صلاحية شاشة في بلازور (أي مسجل يرى جدوله)؛
+  // المفتاح لتمييز المدخل وبوابته في الدرج تسأل عن تسجيل الدخول.
+  static const String myCalendar = 'crm/my-calendar';
   static const String managerSales = 'frmManamgerSales';
   static const String closureApprovalRequests = 'frm_ClosureApprovalRequests';
   static const String lostRecovery = 'frm_LostRecovery';
@@ -788,6 +1207,15 @@ class FormNames {
   static const String stockEntry = 'frm_StockEntry';
   static const String stockTransfer = 'frm_StockTransfer';
   static const String warehouses = 'frm_Warehouses';
+  // مركز تقارير المصنع: مطالبة عرض شخصية في بلازور تفتح
+  // التقارير التشغيلية فقط؛ الربحية والتكلفة والجزاءات وأسعار
+  // الخامات تبقى لأصحابها على الخادم وفي التصدير.
+  static const String factoryReports = 'frm_FactoryReports';
+  // مفتاحا مدخل مشتقان للتمييز في القائمة فقط: لوحة التصنيع
+  // ببوابة خطط الإنتاج، وإدارة المراحل للأدمن وحده.
+  static const String productionDashboard =
+      'frm_ProductionPlans/production-dashboard';
+  static const String stageManagement = 'admin/stage-management';
   static const String stockCount = 'frm_StockCount';
   static const String stockValue = 'frm_StockValue';
   static const String complaintsMain = 'frm_Complaints_Main';
@@ -796,6 +1224,26 @@ class FormNames {
   static const String crmDashboard = 'frmCRM_Dashboard';
   static const String invoiceDeliveryStatus = 'frmInvoiceDeliveryStatus';
   static const String deliveryMaintenance = 'frmDeliveryMaintenance';
+
+  // التصنيع: مطالبة العرض الشخصية الواحدة في بلازور تفتح الخطط
+  // ومتابعة المراحل معًا؛ مفتاح متابعة المراحل مشتق منها لتمييز
+  // مدخل القائمة فقط، والبوابة تسأل عن المطالبة الأصلية.
+  static const String productionPlans = 'frm_ProductionPlans';
+  // Module C: مفتاح أوامر التنفيذ مشتق لتمييز مدخل القائمة فقط
+  // (صفحة بلازور بالأدوار بلا مطالبة)، والورقة بمطالبتها الحقيقية.
+  static const String executionOrders = 'frm_JobOrders/execution';
+  static const String jobOrderSheet = 'frm_JobOrderSheet';
+  static const String jobSpec = 'customers/job-spec';
+  static const String stageFollow = 'frm_ProductionPlans/stage-follow';
+
+  // خامات المصنع: مفاتيح مداخل القائمة بمسارات بلازور نفسها،
+  // والبوابة بالأدوار كما في قائمة بلازور الجانبية.
+  static const String materialsDashboard = 'factory/materials-dashboard';
+  static const String materialsCatalog = 'factory/materials';
+  static const String materialsRequests = 'factory/material-purchase-requests';
+  static const String materialsInvoices = 'factory/material-purchases';
+  static const String materialsReceipts = 'factory/material-receipts';
+  static const String materialsStock = 'factory/material-stock';
   static const String purchaseReceiptStatus = 'frm_PurchaseReceiptStatus';
   static const String additionalCharges = inspectionCharge;
   static const String editOpportunity = 'frmEditOpportunity';
@@ -809,6 +1257,16 @@ class FormNames {
   static const String managePermissions = 'frmManagePermissions';
   static const String broadcastNotification = 'frm_BroadcastNotification';
   static const String auditViewer = 'frm_AuditViewer';
+
+  // وحدة L — مفاتيح مسار داخلية لشاشات التطابق المتنوعة؛
+  // البوابات الفعلية في PermissionService والدرج، لا مطالبات
+  // مخترعة بهذه الأسماء.
+  static const String b2bAdmin = 'admin/b2b';
+  static const String marketingDashboard = 'reports/marketing-dashboard';
+  static const String productVariables = 'admin/product-variables';
+  static const String branches = 'admin/branches';
+  static const String permissionsCatalog = 'admin/permissions-catalog';
+  static const String clientAdvances = 'sales/client-advances';
 
   // ═══════════════════════════════════════
   // 9. User Profile (في الإعدادات)
@@ -893,7 +1351,16 @@ class MenuStructure {
         icon: Icons.domain,
         color: AppColors.navy,
         children: [
-          //SubMenuItem('بيانات الشركة', FormNames.companyInfo, Icons.business),
+          SubMenuItem(
+            'بيانات الشركة',
+            FormNames.companyInfo,
+            Icons.business_rounded,
+          ),
+          SubMenuItem(
+            'الفروع',
+            FormNames.branches,
+            Icons.store_rounded,
+          ),
           //SubMenuItem('مجموعة المنتجات', FormNames.productGroups, Icons.category),
         ],
       ),
@@ -956,6 +1423,11 @@ class MenuStructure {
             FormNames.bestSellingItems,
             Icons.star_rounded,
           ),
+          SubMenuItem(
+            'متغيرات المنتج',
+            FormNames.productVariables,
+            Icons.tune_rounded,
+          ),
         ],
       ),
       // جديد المبيعات
@@ -1010,6 +1482,16 @@ class MenuStructure {
             Icons.account_balance_wallet_rounded,
           ),
           SubMenuItem(
+            'سلف العملاء',
+            FormNames.clientAdvances,
+            Icons.savings_rounded,
+          ),
+          SubMenuItem(
+            'إدارة B2B',
+            FormNames.b2bAdmin,
+            Icons.business_center_rounded,
+          ),
+          SubMenuItem(
             'مدفوعات الفواتير',
             FormNames.paymentsInvoicesNew,
             Icons.payment,
@@ -1026,6 +1508,96 @@ class MenuStructure {
             'طباعة مستندات العميل',
             FormNames.customerDocs,
             Icons.print,
+          ),
+          SubMenuItem(
+            'أوامر التنفيذ',
+            FormNames.executionOrders,
+            Icons.assignment_rounded,
+          ),
+        ],
+      ),
+      // ═══════════════════════════════════════
+      // المصنع — كما في قائمة بلازور الجانبية: متابعة التصنيع
+      // وخطة الإنتاج ومتابعة المراحل ومركز تقارير المصنع وإدارة
+      // المراحل (خطط الصيانة داخل القوائم نفسها موسومة «صيانة»).
+      // ═══════════════════════════════════════
+      MenuItem(
+        title: 'المصنع',
+        icon: Icons.precision_manufacturing_rounded,
+        color: AppColors.navy,
+        children: [
+          SubMenuItem(
+            'متابعة التصنيع',
+            FormNames.productionDashboard,
+            Icons.dashboard_rounded,
+          ),
+          SubMenuItem(
+            'خطة الإنتاج',
+            FormNames.productionPlans,
+            Icons.account_tree_rounded,
+          ),
+          SubMenuItem(
+            'متابعة المراحل',
+            FormNames.stageFollow,
+            Icons.assignment_turned_in_rounded,
+          ),
+          SubMenuItem(
+            'الجوب أوردر',
+            FormNames.jobSpec,
+            Icons.assignment_rounded,
+          ),
+          SubMenuItem(
+            'مركز تقارير المصنع',
+            FormNames.factoryReports,
+            Icons.bar_chart_rounded,
+          ),
+          SubMenuItem(
+            'إدارة المراحل',
+            FormNames.stageManagement,
+            Icons.tune_rounded,
+          ),
+        ],
+      ),
+      // ═══════════════════════════════════════
+      // خامات المصنع — كما في قائمة بلازور الجانبية وببواباتها:
+      // اللوحة والكتالوج والأرصدة لجمهور الكتالوج، والطلبات
+      // لأصحاب إنشائها ومراجعتها واعتمادها، والفواتير لأصحاب
+      // رؤيتها فقط، والاستلام لأمين المخزن والمصنع والأدمن.
+      // ═══════════════════════════════════════
+      MenuItem(
+        title: 'خامات المصنع',
+        icon: Icons.warehouse_rounded,
+        color: AppColors.navy,
+        children: [
+          SubMenuItem(
+            'لوحة خامات المصنع',
+            FormNames.materialsDashboard,
+            Icons.dashboard_rounded,
+          ),
+          SubMenuItem(
+            'كتالوج الخامات',
+            FormNames.materialsCatalog,
+            Icons.category_rounded,
+          ),
+          SubMenuItem(
+            'طلبات شراء الخامات',
+            FormNames.materialsRequests,
+            Icons.assignment_rounded,
+          ),
+          SubMenuItem(
+            'فواتير شراء الخامات',
+            FormNames.materialsInvoices,
+            Icons.receipt_long_rounded,
+          ),
+          SubMenuItem(
+            'استلام شراء الخامات',
+            FormNames.materialsReceipts,
+            Icons.move_to_inbox_rounded,
+          ),
+          SubMenuItem(
+            'أرصدة الخامات وحركاتها',
+            FormNames.materialsStock,
+            Icons.inventory_2_rounded,
           ),
         ],
       ),
@@ -1129,6 +1701,11 @@ class MenuStructure {
             Icons.payments_rounded,
           ),
           SubMenuItem(
+            'معالجة الرواتب فرعًا فرعًا',
+            FormNames.payrollProcessing,
+            Icons.account_tree_rounded,
+          ),
+          SubMenuItem(
             'قسيمة الراتب',
             FormNames.payslip,
             Icons.receipt_long_rounded,
@@ -1169,6 +1746,26 @@ class MenuStructure {
             FormNames.dailyExemptions,
             Icons.event_busy,
           ),
+          SubMenuItem(
+            'معالجة البصمة',
+            FormNames.biometricProcessing,
+            Icons.fingerprint_rounded,
+          ),
+          SubMenuItem(
+            'التقارير الشهرية',
+            FormNames.monthlyHrReports,
+            Icons.summarize_rounded,
+          ),
+          SubMenuItem(
+            'حضوري',
+            FormNames.myAttendance,
+            Icons.fact_check_rounded,
+          ),
+          SubMenuItem(
+            'إعفاءاتي',
+            FormNames.myExemptions,
+            Icons.event_available_rounded,
+          ),
         ],
       ),
 
@@ -1189,6 +1786,19 @@ class MenuStructure {
             'التقارير المالية',
             FormNames.financialReports,
             Icons.account_balance_rounded,
+          ),
+          // كشف الحساب: مفتاح القائمة هو تقرير رصيد العميل القائم
+          // في الكتالوج، لكن البوابة بالأدوار وحدها كما في بلازور
+          // (canViewPartyStatement) — المطالبة نفسها لا تفتحه.
+          SubMenuItem(
+            'كشف حساب العملاء والموردين',
+            FormNames.reportCustomerBalance,
+            Icons.account_balance_wallet_rounded,
+          ),
+          SubMenuItem(
+            'لوحة التسويق',
+            FormNames.marketingDashboard,
+            Icons.campaign_rounded,
           ),
           SubMenuItem('لوحة المعلومات', FormNames.dashboard, Icons.dashboard),
           SubMenuItem(
@@ -1254,8 +1864,22 @@ class MenuStructure {
             Icons.filter_list,
           ),
           //SubMenuItem('إنشاء عرض سعر', FormNames.newQuotation, Icons.request_quote),
-          //SubMenuItem('سجل التواصلات', FormNames.interactionsLog, Icons.history),
-          SubMenuItem('بطاقة العميل', FormNames.clientCard, Icons.contact_page),
+          SubMenuItem(
+            'تقارير CRM',
+            FormNames.crmReports,
+            Icons.assessment_rounded,
+          ),
+          SubMenuItem(
+            'تقويمي',
+            FormNames.myCalendar,
+            Icons.calendar_month_rounded,
+          ),
+          SubMenuItem(
+            'سجل التواصلات',
+            FormNames.interactionsLog,
+            Icons.history,
+          ),
+          SubMenuItem('ملف العميل الموحد', FormNames.clientCard, Icons.contact_page),
           SubMenuItem(
             'الشكاوى',
             FormNames.complaintsMain,
@@ -1330,6 +1954,11 @@ class MenuStructure {
             'إدارة الصلاحيات',
             FormNames.managePermissions,
             Icons.lock,
+          ),
+          SubMenuItem(
+            'كتالوج الصلاحيات ونسخها',
+            FormNames.permissionsCatalog,
+            Icons.admin_panel_settings_rounded,
           ),
           SubMenuItem('متابعة النظام', FormNames.auditViewer, Icons.visibility),
           SubMenuItem(

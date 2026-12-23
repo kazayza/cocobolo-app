@@ -20,6 +20,23 @@ import '../screens/products_screen.dart';
 import '../screens/price_list_screen.dart';
 import '../screens/quotations_screen.dart';
 import '../screens/job_orders_screen.dart';
+import '../screens/manufacturing/factory_reports_screen.dart';
+import '../screens/manufacturing/manufacturing_plans_screen.dart';
+import '../screens/manufacturing/production_dashboard_screen.dart';
+import '../screens/manufacturing/stage_follow_screen.dart';
+import '../screens/manufacturing/stage_management_screen.dart';
+import '../screens/crm/crm_calendar_screen.dart';
+import '../screens/crm/crm_client_file_screen.dart';
+import '../screens/crm/crm_interaction_log_screen.dart';
+import '../screens/crm/crm_reports_screen.dart';
+import '../screens/job_order/execution_orders_screen.dart';
+import '../screens/job_spec/job_spec_search_screen.dart';
+import '../screens/materials/material_catalog_screen.dart';
+import '../screens/materials/material_invoices_screen.dart';
+import '../screens/materials/material_receipts_screen.dart';
+import '../screens/materials/material_requests_screen.dart';
+import '../screens/materials/material_stock_screen.dart';
+import '../screens/materials/materials_dashboard_screen.dart';
 import '../screens/clients_screen.dart';
 import '../screens/expenses/expense_dashboard_screen.dart';
 import '../screens/expenses/expense_groups_screen.dart';
@@ -45,7 +62,6 @@ import '../screens/inventory/stock_entry_screen.dart';
 import '../screens/inventory/stock_value_screen.dart';
 import '../screens/inventory/stock_count_screen.dart';
 import '../screens/pipeline_screen.dart';
-import '../screens/client_card_screen.dart';
 import '../screens/pricing_margins_screen.dart';
 import '../screens/price_requests_screen.dart';
 import '../screens/crm_settings_screen.dart';
@@ -67,8 +83,13 @@ import '../screens/hr/loans_screen.dart';
 import '../screens/hr/hr_dashboard_screen.dart';
 import '../screens/hr/off_payroll_screen.dart';
 import '../screens/hr/commissions_screen.dart';
+import '../screens/hr/biometric_processing_screen.dart';
+import '../screens/hr/payroll_processing_screen.dart';
+import '../screens/hr/monthly_reports_screen.dart';
+import '../screens/hr/my_attendance_screen.dart';
+import '../screens/hr/my_exemptions_screen.dart';
 import '../screens/delivery_tracking_screen.dart';
-import '../screens/delivery_maintenance_screen.dart';
+import '../screens/maintenance/maintenance_orders_screen.dart';
 import '../screens/purchase_receipts_screen.dart';
 import '../screens/additional_charges_screen.dart';
 import '../screens/customer_care_screen.dart';
@@ -79,6 +100,7 @@ import '../screens/cashbox_manual_screen.dart';
 import '../screens/cashbox_summary_screen.dart';
 import '../screens/cashbox_review_screen.dart';
 import '../screens/financial_reports_screen.dart';
+import '../screens/reports/party_statement_screen.dart';
 import '../screens/payments_screen.dart';
 import '../screens/cashbox/cashbox_dashboard_screen.dart';
 import '../screens/leads_screen.dart';
@@ -86,6 +108,14 @@ import '../screens/followups_screen.dart';
 import '../screens/admin/users_admin_screen.dart';
 import '../screens/admin/broadcast_notification_screen.dart';
 import '../screens/admin/user_form_screen.dart';
+import '../core/arabic_search.dart';
+import '../screens/misc/audit_log_screen.dart';
+import '../screens/misc/b2b_admin_screen.dart';
+import '../screens/misc/branches_company_screen.dart';
+import '../screens/misc/client_advances_screen.dart';
+import '../screens/misc/marketing_dashboard_screen.dart';
+import '../screens/misc/permissions_catalog_screen.dart';
+import '../screens/misc/product_variables_screen.dart';
 import '../services/update_service.dart';
 
 class AppDrawer extends StatefulWidget {
@@ -282,6 +312,19 @@ class _AppDrawerState extends State<AppDrawer> {
       // بلا بوابة دور، فهذه هي الحاجز الفعلي.
       return perms.canViewCommissions;
     }
+    if (formName == FormNames.payrollProcessing) {
+      return perms.canViewPayrollModule;
+    }
+    if (formName == FormNames.biometricProcessing) {
+      return perms.canImportBiometric;
+    }
+    if (formName == FormNames.monthlyHrReports) {
+      return perms.canViewMonthlyHrReports;
+    }
+    if (formName == FormNames.myAttendance ||
+        formName == FormNames.myExemptions) {
+      return perms.employeeId != null;
+    }
     if (formName == FormNames.dailyExemptions) {
       // الاستثناءات: مديروها أو حامل المطالبة أو الموظف المرتبط
       // (نطاقه هو فقط) — مرآة صفحتي بلازور معًا.
@@ -321,6 +364,63 @@ class _AppDrawerState extends State<AppDrawer> {
     if (formName == FormNames.jobOrders) {
       return perms.canViewJobOrders;
     }
+    // المصنع: خطط الإنتاج ومتابعة المراحل ببوابتي التصنيع (أدوار
+    // الخطة كلها، المهندسان لمقعديهما، والباقي لمشاركته الشخصية).
+    if (formName == FormNames.productionPlans) {
+      return perms.canViewManufacturingPlans;
+    }
+    if (formName == FormNames.stageFollow) {
+      return perms.canViewStageFollow;
+    }
+    // خامات المصنع: بوابات بلازور بالأدوار — الفواتير لأصحاب
+    // رؤيتها فقط فلا يظهر مدخلها للمعرض والمبيعات أصلًا.
+    if (formName == FormNames.materialsDashboard) {
+      return perms.canViewMaterialsDashboard;
+    }
+    if (formName == FormNames.materialsCatalog) {
+      return perms.canViewMaterialsCatalog;
+    }
+    if (formName == FormNames.materialsRequests) {
+      return perms.canViewMaterialPurchaseRequests;
+    }
+    if (formName == FormNames.materialsInvoices) {
+      return perms.canViewMaterialPurchaseInvoices;
+    }
+    if (formName == FormNames.materialsReceipts) {
+      return perms.canReceiveMaterials;
+    }
+    if (formName == FormNames.materialsStock) {
+      return perms.canViewMaterialsStock;
+    }
+    if (formName == FormNames.jobSpec) {
+      return perms.canViewJobSpec;
+    }
+    if (formName == FormNames.executionOrders) {
+      return perms.canViewExecutionOrders;
+    }
+    // تقارير CRM والتقويم وسجل التواصلات وملف العميل (Module J):
+    // بوابات CrmSecurity في بلازور، والخادم يفرضها فعليًا.
+    if (formName == FormNames.crmReports) {
+      return perms.canViewCrmReports;
+    }
+    if (formName == FormNames.myCalendar) {
+      return perms.canViewMyCalendar;
+    }
+    if (formName == FormNames.interactionsLog) {
+      return perms.canViewInteractionLog;
+    }
+    if (formName == FormNames.clientCard) {
+      return perms.canViewClientFile;
+    }
+    if (formName == FormNames.productionDashboard) {
+      return perms.canViewProductionDashboard;
+    }
+    if (formName == FormNames.factoryReports) {
+      return perms.canViewFactoryReports;
+    }
+    if (formName == FormNames.stageManagement) {
+      return perms.canManageStages;
+    }
     if (formName == FormNames.supplierInvoices) {
       return perms.canViewFactoryPurchases;
     }
@@ -337,6 +437,12 @@ class _AppDrawerState extends State<AppDrawer> {
           perms.canView('frm_CashFlowNew') ||
           perms.canView('rpt_IncomeStatement') ||
           perms.canView(FormNames.cashBoxDashboard);
+    }
+    // كشف حساب العملاء والموردين: الأدوار وحدها كما في بلازور
+    // (Admin/AccountManager/Account/Accountant) — مطالبة
+    // rpt_BalanseCustomer مفتاح قائمة فقط ولا تفتحه.
+    if (formName == FormNames.reportCustomerBalance) {
+      return perms.canViewPartyStatement;
     }
     // ملخص الخزينة: نفس جمهور مؤشرات/حركات الخزينة
     if (formName == FormNames.cashBoxSummary) {
@@ -355,14 +461,10 @@ class _AppDrawerState extends State<AppDrawer> {
     if (formName == FormNames.invoiceDeliveryStatus) {
       return perms.canViewDelivery;
     }
-    // صيانة التسليمات: مطابقة لبوابة الخادم (canViewMaintenance)
+    // متابعة الصيانة: مطابقة لبوابة الخادم — تشمل الموارد
+    // البشرية والمبيعات، وصلاحية العرض وحدها لا تنشئ ولا تنقل
     if (formName == FormNames.deliveryMaintenance) {
-      return perms.isAdmin ||
-          perms.isAccountManager ||
-          perms.isProductionManager ||
-          perms.isFactoryManager ||
-          perms.isDeliveryOfficer ||
-          perms.canView(formName);
+      return perms.canViewMaintenance;
     }
     if (formName == FormNames.purchaseReceiptStatus) {
       return perms.canViewPurchaseReceipts;
@@ -430,6 +532,26 @@ class _AppDrawerState extends State<AppDrawer> {
           perms.canView(formName);
     }
 
+    // وحدة L — بوابات مرآة API/بلازور لشاشات التطابق المتنوعة.
+    if (formName == FormNames.b2bAdmin) return perms.canManageB2b;
+    if (formName == FormNames.auditViewer) return perms.canViewAudit;
+    if (formName == FormNames.marketingDashboard) {
+      return perms.canViewMarketing;
+    }
+    if (formName == FormNames.productVariables) {
+      return perms.canManageProductVariables;
+    }
+    if (formName == FormNames.branches) return perms.canManageBranches;
+    if (formName == FormNames.companyInfo) {
+      return perms.canViewCompanyInfo;
+    }
+    if (formName == FormNames.permissionsCatalog) return perms.isAdmin;
+    if (formName == FormNames.clientAdvances) {
+      return perms.canAddAdvance ||
+          perms.canDeleteAdvance ||
+          perms.canViewAdditionalCharges;
+    }
+
     return perms.canView(formName);
   }
 
@@ -452,12 +574,9 @@ class _AppDrawerState extends State<AppDrawer> {
   /// (ة←ه) والياء (ى←ي)، حتى يجد البحث العناوين مهما اختلف الإملاء
   /// (مثال: «فواتير» تجد «الفواتير»، و«الاسعار» تجد «الأسعار»).
   static String _normalizeArabic(String value) {
-    return value
-        .toLowerCase()
-        .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
-        .replaceAll(RegExp('[أإآ]'), 'ا')
-        .replaceAll('ة', 'ه')
-        .replaceAll('ى', 'ي')
+    // التطبيع المشترك الكامل (يشمل ئ/ؤ والأرقام العربية) مع
+    // إبقاء حذف الرموز الذي يعتمد عليه بحث الدرج.
+    return normalizeForSearch(value)
         .replaceAll(RegExp(r'[^\u0600-\u06FFa-z0-9]'), '');
   }
 
@@ -1383,6 +1502,89 @@ class _AppDrawerState extends State<AppDrawer> {
           username: widget.username,
         );
         break;
+      case 'frm_ProductionPlans':
+      case 'factory/production-plans':
+        screen = ManufacturingPlansScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'frm_ProductionPlans/stage-follow':
+      case 'factory/stage-follow':
+        screen = StageFollowScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'factory/materials-dashboard':
+        screen = MaterialsDashboardScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'factory/materials':
+        screen = MaterialCatalogScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'factory/material-purchase-requests':
+        screen = MaterialRequestsScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'factory/material-purchases':
+        screen = MaterialInvoicesScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'factory/material-receipts':
+        screen = MaterialReceiptsScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'factory/material-stock':
+        screen = MaterialStockScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'customers/job-spec':
+        screen = JobSpecSearchScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'frm_JobOrders/execution':
+      case 'sales/execution-orders':
+        screen = ExecutionOrdersScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'frm_ProductionPlans/production-dashboard':
+      case 'factory/production-dashboard':
+        screen = ProductionDashboardScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'frm_FactoryReports':
+      case 'factory/reports':
+        screen = FactoryReportsScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'admin/stage-management':
+        screen = StageManagementScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
       case 'frm_StockLevels':
       case 'inventory/stock-levels':
       case 'inventory/movements':
@@ -1487,6 +1689,13 @@ class _AppDrawerState extends State<AppDrawer> {
           username: widget.username,
         );
         break;
+      case 'rpt_BalanseCustomer':
+      case 'reports/party-statement':
+        screen = PartyStatementScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
       case 'frmCRM_Dashboard':
         screen = CrmDashboardScreen(
           userId: widget.userId,
@@ -1517,7 +1726,26 @@ class _AppDrawerState extends State<AppDrawer> {
         );
         break;
       case 'frmClientCard':
-        screen = ClientCardScreen(
+        // ملف العميل الموحد كما في ويب /crm/customers
+        screen = CrmClientFileScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'frmCRM_Dashboard/reports':
+        screen = CrmReportsScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'crm/my-calendar':
+        screen = CrmCalendarScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'frmInteractionsLog':
+        screen = CrmInteractionLogScreen(
           userId: widget.userId,
           username: widget.username,
         );
@@ -1654,6 +1882,36 @@ class _AppDrawerState extends State<AppDrawer> {
           username: widget.username,
         );
         break;
+      case 'frm_ImportBiometric/processing':
+        screen = BiometricProcessingScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'frmPayrollProcessor/branch':
+        screen = PayrollProcessingScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'frmPayrollReport/monthly':
+        screen = MonthlyReportsScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'frm_empAttendance/my':
+        screen = MyAttendanceScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'frmDailyExemptions/my':
+        screen = MyExemptionsScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
       case 'frm_HRDashboard':
         screen = HrDashboardScreen(
           userId: widget.userId,
@@ -1701,7 +1959,7 @@ class _AppDrawerState extends State<AppDrawer> {
         );
         break;
       case 'frmDeliveryMaintenance':
-        screen = DeliveryMaintenanceScreen(
+        screen = MaintenanceOrdersScreen(
           userId: widget.userId,
           username: widget.username,
         );
@@ -1804,6 +2062,58 @@ class _AppDrawerState extends State<AppDrawer> {
         break;
       case 'frm_AddPermission':
         screen = UserFormScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      // وحدة L — شاشات التطابق المتنوعة.
+      case 'admin/b2b':
+      case 'admin/b2b/requests':
+        screen = B2bAdminScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'frm_AuditViewer':
+        screen = AuditLogScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'reports/marketing-dashboard':
+        screen = MarketingDashboardScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'admin/product-variables':
+        screen = ProductVariablesScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'admin/branches':
+        screen = BranchesCompanyScreen(
+          userId: widget.userId,
+          username: widget.username,
+          initialTab: 'branches',
+        );
+        break;
+      case 'frm_CompanyInfo':
+        screen = BranchesCompanyScreen(
+          userId: widget.userId,
+          username: widget.username,
+          initialTab: 'company',
+        );
+        break;
+      case 'admin/permissions-catalog':
+        screen = PermissionsCatalogScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'sales/client-advances':
+        screen = ClientAdvancesScreen(
           userId: widget.userId,
           username: widget.username,
         );

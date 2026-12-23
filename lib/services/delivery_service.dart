@@ -188,31 +188,8 @@ class DeliveryService {
     return _map(_map(_api.decode(response))['data']);
   }
 
-  // Item 5 (Pkg2): delivery maintenance queue + transitions.
-  Future<Map<String, dynamic>> getMaintenanceQueue({
-    String? status,
-    String? reasonClass,
-    String? search,
-    bool includeTerminal = false,
-  }) async {
-    final response = await _api.get('/api/delivery/maintenance/queue',
-        forceRefresh: true,
-        query: {
-          'status': status,
-          'reasonClass': reasonClass,
-          'search': search,
-          'includeTerminal': includeTerminal,
-        });
-    return _map(_map(_api.decode(response))['data']);
-  }
-
-  Future<Map<String, dynamic>> maintenanceAction(
-      int maintenanceId, String action,
-      {Map<String, dynamic> body = const {}}) async {
-    final response = await _api
-        .post('/api/delivery/maintenance/$maintenanceId/$action', body: body);
-    return _map(_api.decode(response));
-  }
+  // أوامر الصيانة انتقلت إلى MaintenanceService (/api/maintenance)
+  // بالنموذج الجديد — لا طابور قديم مكرر هنا.
 
   // Item 6 (Pkg2): schedule-change requests.
   Future<Map<String, dynamic>> getScheduleRequests(int id) async {

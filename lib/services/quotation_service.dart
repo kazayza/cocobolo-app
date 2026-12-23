@@ -163,6 +163,8 @@ class QuotationService {
     required int id,
     required DateTime invoiceDate,
     int? warehouseId,
+    DateTime? deliveryDate,
+    bool goToPayments = false,
     List<int> selectedAdvanceChargeIds = const <int>[],
   }) async {
     final response = await _api.post(
@@ -170,6 +172,8 @@ class QuotationService {
       body: <String, dynamic>{
         'invoiceDate': invoiceDate.toIso8601String(),
         'warehouseId': warehouseId,
+        'deliveryDate': deliveryDate?.toIso8601String(),
+        'goToPayments': goToPayments,
         'selectedAdvanceChargeIds': selectedAdvanceChargeIds,
       },
     );

@@ -13,6 +13,7 @@ import 'package:intl/intl.dart' as intl;
 import '../constants.dart';
 import '../core/auth/session_service.dart';
 import '../services/employee_photo_service.dart';
+import '../services/permission_service.dart';
 import '../widgets/employee_picker.dart';
 
 class AddEmployeeScreen extends StatefulWidget {
@@ -130,8 +131,13 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen> {
   // عقدة تركيز حقل المؤهل (الإكمال التلقائي يحتاجها صراحة)
   final _qualificationFocus = FocusNode();
 
+  // بوابة الراتب الأساسي: الأدمن أو frm_EmployeeBasicSalary:View
+  // فقط — بلا صلاحية يختفي الحقل والسجل ولا يُرسل الراتب أصلًا
+  // (الخادم يُبقي القائم عند التعديل ويكتب صفرًا عند الإنشاء).
+  bool get _canViewSalary => PermissionService().canViewEmployeeBasicSalary;
+
   bool get _salaryChanged {
-    if (!isEditing || _originalSalary == null) return false;
+    if (!_canViewSalary || !isEditing || _originalSalary == null) return false;
     final current = double.tryParse(_salaryController.text) ?? 0;
     return current != _originalSalary;
   }
@@ -244,7 +250,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen> {
 
       if (isEditing) {
         _fillExistingData();
-        _loadSalaryHistory();
+        if (_canViewSalary) _loadSalaryHistory();
         _loadExistingPhoto();
       }
 
@@ -504,7 +510,8 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen> {
         // المسح (null)، وفي الإضافة عند الاختيار فقط
         if (isEditing || selectedDirectManagerId != null)
           'directManagerId': selectedDirectManagerId,
-        'currentSalaryBase': double.tryParse(_salaryController.text) ?? 0,
+        if (_canViewSalary)
+          'currentSalaryBase': double.tryParse(_salaryController.text) ?? 0,
         'bioEmployeeId': int.tryParse(_bioIdController.text), // ✅
         'isPermanentlyExempt': isExemptFromAttendance, // ✅
         'status': selectedStatus,
@@ -838,9 +845,10 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen> {
                                 onTap: () => _selectDate(context, 3),
                               ),
 
+                              // ✅ الراتب الأساسي — وحده في لوحته الفرعية،
+                              // ولأصحاب بوابته فقط
+                              if (_canViewSalary) ...[
                               const SizedBox(height: 12),
-
-                              // ✅ الراتب الأساسي — وحده في لوحته الفرعية
                               Container(
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
@@ -863,6 +871,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen> {
                                   onChanged: (_) => setState(() {}),
                                 ),
                               ),
+                              ],
 
                               const SizedBox(height: 12),
 
@@ -1015,8 +1024,9 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen> {
                             ],
                           ),
 
-                          // 5. سجل المرتبات — وضع التعديل فقط (تبويب بلازور الخامس)
-                          if (isEditing) ...[
+                          // 5. سجل المرتبات — وضع التعديل ولأصحاب بوابة
+                          // الراتب الأساسي فقط (تبويب بلازور الخامس)
+                          if (isEditing && _canViewSalary) ...[
                             const SizedBox(height: 12),
                             _buildExpansionSection(
                               index: 4,
@@ -1160,7 +1170,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen> {
       'العمل',
       'اتصال',
       'إضافات',
-      if (isEditing) 'المرتبات',
+      if (isEditing && _canViewSalary) 'المرتبات',
     ];
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2146,7 +2156,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen> {
   // سياق واقعي: المرتب الحالي عند التعديل (من حالة النموذج عند التحميل)
   Widget _buildSaveBar() {
     final contextText = isEditing
-        ? (_originalSalary != null
+        ? (_canViewSalary && _originalSalary != null
             ? 'المرتب الحالي: ${intl.NumberFormat('#,##0.00').format(_originalSalary!)} جـ'
             : 'تعديل بيانات موظف')
         : 'بيانات موظف جديد';

@@ -9,6 +9,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../constants.dart';
 import 'add_product_screen.dart';
+import 'product_cost_merged_screen.dart';
 import '../services/permission_service.dart';
 import '../services/product_extras_service.dart';
 import '../services/theme_service.dart';
@@ -695,7 +696,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         if (perm.canSeeFullProductPricing ||
             perm.canSeeCostOnlyProductPricing) ...[
           const SizedBox(height: 12),
-          _buildCostSheetReadOnlySection(),
+          _buildMergedCostEntry(),
         ],
         if (perm.canSeeFactoryAlternatives) ...[
           const SizedBox(height: 12),
@@ -1015,140 +1016,93 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     }
   }
 
-  // ═══════════════ ورقة تكلفة المصنع — قراءة فقط ═══════════════
+  // ═══════════════ الورقة المدمجة «المنتج بالكامل» ═══════════════
+  // مدخل الشاشة المدمجة للقراءة فقط — يظهر لأدوار التكلفة وحدها
+  // (بوابة تبويب الأسعار)، والخادم يفرض البوابة نفسها على المسار
+  // فلا تصل المبيعات إلى التكلفة ولا يصل المصنع إلى سعر بيع.
 
-  Widget _buildCostSheetReadOnlySection() {
+  Widget _buildMergedCostEntry() {
+    final isDark = _isDark;
+    final gold = AppColors.classicGold(isDark);
     return _buildSection(
-      'ورقة تكلفة المصنع',
+      'تكلفة المنتج بالكامل',
       Icons.calculate_outlined,
-      FutureBuilder<Map<String, dynamic>?>(
-        future: _fetchCostSheet(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
-              child: Center(child: CircularProgressIndicator()),
-            );
-          }
-          final sheets = snapshot.data?['sheets'];
-          if (sheets is! Map || sheets.isEmpty) {
-            return Text(
-              'لا توجد ورقة تكلفة محفوظة — تُحرَّر من شاشة تعديل المنتج',
-              style: TextStyle(color: _secondaryColor, fontSize: 12.5),
-            );
-          }
-          const tierLabels = {
-            'CClass': 'ستاندرد',
-            'Premium': 'بريميوم',
-            'Elite': 'إيليت',
-          };
-          final rows = <Widget>[];
-          sheets.forEach((key, value) {
-            if (value is! Map) return;
-            final lines = (value['lines'] as List?) ?? const [];
-            if (lines.isEmpty &&
-                (value['packaging'] ?? 0) == 0 &&
-                (value['internalTransport'] ?? 0) == 0 &&
-                (value['delivery'] ?? 0) == 0) {
-              return;
-            }
-            double toNum(dynamic v) =>
-                v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
-            final direct = lines.fold<double>(
-                0, (sum, l) => sum + toNum((l as Map)['amount']));
-            final base = direct +
-                toNum(value['packaging']) +
-                toNum(value['internalTransport']);
-            final indirect = _round2(base * 0.15);
-            final profit = _round2((base + indirect) * 0.05);
-            final deviation = _round2(base * 0.02);
-            final grandTotal = _round2(base +
-                indirect +
-                profit +
-                deviation +
-                toNum(value['delivery']));
-            rows.add(
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
+      InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => ProductCostMergedScreen(
+                productId: widget.productId,
+                productName: product?['ProductName']?.toString() ?? '',
+                initialTier: product?['PricingType']?.toString(),
+              ),
+            ),
+          );
+        },
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          decoration: BoxDecoration(
+            color: AppColors.classicCard(isDark),
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+            border: Border.all(color: AppColors.classicBorder(isDark)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: gold.withValues(alpha: isDark ? 0.16 : 0.12),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                    color: gold.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Icon(
+                  Icons.calculate_outlined,
+                  color: gold,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        StatusBadge(
-                          label: tierLabels[key] ?? key.toString(),
-                          color:
-                              _isDark ? AppColors.gold : AppColors.goldDark,
-                          small: true,
-                        ),
-                        const Spacer(),
-                        Text(
-                          'الإجمالي: ${_formatNumber(grandTotal)}',
-                          style: TextStyle(
-                              color: AppColors.price(_isDark),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    for (final l in lines)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                (l as Map)['name']?.toString() ?? '',
-                                style: TextStyle(
-                                    color: _secondaryColor, fontSize: 12),
-                              ),
-                            ),
-                            Text(
-                              _formatNumber(toNum(l['amount'])),
-                              style: TextStyle(
-                                  color: _textColor, fontSize: 12),
-                            ),
-                          ],
-                        ),
-                      ),
                     Text(
-                      'الأساس ${_formatNumber(base)} + غير مباشرة ١٥٪ + ربح ٥٪ + انحراف ٢٪ + توصيل ${_formatNumber(toNum(value['delivery']))}',
+                      'المنتج بالكامل',
                       style:
-                          TextStyle(color: _hintColor, fontSize: 10.5),
+                          Theme.of(context).textTheme.titleMedium?.copyWith(
+                                color: AppColors.classicText(isDark),
+                                fontWeight: FontWeight.w800,
+                              ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'ورقة المنتج ومكوناته مدمجة في ورقة واحدة '
+                      'للباقات الثلاث — للقراءة فقط',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppColors.classicText2(isDark),
+                            height: 1.5,
+                          ),
                     ),
                   ],
                 ),
               ),
-            );
-          });
-          if (rows.isEmpty) {
-            return Text(
-              'لا توجد ورقة تكلفة محفوظة — تُحرَّر من شاشة تعديل المنتج',
-              style: TextStyle(color: _secondaryColor, fontSize: 12.5),
-            );
-          }
-          return Column(children: rows);
-        },
+              const SizedBox(width: 8),
+              Icon(
+                Icons.arrow_back_ios_new_rounded,
+                size: 16,
+                color: gold,
+              ),
+            ],
+          ),
+        ),
       ),
     );
-  }
-
-  double _round2(double value) => (value * 100).round() / 100;
-
-  Future<Map<String, dynamic>?> _fetchCostSheet() async {
-    try {
-      final res = await http.get(
-        Uri.parse('$baseUrl/api/products/${widget.productId}/cost-sheet'),
-        headers: SessionService.instance.authHeaders,
-      );
-      if (res.statusCode != 200) return null;
-      final body = jsonDecode(res.body);
-      final data = body is Map ? body['data'] : null;
-      return data is Map ? Map<String, dynamic>.from(data) : null;
-    } catch (_) {
-      return null;
-    }
   }
 
   Widget _buildImageGallery() {
@@ -2578,8 +2532,10 @@ class _PricingCarouselState extends State<_PricingCarousel> {
     final permService = PermissionService();
     final showFull = permService.canSeeFullProductPricing;
     final costOnly = permService.canSeeCostOnlyProductPricing;
-    // «البيع فقط» هو الفرع الافتراضي الباقي: القيمة الرئيسة هي
-    // البيع وبلا أي صف فرعي (لا تكلفة ولا نسبة مشتقة منها)
+    final saleOnly = permService.canSeeSaleOnlyProductPricing;
+    // «البيع فقط» (مبيعات/مديرها/المدير العام): القيمة الرئيسة هي
+    // البيع وبلا أي صف فرعي (لا تكلفة ولا نسبة مشتقة منها)، ومن
+    // خارج قائمة السماح الستة لا يرى بيعًا ولا تكلفة أصلًا
 
     final costText = _fmt(cost ?? 0);
     final saleText = _fmt(sale ?? 0);
@@ -2593,9 +2549,12 @@ class _PricingCarouselState extends State<_PricingCarousel> {
     } else if (costOnly) {
       mainValue = costText;
       mainLabel = 'سعر التكلفة';
-    } else {
+    } else if (saleOnly) {
       mainValue = saleText;
       mainLabel = 'سعر البيع';
+    } else {
+      mainValue = '—';
+      mainLabel = 'السعر مخفي لدورك';
     }
 
     // الصفوف الفرعية حسب الصلاحية — التكلفة مرة واحدة + النسبة بدون %

@@ -5,6 +5,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'blazor_form_routes.dart';
 import '../network/api_client.dart';
 import '../../services/permission_service.dart';
+import '../../services/app_colors.dart';
+import '../../services/manufacturing_service.dart';
+import '../../services/maintenance_service.dart';
+import '../../screens/maintenance/maintenance_orders_screen.dart';
+import '../../screens/maintenance/maintenance_order_detail_screen.dart';
+import '../../screens/maintenance/maintenance_plan_screen.dart';
+import '../../screens/manufacturing/manufacturing_plans_screen.dart';
+import '../../screens/manufacturing/plan_detail_screen.dart';
+import '../../screens/manufacturing/stage_follow_screen.dart';
+import '../../screens/job_order/execution_orders_screen.dart';
+import '../../screens/job_order/execution_order_detail_screen.dart';
+import '../../screens/job_order/job_order_review_screen.dart';
+import '../../screens/job_spec/job_spec_file_screen.dart';
+import '../../screens/job_spec/job_spec_search_screen.dart';
+import '../../screens/materials/material_invoice_form_screen.dart';
+import '../../screens/materials/material_invoices_screen.dart';
+import '../../screens/materials/material_receipts_screen.dart';
+import '../../screens/materials/material_request_detail_screen.dart';
+import '../../screens/materials/material_requests_screen.dart';
+import '../../screens/materials/materials_dashboard_screen.dart';
 import '../../screens/add_expense_screen.dart';
 import '../../screens/attendance_screen.dart';
 import '../../screens/cashbox/cashbox_dashboard_screen.dart';
@@ -37,6 +57,11 @@ import '../../screens/quotation_details_screen.dart';
 import '../../screens/job_orders_screen.dart';
 import '../../screens/job_order_details_screen.dart';
 import '../../screens/factory_purchases_screen.dart';
+import '../../screens/financial_reports_screen.dart';
+import '../../screens/misc/b2b_admin_screen.dart';
+import '../../screens/reports/party_statement_screen.dart';
+import '../../screens/manufacturing/factory_reports_screen.dart';
+import '../../screens/misc/marketing_dashboard_screen.dart';
 import '../../screens/pricing_margins_screen.dart';
 import '../../screens/products_screen.dart';
 import '../../screens/product_details_screen.dart';
@@ -187,13 +212,30 @@ class NotificationNavigator {
       case MobileNotifTarget.priceList:
         return p.canViewPriceList;
       case MobileNotifTarget.quotationsList:
+      case MobileNotifTarget.maintenanceOrders:
+        return p.canViewMaintenance;
+      case MobileNotifTarget.maintenancePlan:
+        // مسؤول مرحلة أو جودتها قد لا يملك عرض الصيانة العام؛
+        // الخادم يسمح له بخطته هو ويفرض الباقي
+        return p.userId != null;
       case MobileNotifTarget.quotationDetail:
         return p.canViewQuotations;
       case MobileNotifTarget.jobOrders:
+      case MobileNotifTarget.executionOrders:
+      case MobileNotifTarget.executionOrderDetail:
+        return p.canViewExecutionOrders;
+      case MobileNotifTarget.jobOrderReview:
+        return p.canViewJobOrderReview;
       case MobileNotifTarget.jobOrderDetail:
         return p.canViewJobOrders;
       case MobileNotifTarget.factoryPurchases:
         return p.canViewFactoryPurchases;
+      case MobileNotifTarget.productionPlans:
+        return p.canViewManufacturingPlans;
+      case MobileNotifTarget.stageFollow:
+        return p.canViewStageFollow;
+      case MobileNotifTarget.jobSpec:
+        return p.canViewJobSpec;
       case MobileNotifTarget.invoiceDetail:
       case MobileNotifTarget.invoices:
         final raw = (d.rawFormName ?? '').toLowerCase();
@@ -216,6 +258,38 @@ class NotificationNavigator {
       case MobileNotifTarget.complaintsList:
       case MobileNotifTarget.complaintDetail:
         return p.userId != null; // ComplaintPermissions.CanView
+      case MobileNotifTarget.b2bRequests:
+        return p.canManageB2b;
+      case MobileNotifTarget.maintenance:
+        return p.isAdmin ||
+            p.isAccountManager ||
+            p.isProductionManager ||
+            p.isFactoryManager ||
+            p.isDeliveryOfficer ||
+            p.canView('frmDeliveryMaintenance');
+      case MobileNotifTarget.partyStatement:
+        return p.isAdmin || p.isAccountManager || p.isAccount;
+      case MobileNotifTarget.marketingDashboard:
+        return p.canViewMarketing;
+      case MobileNotifTarget.factoryReports:
+        return p.isAdmin ||
+            p.isAccountManager ||
+            p.isProductionManager ||
+            p.isFactoryManager ||
+            p.isFactory ||
+            p.canView('frm_FactoryReports');
+      case MobileNotifTarget.reports:
+        return p.isAdmin ||
+            p.isAccountManager ||
+            p.isAccount ||
+            p.canView('frm_FinancialReports');
+      case MobileNotifTarget.factoryMaterials:
+        return p.isAdmin ||
+            p.isAccountManager ||
+            p.isAccount ||
+            p.isFactory ||
+            p.isFactoryManager ||
+            p.isProductionManager;
       default:
         return true;
     }
@@ -405,54 +479,446 @@ class NotificationNavigator {
         return PayslipScreen(payrollId: d.relatedId ?? 0, username: username);
       case MobileNotifTarget.loans:
         return LoansScreen(userId: userId, username: username);
+      // الصيانة: إشعار الأمر يحمل رقم فاتورة البيع فيُطابَق
+      // بأوامرها، وإشعار الخطة يحمل رقم الخطة أو المرحلة
+      // فيُطابَق بمتابعة المراحل — انظر المحلّلين أسفله.
+      case MobileNotifTarget.maintenanceOrders:
+        return _MaintenanceOrderResolver(
+          relatedId: d.relatedId,
+          relatedTable: d.relatedTable,
+          userId: userId,
+          username: username,
+        );
+      case MobileNotifTarget.maintenancePlan:
+        return _MaintenancePlanResolver(
+          relatedId: d.relatedId,
+          relatedTable: d.relatedTable,
+          userId: userId,
+          username: username,
+        );
       case MobileNotifTarget.offPayroll:
         return OffPayrollScreen(userId: userId, username: username);
       case MobileNotifTarget.hrDashboard:
         return HrDashboardScreen(userId: userId, username: username);
       case MobileNotifTarget.mySchedule:
         return MyScheduleScreen(userId: userId, username: username);
-      // أنواع بلا شاشات موبايل بعد (التصنيع والخامات وB2B): تهبط على
-      // قائمة الإشعارات مفلترة بنوعها حتى تُبنى شاشاتها في مراحلها.
-      case MobileNotifTarget.productionPlans:
-        return NotificationsScreen(
+      // التصنيع: شاشتان حقيقيتان. إشعار الخطة يحمل رقم أمر التنفيذ
+      // للإنتاج أو رقم الخطة للصيانة، فيمرّ بمحلّل يطابق الرقم
+      case MobileNotifTarget.executionOrders:
+        return ExecutionOrdersScreen(
           userId: userId,
           username: username,
-          initialFormFilter: 'factory/production-plans',
-          initialFilterLabel: 'إشعارات خطط الإنتاج',
+          partyId: d.partyId,
+        );
+      case MobileNotifTarget.executionOrderDetail:
+        return ExecutionOrderDetailScreen(
+          invoiceId: d.invoiceId ?? d.relatedId ?? 0,
+          userId: userId,
+          username: username,
+        );
+      case MobileNotifTarget.jobOrderReview:
+        return JobOrderReviewScreen(
+          invoiceId: d.invoiceId ?? d.relatedId ?? 0,
+          userId: userId,
+          username: username,
+        );
+      case MobileNotifTarget.maintenance:
+        return MaintenanceOrdersScreen(
+          userId: userId,
+          username: username,
+        );
+      case MobileNotifTarget.partyStatement:
+        return PartyStatementScreen(userId: userId, username: username);
+      case MobileNotifTarget.marketingDashboard:
+        return MarketingDashboardScreen(
+          userId: userId,
+          username: username,
+        );
+      case MobileNotifTarget.factoryReports:
+        return FactoryReportsScreen(
+          userId: userId,
+          username: username,
+        );
+      case MobileNotifTarget.reports:
+        return FinancialReportsScreen(
+          userId: userId,
+          username: username,
+        );
+      // بجدوله قبل فتح تفاصيل الخطة (انظر _ManufacturingPlanResolver).
+      case MobileNotifTarget.productionPlans:
+        return _ManufacturingPlanResolver(
+          relatedId: d.relatedId,
+          relatedTable: d.relatedTable,
+          userId: userId,
+          username: username,
         );
       case MobileNotifTarget.stageFollow:
-        return NotificationsScreen(
-          userId: userId,
-          username: username,
-          initialFormFilter: 'factory/stage-follow',
-          initialFilterLabel: 'إشعارات متابعة المراحل',
-        );
-      case MobileNotifTarget.factoryMaterials:
-        return NotificationsScreen(
-          userId: userId,
-          username: username,
-          initialFormFilter: 'factory/material-',
-          initialFilterLabel: 'إشعارات خامات المصنع',
-        );
-      case MobileNotifTarget.b2bRequests:
-        return NotificationsScreen(
-          userId: userId,
-          username: username,
-          initialFormFilter: 'b2b/requests',
-          initialFilterLabel: 'إشعارات طلبات B2B',
-        );
-      case MobileNotifTarget.jobSpec:
-        // أقرب شاشة قائمة لملف العميل التشغيلي هي بطاقة العميل نفسه
+        return StageFollowScreen(userId: userId, username: username);
+      // خامات المصنع: شاشات حقيقية ببواباتها — الطلب لتفاصيله،
+      // والفاتورة لنموذجها، والاستلام لقائمته، وباقي مسارات
+      // الخامات للوحتها.
+      case MobileNotifTarget.materialRequest:
         return d.relatedId != null && d.relatedId! > 0
-            ? ClientCardScreen(
+            ? MaterialRequestDetailScreen(
+                requestId: d.relatedId!,
                 userId: userId,
                 username: username,
-                initialPartyId: d.relatedId,
               )
-            : ClientsScreen(userId: userId, username: username);
+            : MaterialRequestsScreen(userId: userId, username: username);
+      case MobileNotifTarget.materialInvoice:
+        return d.relatedId != null && d.relatedId! > 0
+            ? MaterialInvoiceFormScreen(
+                userId: userId,
+                username: username,
+                invoiceId: d.relatedId,
+              )
+            : MaterialInvoicesScreen(userId: userId, username: username);
+      case MobileNotifTarget.materialReceipts:
+        return MaterialReceiptsScreen(userId: userId, username: username);
+      case MobileNotifTarget.factoryMaterials:
+        return MaterialsDashboardScreen(userId: userId, username: username);
+      case MobileNotifTarget.b2bRequests:
+        return B2bAdminScreen(
+          userId: userId,
+          username: username,
+          initialRequestId: d.relatedId,
+        );
+      case MobileNotifTarget.jobSpec:
+        // ملف الجوب أوردر الحقيقي: customers/{partyId}/job-spec
+        // مع ?product= اختياري لفتح المنتج المقصود، أو
+        // products/{productId}/job-spec لمنتج بلا عميل.
+        final raw = d.rawFormName ?? '';
+        final productMatch =
+            RegExp(r'[?&]product=(\d+)').firstMatch(raw) ??
+                RegExp(r'products/(\d+)/job-spec', caseSensitive: false)
+                    .firstMatch(raw);
+        final productId = productMatch == null
+            ? null
+            : int.tryParse(productMatch.group(1)!);
+        if (d.relatedId != null && d.relatedId! > 0) {
+          return JobSpecFileScreen(
+            userId: userId,
+            username: username,
+            partyId: d.relatedId,
+            focusProductId: productId,
+          );
+        }
+        if (productId != null && productId > 0) {
+          return JobSpecFileScreen(
+            userId: userId,
+            username: username,
+            productId: productId,
+          );
+        }
+        return JobSpecSearchScreen(userId: userId, username: username);
       case MobileNotifTarget.home:
       case MobileNotifTarget.notifications:
         return NotificationsScreen(userId: userId, username: username);
     }
+  }
+}
+
+/// محلّل إشعار خطة التصنيع: الرقم المرتبط يُحلّ بجدوله مباشرة:
+/// - جدول ProductionPlans: الرقم رقم خطة (صيانة غالبًا)، تُفتح
+///   التفاصيل مباشرة بلا بحث.
+/// - جدول ExecutionOrders أو مسار factory/production-plans/{id}:
+///   الرقم رقم أمر التنفيذ، يُطابَق بحقل executionOrderId الحقيقي
+///   في صفوف الخطط (خطط الصيانة قيمته فارغة فلا تلتبس).
+/// - جدول ProductionStages (إشعارات قديمة): يُطابَق رقم المرحلة
+///   بصفوف متابعة المراحل (stageId ← planId) فتُفتح خطتها.
+/// عند تعذر المطابقة تُفتح قائمة الخطط الحقيقية بنطاق المستخدم
+/// بدل فتح خطة خاطئة أو قائمة إشعارات مفلترة.
+class _ManufacturingPlanResolver extends StatefulWidget {
+  final int? relatedId;
+  final String? relatedTable;
+  final int userId;
+  final String username;
+
+  const _ManufacturingPlanResolver({
+    required this.relatedId,
+    required this.relatedTable,
+    required this.userId,
+    required this.username,
+  });
+
+  @override
+  State<_ManufacturingPlanResolver> createState() =>
+      _ManufacturingPlanResolverState();
+}
+
+class _ManufacturingPlanResolverState
+    extends State<_ManufacturingPlanResolver> {
+  final ManufacturingService _service = ManufacturingService();
+  int? _planId;
+  bool _resolved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  int _intOf(dynamic value) =>
+      value is num ? value.toInt() : int.tryParse('${value ?? ''}') ?? 0;
+
+  Future<void> _resolve() async {
+    final id = widget.relatedId ?? 0;
+    final table = (widget.relatedTable ?? '').trim().toLowerCase();
+    int? planId;
+    try {
+      if (id > 0 && table == 'productionplans') {
+        planId = id;
+      } else if (id > 0 && table == 'productionstages') {
+        final stages = await _service.getStageFollow();
+        for (final stage in stages) {
+          if (_intOf(stage['stageId']) == id) {
+            planId = _intOf(stage['planId']);
+            break;
+          }
+        }
+      } else if (id > 0) {
+        final scope =
+            PermissionService().canViewAllManufacturingPlans ? 'all' : 'mine';
+        final plans = await _service.getPlans(scope: scope);
+        for (final plan in plans) {
+          final orderId = _intOf(plan['executionOrderId'] ??
+              plan['executionOrderID'] ??
+              plan['orderId']);
+          if (orderId == id) {
+            planId = _intOf(plan['planId']);
+            break;
+          }
+        }
+      }
+    } catch (_) {
+      // فشل المطابقة لا يحبس المستخدم: القائمة الحقيقية هي البديل،
+      // إلا رقم خطة صريح فيُفتح مباشرة ولو تعذر الجلب.
+      planId = (id > 0 && table == 'productionplans') ? id : null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _planId = (planId != null && planId > 0) ? planId : null;
+      _resolved = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_resolved) {
+      return const Scaffold(
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.gold),
+        ),
+      );
+    }
+    final planId = _planId;
+    if (planId != null) {
+      return PlanDetailScreen(
+        planId: planId,
+        userId: widget.userId,
+        username: widget.username,
+      );
+    }
+    return ManufacturingPlansScreen(
+      userId: widget.userId,
+      username: widget.username,
+    );
+  }
+}
+
+/// محلّل إشعار أمر الصيانة: الرقم المرتبط في بلازور والـAPI هو
+/// رقم فاتورة البيع (Transactions) لا رقم الأمر، إلا إن قال
+/// الجدول DeliveryMaintenanceItems فهو رقم الأمر نفسه.
+/// يُطابَق رقم الفاتورة بأوامر الصيانة (الجارية أولًا ثم
+/// الأحدث إنشاءً) فيُفتح الأمر نفسه؛ وعند تعذر المطابقة تُفتح
+/// قائمة متابعة الصيانة الحقيقية بدل أمر خاطئ.
+class _MaintenanceOrderResolver extends StatefulWidget {
+  final int? relatedId;
+  final String? relatedTable;
+  final int userId;
+  final String username;
+
+  const _MaintenanceOrderResolver({
+    required this.relatedId,
+    required this.relatedTable,
+    required this.userId,
+    required this.username,
+  });
+
+  @override
+  State<_MaintenanceOrderResolver> createState() =>
+      _MaintenanceOrderResolverState();
+}
+
+class _MaintenanceOrderResolverState extends State<_MaintenanceOrderResolver> {
+  final MaintenanceService _service = MaintenanceService();
+  int? _maintenanceId;
+  bool _resolved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  int _intOf(dynamic value) =>
+      value is num ? value.toInt() : int.tryParse('${value ?? ''}') ?? 0;
+
+  Future<void> _resolve() async {
+    final id = widget.relatedId ?? 0;
+    final table = (widget.relatedTable ?? '').trim().toLowerCase();
+    int? maintenanceId;
+    try {
+      if (id > 0 && table == 'deliverymaintenanceitems') {
+        maintenanceId = id;
+      } else if (id > 0) {
+        final data = await _service.getOrders(includeTerminal: true);
+        final rows = data['rows'] is List
+            ? (data['rows'] as List).whereType<Map>().toList()
+            : const <Map>[];
+        final matches = rows
+            .where((row) => _intOf(row['transactionId']) == id)
+            .toList()
+          ..sort((a, b) {
+            final aOpen = a['isInLoop'] == true ? 0 : 1;
+            final bOpen = b['isInLoop'] == true ? 0 : 1;
+            if (aOpen != bOpen) return aOpen - bOpen;
+            return '${b['createdAt'] ?? ''}'
+                .compareTo('${a['createdAt'] ?? ''}');
+          });
+        if (matches.isNotEmpty) {
+          maintenanceId = _intOf(matches.first['maintenanceId']);
+        }
+      }
+    } catch (_) {
+      // فشل المطابقة لا يحبس المستخدم: القائمة الحقيقية هي البديل
+      maintenanceId = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _maintenanceId =
+          (maintenanceId != null && maintenanceId > 0) ? maintenanceId : null;
+      _resolved = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_resolved) {
+      return const Scaffold(
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.gold),
+        ),
+      );
+    }
+    final maintenanceId = _maintenanceId;
+    if (maintenanceId != null) {
+      return MaintenanceOrderDetailScreen(
+        maintenanceId: maintenanceId,
+        userId: widget.userId,
+        username: widget.username,
+      );
+    }
+    return MaintenanceOrdersScreen(
+      userId: widget.userId,
+      username: widget.username,
+    );
+  }
+}
+
+/// محلّل إشعار خطة مراحل الصيانة: جدول ProductionPlans رقمه
+/// رقم الخطة فيُفتح مباشرة، وجدول ProductionStages رقمه رقم
+/// المرحلة فيُطابَق بصفوف متابعة المراحل (stageId ← planId).
+/// عند تعذر المطابقة تُفتح قائمة متابعة الصيانة بدل خطة خاطئة.
+/// مسؤول المرحلة يصل لخطته ولو لم يملك عرض الصيانة العام —
+/// الخادم يفرض ذلك في نقطة الخطة نفسها.
+class _MaintenancePlanResolver extends StatefulWidget {
+  final int? relatedId;
+  final String? relatedTable;
+  final int userId;
+  final String username;
+
+  const _MaintenancePlanResolver({
+    required this.relatedId,
+    required this.relatedTable,
+    required this.userId,
+    required this.username,
+  });
+
+  @override
+  State<_MaintenancePlanResolver> createState() =>
+      _MaintenancePlanResolverState();
+}
+
+class _MaintenancePlanResolverState extends State<_MaintenancePlanResolver> {
+  final ManufacturingService _service = ManufacturingService();
+  int? _planId;
+  bool _resolved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  int _intOf(dynamic value) =>
+      value is num ? value.toInt() : int.tryParse('${value ?? ''}') ?? 0;
+
+  Future<void> _resolve() async {
+    final id = widget.relatedId ?? 0;
+    final table = (widget.relatedTable ?? '').trim().toLowerCase();
+    int? planId;
+    try {
+      if (id > 0 && table == 'productionplans') {
+        planId = id;
+      } else if (id > 0 && table == 'productionstages') {
+        final stages = await _service.getStageFollow();
+        for (final stage in stages) {
+          if (_intOf(stage['stageId']) == id) {
+            planId = _intOf(stage['planId']);
+            break;
+          }
+        }
+      } else if (id > 0) {
+        // بلا جدول: جرّب الرقم رقمَ خطة صيانة، والخادم يرد 404
+        // إن لم يكن كذلك فنهبط على القائمة
+        try {
+          await MaintenanceService().getPlan(id);
+          planId = id;
+        } catch (_) {
+          planId = null;
+        }
+      }
+    } catch (_) {
+      planId = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _planId = (planId != null && planId > 0) ? planId : null;
+      _resolved = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_resolved) {
+      return const Scaffold(
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.gold),
+        ),
+      );
+    }
+    final planId = _planId;
+    if (planId != null) {
+      return MaintenancePlanScreen(
+        planId: planId,
+        userId: widget.userId,
+        username: widget.username,
+      );
+    }
+    return MaintenanceOrdersScreen(
+      userId: widget.userId,
+      username: widget.username,
+    );
   }
 }

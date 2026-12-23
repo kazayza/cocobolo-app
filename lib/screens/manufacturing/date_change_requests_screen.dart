@@ -203,7 +203,7 @@ class _DateChangeRequestsScreenState extends State<DateChangeRequestsScreen> {
                     const SizedBox(height: 2),
                     Text(
                       '${mStr(request['clientName'], '—')}'
-                      '${mStr(request['orderCode']).isNotEmpty ? ' — أمر ${mStr(request['orderCode'])}' : ''}',
+                      '${mIsMaintenance(request) ? ' — أمر الصيانة ${mMaintenanceNumber(request)}' : mStr(request['orderCode']).isNotEmpty ? ' — أمر التنفيذ ${mStr(request['orderCode'])}' : ''}',
                       style: textTheme.bodySmall?.copyWith(
                         color: AppColors.classicText2(isDark),
                         fontSize: 12.5,
@@ -213,41 +213,63 @@ class _DateChangeRequestsScreenState extends State<DateChangeRequestsScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              mStatusBadge(isDark, request['status']),
+              Flexible(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    if (mIsMaintenance(request)) mMaintenanceBadge(isDark),
+                    mStatusBadge(isDark, request['status']),
+                  ],
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.classicInner(isDark),
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              border: Border.all(color: AppColors.classicBorder(isDark)),
-            ),
-            child: Column(
-              children: [
-                mInfoLine(
-                  context,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _datePanel(
                   isDark,
-                  'التاريخ الحالي',
-                  '${mDate(request['oldStart'])} إلى ${mDate(request['oldEnd'])}',
+                  label: 'التاريخ الحالي',
+                  value:
+                      '${mDate(request['oldStart'])} إلى ${mDate(request['oldEnd'])}',
+                  color: AppColors.classicText2(isDark),
+                  icon: Icons.event_rounded,
                 ),
-                mInfoLine(
-                  context,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Center(
+                  child: Icon(
+                    Icons.arrow_back_rounded,
+                    size: 18,
+                    color: AppColors.classicGold(isDark),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: _datePanel(
                   isDark,
-                  'التاريخ المطلوب',
-                  '${mDate(request['newStart'])} إلى ${mDate(request['newEnd'])}',
+                  label: 'التاريخ المطلوب',
+                  value:
+                      '${mDate(request['newStart'])} إلى ${mDate(request['newEnd'])}',
+                  color: AppColors.classicGold(isDark),
+                  icon: Icons.event_available_rounded,
                   strong: true,
                 ),
-                mInfoLine(
-                  context,
-                  isDark,
-                  'طلبها',
-                  '${mStr(request['requestedBy'], '—')}'
-                      '${request['requestedAt'] != null ? ' بتاريخ ${mDateTimeText(request['requestedAt'])}' : ''}',
-                ),
-              ],
-            ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          mInfoLine(
+            context,
+            isDark,
+            'طلبها',
+            '${mStr(request['requestedBy'], '—')}'
+                '${request['requestedAt'] != null ? ' بتاريخ ${mDateTimeText(request['requestedAt'])}' : ''}',
           ),
           if (mStr(request['reason']).isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -281,5 +303,55 @@ class _DateChangeRequestsScreenState extends State<DateChangeRequestsScreen> {
       ),
     );
   }
+  Widget _datePanel(
+    bool isDark, {
+    required String label,
+    required String value,
+    required Color color,
+    required IconData icon,
+    bool strong = false,
+  }) {
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isDark ? 0.14 : 0.08),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 15, color: color),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: color,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: textTheme.bodyMedium?.copyWith(
+              color: AppColors.classicText(isDark),
+              fontSize: 12.5,
+              fontWeight: strong ? FontWeight.w900 : FontWeight.w600,
+              height: 1.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
-

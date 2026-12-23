@@ -73,6 +73,16 @@ class _AddShiftScreenState extends State<AddShiftScreen> {
   bool get _isDark => ThemeService().isDarkMode;
   bool get isEdit => widget.currentShift != null;
 
+  /// شيفت يعبر منتصف الليل: النهاية أسبق من البداية. يُقبل كما
+  /// في الويب، مع تنبيه صريح لأن تجميع البصمة باليوم التقويمي
+  /// يجعل معالجة الليلي غير آمنة في الويب والتطبيق معًا.
+  bool get _isOvernight {
+    if (startTime == null || endTime == null) return false;
+    final start = startTime!.hour * 60 + startTime!.minute;
+    final end = endTime!.hour * 60 + endTime!.minute;
+    return end < start;
+  }
+
   /// لون نوع الشيفت — تعريف واحد من ألوان بلازور (DTO Colors):
   /// صباحى أخضر، مسائى برتقالي، عمل يومى أزرق — بالدرجة المناسبة للوضع
   Color shiftTypeColor(String? type) {
@@ -322,8 +332,11 @@ class _AddShiftScreenState extends State<AddShiftScreen> {
         final result = jsonDecode(res.body);
         if (result['success'] == true) {
           if (mounted) {
-            Navigator.pop(context);
-            _showSuccessDialog();
+            _showSuccessDialog(
+              warning: result['data'] is Map
+                  ? result['data']['warning']?.toString()
+                  : result['warning']?.toString(),
+            );
           }
         } else {
           _showErrorSnackBar(result['message'] ?? 'فشل الحفظ');
@@ -494,7 +507,7 @@ class _AddShiftScreenState extends State<AddShiftScreen> {
     });
   }
 
-  void _showSuccessDialog() {
+  void _showSuccessDialog({String? warning}) {
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -527,6 +540,22 @@ class _AddShiftScreenState extends State<AddShiftScreen> {
                   ),
             ),
             const SizedBox(height: 6),
+            if (warning != null && warning.isNotEmpty) ...[
+              Text(
+                warning,
+                textAlign: TextAlign.center,
+                style: Theme.of(dialogContext)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(
+                      color: _isDark
+                          ? AppColors.warningLight
+                          : AppColors.warning,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              const SizedBox(height: 8),
+            ],
             Text(
               'للموظف: ${widget.employeeName}',
               style: Theme.of(dialogContext).textTheme.bodyMedium?.copyWith(
@@ -537,7 +566,10 @@ class _AddShiftScreenState extends State<AddShiftScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
+                onPressed: () {
+                Navigator.pop(dialogContext);
+                Navigator.pop(context, true);
+              },
                 style: FilledButton.styleFrom(
                   backgroundColor: _isDark ? AppColors.gold : AppColors.navy,
                   foregroundColor: _isDark ? AppColors.navy : Colors.white,
@@ -651,6 +683,67 @@ class _AddShiftScreenState extends State<AddShiftScreen> {
                         accent: ThemeService().accentColor),
                     const SizedBox(height: 14),
                     _buildTimePickers(),
+                    const SizedBox(height: 8),
+                    Text(
+                      'الأوقات حرة تمامًا — شيفت يبدأ ظهرًا (12:00) '
+                      'يُدخل كما هو. النوع يملأ وقتًا افتراضيًا فقط.',
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodySmall
+                          ?.copyWith(
+                            color: AppColors.textSecondary(_isDark),
+                          ),
+                    ),
+                    if (_isOvernight) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: (_isDark
+                                  ? AppColors.warningLight
+                                  : AppColors.warning)
+                              .withValues(alpha: 0.12),
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.sm),
+                          border: Border.all(
+                            color: (_isDark
+                                    ? AppColors.warningLight
+                                    : AppColors.warning)
+                                .withValues(alpha: 0.5),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.nights_stay_rounded,
+                              size: 18,
+                              color: _isDark
+                                  ? AppColors.warningLight
+                                  : AppColors.warning,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'شيفت ليلي يعبر منتصف الليل — يُحفظ '
+                                'كما في الويب، لكن معالجة البصمة تجمّع '
+                                'باليوم التقويمي، فبصمة الخروج بعد '
+                                'منتصف الليل قد تُحسب لليوم التالي. '
+                                'راجع سجلاته يدويًا.',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color:
+                                          AppColors.textSecondary(_isDark),
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

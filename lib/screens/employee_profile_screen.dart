@@ -77,6 +77,11 @@ class _EmployeeProfileScreenState extends State<EmployeeProfileScreen> {
   /// وضع الثيم الحالي — كل سطح ولون في هذه الشاشة يُشتق منه
   bool get _isDark => ThemeService().isDarkMode;
 
+  // بوابة الراتب الأساسي: الأدمن أو frm_EmployeeBasicSalary:View
+  // فقط — بلا صلاحية تختفي بلاطة المرتب وقسم سجلّه ولا يُطلب أصلًا
+  // (الخادم يفرّغ القيمة ويرجع السجل فارغًا على أي حال).
+  bool get _canViewSalary => PermissionService().canViewEmployeeBasicSalary;
+
   @override
   void initState() {
     super.initState();
@@ -99,7 +104,9 @@ class _EmployeeProfileScreenState extends State<EmployeeProfileScreen> {
     try {
       final results = await Future.wait([
         _getJson('$baseUrl/api/employees/${widget.employeeId}'),
-        _getJson('$baseUrl/api/employees/${widget.employeeId}/salary-history'),
+        _canViewSalary
+            ? _getJson('$baseUrl/api/employees/${widget.employeeId}/salary-history')
+            : Future.value(<dynamic>[]),
         _getJson('$baseUrl/api/payroll/employee/${widget.employeeId}'),
         _getJson('$baseUrl/api/loans/statement/${widget.employeeId}'),
         _getJson('$baseUrl/api/shifts/employee/${widget.employeeId}'),
@@ -287,8 +294,10 @@ class _EmployeeProfileScreenState extends State<EmployeeProfileScreen> {
                       _buildHero(emp),
                       const SizedBox(height: 12),
                       _buildBasicData(emp),
-                      const SizedBox(height: 12),
-                      _buildSalaryHistory(),
+                      if (_canViewSalary) ...[
+                        const SizedBox(height: 12),
+                        _buildSalaryHistory(),
+                      ],
                       const SizedBox(height: 12),
                       _buildPayrolls(),
                       const SizedBox(height: 12),
@@ -729,7 +738,8 @@ class _EmployeeProfileScreenState extends State<EmployeeProfileScreen> {
       (Icons.event_available_rounded, 'تاريخ التعيين', _fmtDate(emp['HireDate']), false),
       (Icons.event_busy_rounded, 'تاريخ الانتهاء', _fmtDate(emp['EndDate']), false),
       (Icons.info_rounded, 'الحالة', emp['Status']?.toString() ?? '—', false),
-      (Icons.payments_rounded, 'المرتب الحالي', _fmtMoney(emp['CurrentSalaryBase']), false),
+      if (_canViewSalary)
+        (Icons.payments_rounded, 'المرتب الحالي', _fmtMoney(emp['CurrentSalaryBase']), false),
       (Icons.fingerprint_rounded, 'معفى من البصمة', emp['IsPermanentlyExempt'] == true ? 'نعم' : 'لا', false),
       (Icons.email_rounded, 'البريد', emp['EmailAddress']?.toString() ?? '—', false),
       (Icons.phone_rounded, 'الموبايل', emp['MobilePhone']?.toString() ?? '—', false),

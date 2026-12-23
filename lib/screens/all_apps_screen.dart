@@ -7,12 +7,25 @@ import '../services/design_tokens.dart';
 import '../services/permission_service.dart';
 import '../widgets/design_kit.dart';
 import 'reports/crm_dashboard_screen.dart';
+import 'reports/party_statement_screen.dart';
 import 'products_screen.dart';
 import 'price_list_screen.dart';
 import 'quotations_screen.dart';
 import 'job_orders_screen.dart';
+import 'manufacturing/manufacturing_plans_screen.dart';
+import 'manufacturing/stage_management_screen.dart';
+import 'manufacturing/production_dashboard_screen.dart';
+import 'manufacturing/factory_reports_screen.dart';
+import 'crm/crm_calendar_screen.dart';
+import 'crm/crm_client_file_screen.dart';
+import 'crm/crm_interaction_log_screen.dart';
+import 'crm/crm_reports_screen.dart';
+import 'manufacturing/stage_follow_screen.dart';
+import 'job_order/execution_orders_screen.dart';
+import 'job_spec/job_spec_search_screen.dart';
 import 'factory_purchases_screen.dart';
 import 'delivery_tracking_screen.dart';
+import 'maintenance/maintenance_orders_screen.dart';
 import 'purchase_receipts_screen.dart';
 import 'additional_charges_screen.dart';
 import 'customer_care_screen.dart';
@@ -56,11 +69,35 @@ class _AllAppsScreenState extends State<AllAppsScreen> {
     if (formName == FormNames.jobOrders) {
       return permissions.canViewJobOrders;
     }
+    if (formName == FormNames.productionPlans) {
+      return permissions.canViewManufacturingPlans;
+    }
+    if (formName == FormNames.stageFollow) {
+      return permissions.canViewStageFollow;
+    }
+    if (formName == FormNames.jobSpec) {
+      return permissions.canViewJobSpec;
+    }
+    if (formName == FormNames.executionOrders) {
+      return permissions.canViewExecutionOrders;
+    }
+    if (formName == FormNames.productionDashboard) {
+      return permissions.canViewProductionDashboard;
+    }
+    if (formName == FormNames.factoryReports) {
+      return permissions.canViewFactoryReports;
+    }
+    if (formName == FormNames.stageManagement) {
+      return permissions.canManageStages;
+    }
     if (formName == FormNames.supplierInvoices) {
       return permissions.canViewFactoryPurchases;
     }
     if (formName == FormNames.invoiceDeliveryStatus) {
       return permissions.canViewDelivery;
+    }
+    if (formName == FormNames.deliveryMaintenance) {
+      return permissions.canViewMaintenance;
     }
     if (formName == FormNames.purchaseReceiptStatus) {
       return permissions.canViewPurchaseReceipts;
@@ -77,6 +114,22 @@ class _AllAppsScreenState extends State<AllAppsScreen> {
     }
     if (formName == FormNames.commissions) {
       return permissions.canViewCommissions;
+    }
+    // كشف الحساب: الأدوار وحدها كما في بلازور، لا المطالبة.
+    if (formName == FormNames.reportCustomerBalance) {
+      return permissions.canViewPartyStatement;
+    }
+    if (formName == FormNames.crmReports) {
+      return permissions.canViewCrmReports;
+    }
+    if (formName == FormNames.myCalendar) {
+      return permissions.canViewMyCalendar;
+    }
+    if (formName == FormNames.interactionsLog) {
+      return permissions.canViewInteractionLog;
+    }
+    if (formName == FormNames.clientCard) {
+      return permissions.canViewClientFile;
     }
     return permissions.canView(formName) || permissions.canAdd(formName);
   }
@@ -284,6 +337,22 @@ class _AllAppsScreenState extends State<AllAppsScreen> {
         screen = CrmDashboardScreen(
             userId: widget.userId, username: widget.username);
         break;
+      case FormNames.crmReports:
+        screen = CrmReportsScreen(
+            userId: widget.userId, username: widget.username);
+        break;
+      case FormNames.myCalendar:
+        screen = CrmCalendarScreen(
+            userId: widget.userId, username: widget.username);
+        break;
+      case FormNames.interactionsLog:
+        screen = CrmInteractionLogScreen(
+            userId: widget.userId, username: widget.username);
+        break;
+      case FormNames.clientCard:
+        screen = CrmClientFileScreen(
+            userId: widget.userId, username: widget.username);
+        break;
       case FormNames.salesPipeline:
         screen = OpportunitiesScreen(
             userId: widget.userId, username: widget.username);
@@ -314,12 +383,44 @@ class _AllAppsScreenState extends State<AllAppsScreen> {
         screen =
             JobOrdersScreen(userId: widget.userId, username: widget.username);
         break;
+      case FormNames.productionPlans:
+        screen = ManufacturingPlansScreen(
+            userId: widget.userId, username: widget.username);
+        break;
+      case FormNames.stageFollow:
+        screen = StageFollowScreen(
+            userId: widget.userId, username: widget.username);
+        break;
+      case FormNames.jobSpec:
+        screen = JobSpecSearchScreen(
+            userId: widget.userId, username: widget.username);
+        break;
+      case FormNames.executionOrders:
+        screen = ExecutionOrdersScreen(
+            userId: widget.userId, username: widget.username);
+        break;
+      case FormNames.productionDashboard:
+        screen = ProductionDashboardScreen(
+            userId: widget.userId, username: widget.username);
+        break;
+      case FormNames.factoryReports:
+        screen = FactoryReportsScreen(
+            userId: widget.userId, username: widget.username);
+        break;
+      case FormNames.stageManagement:
+        screen = StageManagementScreen(
+            userId: widget.userId, username: widget.username);
+        break;
       case FormNames.supplierInvoices:
         screen = FactoryPurchasesScreen(
             userId: widget.userId, username: widget.username);
         break;
       case FormNames.invoiceDeliveryStatus:
         screen = DeliveryTrackingScreen(
+            userId: widget.userId, username: widget.username);
+        break;
+      case FormNames.deliveryMaintenance:
+        screen = MaintenanceOrdersScreen(
             userId: widget.userId, username: widget.username);
         break;
       case FormNames.purchaseReceiptStatus:
@@ -369,6 +470,9 @@ class _AllAppsScreenState extends State<AllAppsScreen> {
 
       // --- تقارير ---
       case FormNames.reportCustomerBalance:
+        screen = PartyStatementScreen(
+            userId: widget.userId, username: widget.username);
+        break;
       case FormNames.reportExpenses:
         screen =
             ReportsScreen(userId: widget.userId, username: widget.username);

@@ -1,0 +1,1909 @@
+import 'dart:io';
+
+import 'package:excel/excel.dart' as excel;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../services/app_colors.dart';
+import '../../services/design_tokens.dart';
+import '../../services/factory_reports_service.dart';
+import '../../services/permission_service.dart';
+import '../../widgets/app_drawer.dart';
+import '../../widgets/design_kit.dart';
+import '../maintenance/maintenance_orders_screen.dart';
+import '../invoice/invoice_details_screen.dart';
+import 'manufacturing_common.dart';
+import 'plan_detail_screen.dart';
+import 'stage_follow_screen.dart';
+
+/// مركز تقارير المصنع — لوحة مدير المصنع وسبعة تقارير كما في
+/// بلازور: كل رقم يفتح تقريره مفلترًا، وكل تقرير بفلاتره
+/// وتصديره وطباعته. البوابات وحجب المبالغ على الخادم؛ ما لا
+/// يملكه المستخدم لا يصل الشاشة أصلًا، والتصدير والطباعة من
+/// نفس البيانات المحجوبة التي وصلت.
+class FactoryReportsScreen extends StatefulWidget {
+  final int userId;
+  final String username;
+
+  /// لقطة ثابتة للاختبارات الذهبية فقط بدل الجلب من الشبكة.
+  final Map<String, dynamic>? debugSnapshot;
+
+  const FactoryReportsScreen({
+    super.key,
+    required this.userId,
+    required this.username,
+    this.debugSnapshot,
+  });
+
+  @override
+  State<FactoryReportsScreen> createState() => _FactoryReportsScreenState();
+}
+
+class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
+  final FactoryReportsService _service = FactoryReportsService();
+  final TextEditingController _search = TextEditingController();
+  final ScrollController _scroll = ScrollController();
+  final GlobalKey _detailKey = GlobalKey();
+
+  Map<String, dynamic>? _center;
+  bool _loading = true;
+  String? _error;
+  bool _exporting = false;
+
+  String _preset = 'month';
+  DateTime _from = DateTime(DateTime.now().year, DateTime.now().month, 1);
+  DateTime _to = DateTime.now();
+  String? _selectedKey;
+  String? _dept;
+  String? _responsible;
+  String? _status;
+
+  bool get _isDark => Theme.of(context).brightness == Brightness.dark;
+  bool get _isDebug => widget.debugSnapshot != null;
+
+  List<Map<String, dynamic>> get _reports => mList(_center?['reports']);
+
+  Map<String, dynamic>? get _selected {
+    for (final report in _reports) {
+      if (mStr(report['key']) == _selectedKey) return report;
+    }
+    return _reports.isEmpty ? null : _reports.first;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final snapshot = widget.debugSnapshot;
+    if (snapshot != null) {
+      _center = mMap(snapshot['center']);
+      _preset = mStr(snapshot['preset'], 'month');
+      _from = mDateTime(snapshot['from']) ?? _from;
+      _to = mDateTime(snapshot['to']) ?? _to;
+      _selectedKey = mStr(snapshot['selectedKey']).isEmpty
+          ? null
+          : mStr(snapshot['selectedKey']);
+      _status = mStr(snapshot['status']).isEmpty
+          ? null
+          : mStr(snapshot['status']);
+      _loading = false;
+    } else {
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({bool scrollToDetail = false}) async {
+    if (_isDebug) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final center = await _service.getCenter(
+        from: mApiDate(_from),
+        to: mApiDate(_to),
+        dept: _dept,
+        responsible: _responsible,
+        status: _status,
+        search: _search.text.trim().isEmpty ? null : _search.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _center = center;
+        _loading = false;
+        if (_selectedKey != null &&
+            !_reports.any((r) => mStr(r['key']) == _selectedKey)) {
+          _selectedKey = null;
+        }
+      });
+      if (scrollToDetail) _scrollToDetail();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  void _scrollToDetail() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _detailKey.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 350),
+          alignment: 0.02,
+        );
+      }
+    });
+  }
+
+  void _applyPreset(String preset) {
+    final now = DateTime.now();
+    setState(() {
+      _preset = preset;
+      switch (preset) {
+        case 'today':
+          _from = DateTime(now.year, now.month, now.day);
+          _to = now;
+        case 'week':
+          _from = now.subtract(const Duration(days: 6));
+          _to = now;
+        case 'month':
+          _from = DateTime(now.year, now.month, 1);
+          _to = now;
+      }
+    });
+    if (preset != 'custom') _load();
+  }
+
+  /// فتح تقرير من بطاقة: يمسح فلاتر التقرير كما في بلازور.
+  void _openReport(String key) {
+    setState(() {
+      _selectedKey = key;
+      _dept = null;
+      _responsible = null;
+      _status = null;
+      _search.clear();
+    });
+    _load(scrollToDetail: true);
+  }
+
+  /// فتح تقرير من مؤشر أو قرار: حالة مضبوطة والفترة كما هي.
+  void _openReportFiltered(String key, String? status) {
+    setState(() {
+      _selectedKey = key;
+      _status = status;
+      _dept = null;
+      _responsible = null;
+      _search.clear();
+    });
+    _load(scrollToDetail: true);
+  }
+
+  void _clearFilters() {
+    setState(() {
+      _dept = null;
+      _responsible = null;
+      _status = null;
+      _search.clear();
+    });
+    _load();
+  }
+
+  Future<void> _openLink(Map<String, dynamic> link) async {
+    final kind = mStr(link['kind']);
+    final planId = mInt(link['planId']);
+    switch (kind) {
+      case 'plan':
+      case 'maintenancePlan':
+        if (planId <= 0) {
+          mSnack(context, 'لا خطة إنتاج لهذا الأمر بعد');
+          return;
+        }
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PlanDetailScreen(
+              planId: planId,
+              userId: widget.userId,
+              username: widget.username,
+            ),
+          ),
+        );
+      case 'stageFollow':
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => StageFollowScreen(
+              userId: widget.userId,
+              username: widget.username,
+            ),
+          ),
+        );
+      case 'maintenance':
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => MaintenanceOrdersScreen(
+              userId: widget.userId,
+              username: widget.username,
+            ),
+          ),
+        );
+      case 'invoice':
+        final transactionId = mInt(link['transactionId']);
+        if (transactionId <= 0) return;
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => InvoiceDetailsScreen(
+              transactionId: transactionId,
+              username: widget.username,
+            ),
+          ),
+        );
+      case 'materialStock':
+      case 'materialIssues':
+        mSnack(context, 'شاشة خامات المصنع غير متاحة بعد في التطبيق');
+      default:
+        break;
+    }
+    if (mounted && !_isDebug) _load();
+  }
+
+  // ═══ تصدير وطباعة من نفس DTO المحجوب ═══
+
+  List<String> _cellsOf(Map<String, dynamic> row) =>
+      (row['cells'] is List ? row['cells'] as List : const [])
+          .map((c) => mStr(c, '—'))
+          .toList();
+
+  List<String> _columnsOf(Map<String, dynamic> report) =>
+      (report['columns'] is List ? report['columns'] as List : const [])
+          .map((c) => mStr(c))
+          .toList();
+
+  Future<void> _exportExcel(Map<String, dynamic> report) async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final book = excel.Excel.createExcel();
+      final title = mStr(report['title'], 'تقرير المصنع');
+      final sheetName = title.length > 31 ? title.substring(0, 31) : title;
+      final sheet = book[sheetName];
+      sheet.appendRow([excel.TextCellValue(title)]);
+      sheet.appendRow([
+        excel.TextCellValue(
+          'الفترة ${mDate(mApiDate(_from))} — ${mDate(mApiDate(_to))}'
+          ' · ${mStr(report['indicator'])}',
+        ),
+      ]);
+      sheet.appendRow(
+        _columnsOf(report).map(excel.TextCellValue.new).toList(),
+      );
+      for (final row in mList(report['rows'])) {
+        sheet.appendRow(_cellsOf(row).map(excel.TextCellValue.new).toList());
+      }
+      final bytes = book.save();
+      if (bytes == null) throw Exception('تعذر إنشاء ملف التصدير');
+      final dir = await getTemporaryDirectory();
+      final stamp = mApiDate(DateTime.now()).replaceAll('-', '');
+      final file = File('${dir.path}/تقرير-$title-$stamp.xlsx');
+      await file.writeAsBytes(bytes);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile(
+              file.path,
+              mimeType:
+                  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ),
+          ],
+          text: title,
+        ),
+      );
+    } catch (e) {
+      if (mounted) mSnack(context, 'تعذر تصدير التقرير: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Future<void> _printReport(Map<String, dynamic> report) async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final regularData =
+          await rootBundle.load('assets/fonts/Cairo-Regular.ttf');
+      final boldData = await rootBundle.load('assets/fonts/Cairo-Bold.ttf');
+      final regular = pw.Font.ttf(regularData);
+      final bold = pw.Font.ttf(boldData);
+      final title = mStr(report['title'], 'تقرير المصنع');
+      final columns = _columnsOf(report);
+      final rows = mList(report['rows']).map(_cellsOf).toList();
+      final doc = pw.Document();
+      doc.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4.landscape,
+          textDirection: pw.TextDirection.rtl,
+          theme: pw.ThemeData.withFont(base: regular, bold: bold),
+          build: (_) => [
+            pw.Text(
+              title,
+              style: pw.TextStyle(font: bold, fontSize: 17),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Text(
+              'الفترة ${mDate(mApiDate(_from))} — ${mDate(mApiDate(_to))}'
+              ' · ${mStr(report['indicator'])}',
+              style: const pw.TextStyle(fontSize: 10),
+            ),
+            pw.SizedBox(height: 10),
+            pw.TableHelper.fromTextArray(
+              headers: columns,
+              data: rows,
+              headerStyle: pw.TextStyle(font: bold, fontSize: 8.5),
+              cellStyle: const pw.TextStyle(fontSize: 8.5),
+              cellAlignment: pw.Alignment.centerRight,
+              headerAlignment: pw.Alignment.centerRight,
+            ),
+          ],
+        ),
+      );
+      await Printing.layoutPdf(onLayout: (_) => doc.save(), name: title);
+    } catch (e) {
+      if (mounted) mSnack(context, 'تعذر طباعة التقرير: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  // ═══ البناء ═══
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = _isDark;
+    return Scaffold(
+      drawer: buildAppDrawer(currentRoute: FormNames.factoryReports),
+      backgroundColor: AppColors.classicBg(isDark),
+      appBar: mAppBar(
+        context,
+        title: 'مركز تقارير المصنع',
+        drawer: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: 'تحديث',
+            onPressed: _load,
+          ),
+        ],
+      ),
+      body: _loading && _center == null
+          ? const AppLoading(message: 'جارٍ تحميل مركز تقارير المصنع…')
+          : _error != null && _center == null
+              ? AppError(message: _error!, onRetry: _load)
+              : RefreshIndicator(
+                  color: AppColors.classicGold(isDark),
+                  onRefresh: _load,
+                  child: ListView(
+                    controller: _scroll,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                    children: _content(context),
+                  ),
+                ),
+    );
+  }
+
+  List<Widget> _content(BuildContext context) {
+    final isDark = _isDark;
+    final center = _center ?? const <String, dynamic>{};
+    final showDashboard = mBool(center['showDashboard']);
+    return [
+      mAnchor(
+        context,
+        icon: Icons.bar_chart_rounded,
+        title: 'مركز تقارير المصنع',
+        subtitle: 'لوحة مدير المصنع وسبعة تقارير — كل رقم يفتح '
+            'تقريره مفلترًا، وكل تقرير بفلاتره وتصديره وطباعته.',
+      ),
+      const SizedBox(height: 12),
+      _periodCard(context),
+      if (_loading) ...[
+        const SizedBox(height: 10),
+        LinearProgressIndicator(color: AppColors.classicGold(isDark)),
+      ],
+      if (showDashboard) ...[
+        const SizedBox(height: 16),
+        _sectionHead(context, 'لوحة مدير المصنع', Icons.dashboard_rounded),
+        const SizedBox(height: 10),
+        _kpiGrid(context, center),
+        const SizedBox(height: 12),
+        _pulseCard(context, center),
+        const SizedBox(height: 12),
+        _heatCard(context, center),
+        const SizedBox(height: 12),
+        _ganttCard(context, center),
+        const SizedBox(height: 12),
+        _decisionsCard(context, center),
+      ],
+      const SizedBox(height: 16),
+      _sectionHead(
+        context,
+        _reports.length >= 7 ? 'التقارير السبعة' : 'التقارير المتاحة',
+        Icons.assessment_rounded,
+        trailing: '${_reports.length} تقرير',
+      ),
+      const SizedBox(height: 10),
+      if (_reports.isEmpty)
+        const AppEmpty(
+          message: 'لا تقارير متاحة لصلاحيتك',
+          hint: 'مركز تقارير المصنع ببوابات الأدوار وصلاحية الشاشة',
+          icon: Icons.lock_rounded,
+        )
+      else
+        for (final report in _reports) ...[
+          _reportCard(context, report),
+          const SizedBox(height: 10),
+        ],
+      _permissionsCard(context),
+      if (_selected != null) ...[
+        const SizedBox(height: 16),
+        _detailCard(context, _selected!),
+      ],
+    ];
+  }
+
+  Widget _sectionHead(
+    BuildContext context,
+    String title,
+    IconData icon, {
+    String? trailing,
+  }) {
+    final isDark = _isDark;
+    return Row(
+      children: [
+        Icon(icon, size: 19, color: AppColors.classicGold(isDark)),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: AppColors.classicText(isDark),
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15.5,
+                ),
+          ),
+        ),
+        if (trailing != null)
+          Text(
+            trailing,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppColors.classicText2(isDark),
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+      ],
+    );
+  }
+
+  Widget _card(BuildContext context, Widget child) {
+    final isDark = _isDark;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.classicCard(isDark),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.classicBorder(isDark)),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _periodCard(BuildContext context) {
+    return _card(
+      context,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final option in const [
+                ('today', 'اليوم', Icons.today_rounded),
+                ('week', 'هذا الأسبوع', Icons.date_range_rounded),
+                ('month', 'هذا الشهر', Icons.calendar_month_rounded),
+                ('custom', 'فترة مخصصة', Icons.tune_rounded),
+              ])
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 190),
+                  child: MChip(
+                    label: option.$2,
+                    icon: option.$3,
+                    active: _preset == option.$1,
+                    onTap: () => _applyPreset(option.$1),
+                  ),
+                ),
+            ],
+          ),
+          if (_preset == 'custom') ...[
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: MDateField(
+                    label: 'من تاريخ',
+                    value: _from,
+                    onChanged: (d) {
+                      if (d != null) setState(() => _from = d);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: MDateField(
+                    label: 'إلى تاريخ',
+                    value: _to,
+                    onChanged: (d) {
+                      if (d != null) setState(() => _to = d);
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            MActionButton(
+              label: 'تطبيق الفترة',
+              icon: Icons.check_rounded,
+              color: AppColors.classicGold(_isDark),
+              onTap: _load,
+            ),
+          ],
+          const SizedBox(height: 8),
+          Text(
+            'الفترة: ${mDate(mApiDate(_from))} — ${mDate(mApiDate(_to))}',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppColors.classicText2(_isDark),
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _toneColor(String tone) {
+    final isDark = _isDark;
+    return switch (tone) {
+      'red' => AppColors.classicError(isDark),
+      'warn' || 'orange' => AppColors.classicWarning(isDark),
+      'teal' => AppCharts.series(6, isDark: isDark),
+      'purple' => AppCharts.series(4, isDark: isDark),
+      'navy' => AppColors.navy,
+      'gold' => AppColors.classicGold(isDark),
+      _ => AppColors.classicGold(isDark),
+    };
+  }
+
+  Widget _kpiGrid(BuildContext context, Map<String, dynamic> center) {
+    final tiles = <(String, int, Map<String, dynamic>, IconData, Color, String, String?)>[
+      (
+        'خطط متأخرة عن التسليم',
+        mInt(center['latePlans']),
+        mMap(center['lateKpi']),
+        Icons.schedule_rounded,
+        AppColors.classicError(_isDark),
+        'delays',
+        'متأخر',
+      ),
+      (
+        'بانتظار اعتماد',
+        mInt(center['pendingApprovals']),
+        mMap(center['pendingKpi']),
+        Icons.hourglass_top_rounded,
+        AppColors.classicWarning(_isDark),
+        'stages',
+        'بانتظار الاعتماد',
+      ),
+      (
+        'تسليمات هذا الأسبوع',
+        mInt(center['deliveriesThisWeek']),
+        mMap(center['deliveriesKpi']),
+        Icons.local_shipping_rounded,
+        AppCharts.series(6, isDark: _isDark),
+        'delays',
+        'يستحق خلال أسبوع',
+      ),
+      (
+        'عينات متأخرة',
+        mInt(center['lateSamples']),
+        mMap(center['samplesKpi']),
+        Icons.science_rounded,
+        AppCharts.series(4, isDark: _isDark),
+        'samples',
+        null,
+      ),
+    ];
+    return GridView.count(
+      crossAxisCount: 2,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 10,
+      crossAxisSpacing: 10,
+      childAspectRatio: 1.28,
+      children: [
+        for (final tile in tiles)
+          _kpiTile(
+            context,
+            label: tile.$1,
+            count: tile.$2,
+            kpi: tile.$3,
+            icon: tile.$4,
+            color: tile.$5,
+            onTap: () => _openReportFiltered(tile.$6, tile.$7),
+          ),
+      ],
+    );
+  }
+
+  Widget _kpiTile(
+    BuildContext context, {
+    required String label,
+    required int count,
+    required Map<String, dynamic> kpi,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    final isDark = _isDark;
+    final spark = (kpi['spark'] is List ? kpi['spark'] as List : const [])
+        .map(mInt)
+        .toList();
+    final maxSpark = spark.fold<int>(0, (a, b) => a > b ? a : b);
+    return Material(
+      color: AppColors.classicCard(isDark),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            border: Border.all(color: AppColors.classicBorder(isDark)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 17, color: color),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                            color: AppColors.classicText2(isDark),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    '$count',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                          color: AppColors.classicText(isDark),
+                          fontWeight: FontWeight.w900,
+                          fontSize: 26,
+                          height: 1.1,
+                        ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: Text(
+                        mStr(kpi['chip']),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: color,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 10.5,
+                            ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(
+                mStr(kpi['sub']),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.classicText2(isDark),
+                      fontSize: 11,
+                      height: 1.35,
+                    ),
+              ),
+              const Spacer(),
+              SizedBox(
+                height: 22,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (final value in spark)
+                      Expanded(
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 1),
+                          height: maxSpark == 0
+                              ? 3
+                              : 3 + (value / maxSpark) * 19,
+                          decoration: BoxDecoration(
+                            color: color.withValues(
+                              alpha: value == 0 ? 0.25 : 0.85,
+                            ),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pulseCard(BuildContext context, Map<String, dynamic> center) {
+    final isDark = _isDark;
+    final pulse = mList(center['pulse']);
+    final maxValue = pulse.fold<int>(
+      0,
+      (a, p) => [a, mInt(p['started']), mInt(p['completed'])]
+          .reduce((x, y) => x > y ? x : y),
+    );
+    return _card(
+      context,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sectionHead(context, 'نبض الإنتاج — آخر 14 يومًا', Icons.monitor_heart_rounded),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              _legendDot(context, AppCharts.series(6, isDark: isDark), 'بدأت'),
+              const SizedBox(width: 14),
+              _legendDot(context, AppColors.classicGold(isDark), 'اكتملت'),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (maxValue == 0)
+            Text(
+              'لا مراحل بدأت أو اكتملت في آخر 14 يومًا.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: AppColors.classicText2(isDark),
+                  ),
+            )
+          else
+            SizedBox(
+              height: 92,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (final day in pulse)
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              _pulseBar(
+                                mInt(day['started']),
+                                maxValue,
+                                AppCharts.series(6, isDark: isDark),
+                                mBool(day['isToday']),
+                              ),
+                              const SizedBox(width: 2),
+                              _pulseBar(
+                                mInt(day['completed']),
+                                maxValue,
+                                AppColors.classicGold(isDark),
+                                mBool(day['isToday']),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            mBool(day['isToday'])
+                                ? 'اليوم'
+                                : '${mDateTime(day['date'])?.day ?? ''}',
+                            maxLines: 1,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  color: mBool(day['isToday'])
+                                      ? AppColors.classicGold(isDark)
+                                      : AppColors.classicHint(isDark),
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pulseBar(int value, int maxValue, Color color, bool today) {
+    return Container(
+      width: 6,
+      height: maxValue == 0 ? 3 : 3 + (value / maxValue) * 58,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: value == 0 ? 0.22 : 0.9),
+        borderRadius: BorderRadius.circular(2),
+        border: today
+            ? Border.all(color: AppColors.classicGold(_isDark), width: 0.8)
+            : null,
+      ),
+    );
+  }
+
+  Widget _legendDot(BuildContext context, Color color, String label) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: AppColors.classicText2(_isDark),
+                fontWeight: FontWeight.w700,
+                fontSize: 11.5,
+              ),
+        ),
+      ],
+    );
+  }
+
+  Widget _heatCard(BuildContext context, Map<String, dynamic> center) {
+    final isDark = _isDark;
+    final heat = mList(center['heat']);
+    return _card(
+      context,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sectionHead(
+            context,
+            'عبء الأقسام',
+            Icons.grid_view_rounded,
+            trailing: mStr(center['heatBusiest']),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'أعلى تزامن يومي في كل أسبوع من الأسابيع الأربعة القادمة',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppColors.classicText2(isDark),
+                ),
+          ),
+          const SizedBox(height: 12),
+          if (heat.isEmpty)
+            Text(
+              'لا مراحل مخططة في الأسابيع الأربعة القادمة.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: AppColors.classicText2(isDark),
+                  ),
+            )
+          else ...[
+            Row(
+              children: [
+                const SizedBox(width: 86),
+                for (var w = 1; w <= 4; w++)
+                  Expanded(
+                    child: Text(
+                      'أسبوع $w',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: AppColors.classicHint(isDark),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 10.5,
+                          ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            for (final row in heat) ...[
+              Row(
+                children: [
+                  SizedBox(
+                    width: 86,
+                    child: Text(
+                      mStr(row['dept']),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                            color: AppColors.classicText(isDark),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ),
+                  for (var i = 0; i < 4; i++)
+                    Expanded(
+                      child: _heatCell(
+                        context,
+                        count: (row['counts'] is List &&
+                                (row['counts'] as List).length > i)
+                            ? mInt((row['counts'] as List)[i])
+                            : 0,
+                        percent: (row['percents'] is List &&
+                                (row['percents'] as List).length > i)
+                            ? mInt((row['percents'] as List)[i])
+                            : 0,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _heatCell(BuildContext context, {required int count, required int percent}) {
+    final isDark = _isDark;
+    final color = percent >= 80
+        ? AppColors.classicError(isDark)
+        : percent >= 55
+            ? AppColors.classicWarning(isDark)
+            : percent >= 30
+                ? AppColors.classicGold(isDark)
+                : AppCharts.series(6, isDark: isDark);
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 3),
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: count == 0 ? 0.06 : 0.16),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        children: [
+          Text(
+            '$count',
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: AppColors.classicText(isDark),
+                  fontWeight: FontWeight.w900,
+                  fontSize: 13,
+                ),
+          ),
+          Text(
+            '$percent%',
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 9.5,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _ganttCard(BuildContext context, Map<String, dynamic> center) {
+    final isDark = _isDark;
+    final gantt = mList(center['gantt']);
+    final weekDays = (center['weekDays'] is List
+            ? center['weekDays'] as List
+            : const [])
+        .map((d) => mStr(d))
+        .toList();
+    return _card(
+      context,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sectionHead(
+            context,
+            'خط الأسبوع — مراحل وتسليمات',
+            Icons.view_timeline_rounded,
+            trailing: mStr(center['weekLabel']),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (final day in weekDays)
+                Expanded(
+                  child: Text(
+                    day,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: AppColors.classicHint(isDark),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 10,
+                        ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (gantt.isEmpty)
+            Text(
+              'لا مراحل في خط هذا الأسبوع.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: AppColors.classicText2(isDark),
+                  ),
+            )
+          else
+            for (final row in gantt) ...[
+              Material(
+                color: AppColors.classicInner(isDark),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                child: InkWell(
+                  onTap: () => _openLink(mMap(row['link'])),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${mStr(row['client'])} · ${mStr(row['orderCode'])}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelLarge
+                                    ?.copyWith(
+                                      color: AppColors.classicText(isDark),
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                mStr(row['label']),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(
+                                      color: _toneColor(mStr(row['tone'])),
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 10.5,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 7),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final width = constraints.maxWidth;
+                            final start = (mNum(row['startPct']) / 100) * width;
+                            final barWidth =
+                                (mNum(row['widthPct']) / 100) * width;
+                            final todayX =
+                                (mNum(center['todayPct']) / 100) * width;
+                            return SizedBox(
+                              height: 14,
+                              child: Stack(
+                                children: [
+                                  Positioned.fill(
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        color: AppColors.classicCard(isDark),
+                                        borderRadius:
+                                            BorderRadius.circular(4),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    right: start,
+                                    width: barWidth.clamp(12, width),
+                                    top: 2,
+                                    bottom: 2,
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        color: _toneColor(mStr(row['tone'])),
+                                        borderRadius:
+                                            BorderRadius.circular(4),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    right: todayX,
+                                    top: 0,
+                                    bottom: 0,
+                                    child: Container(
+                                      width: 2,
+                                      color: AppColors.classicGold(isDark),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+        ],
+      ),
+    );
+  }
+
+  Widget _decisionsCard(BuildContext context, Map<String, dynamic> center) {
+    final isDark = _isDark;
+    final decisions = mList(center['decisions']);
+    return _card(
+      context,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sectionHead(context, 'يحتاج قرارًا اليوم', Icons.campaign_rounded),
+          const SizedBox(height: 10),
+          if (decisions.isEmpty)
+            Row(
+              children: [
+                Icon(
+                  Icons.verified_rounded,
+                  color: AppColors.classicSuccess(isDark),
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'لا تنبيهات عاجلة اليوم — الإنتاج في مساره.',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: AppColors.classicText(isDark),
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+              ],
+            )
+          else
+            for (final decision in decisions) ...[
+              Material(
+                color: AppColors.classicInner(isDark),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                child: InkWell(
+                  onTap: () => _openReportFiltered(
+                    mStr(decision['reportKey']),
+                    mStr(decision['status']).isEmpty
+                        ? null
+                        : mStr(decision['status']),
+                  ),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          mStr(decision['tone']) == 'red'
+                              ? Icons.warning_amber_rounded
+                              : mStr(decision['tone']) == 'teal'
+                                  ? Icons.bar_chart_rounded
+                                  : Icons.schedule_rounded,
+                          color: _toneColor(mStr(decision['tone'])),
+                          size: 21,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                mStr(decision['title']),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(
+                                      color: AppColors.classicText(isDark),
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13.5,
+                                      height: 1.4,
+                                    ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                mStr(decision['detail']),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: AppColors.classicText2(isDark),
+                                      height: 1.45,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        StatusBadge(
+                          label: mStr(decision['chip']),
+                          color: _toneColor(mStr(decision['tone'])),
+                          icon: Icons.flag_rounded,
+                          small: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+        ],
+      ),
+    );
+  }
+
+  (IconData, Color) _reportStyle(String key) {
+    final isDark = _isDark;
+    return switch (key) {
+      'stages' => (Icons.bar_chart_rounded, AppColors.classicGold(isDark)),
+      'delays' => (Icons.schedule_rounded, AppColors.classicError(isDark)),
+      'load' => (Icons.layers_rounded, AppCharts.series(6, isDark: isDark)),
+      'maintenance' => (Icons.build_rounded, AppColors.classicWarning(isDark)),
+      'materials' => (Icons.inventory_2_rounded, AppCharts.series(6, isDark: isDark)),
+      'samples' => (Icons.science_rounded, AppCharts.series(4, isDark: isDark)),
+      'profit' => (Icons.payments_rounded, AppColors.classicGold(isDark)),
+      _ => (Icons.assessment_rounded, AppColors.classicGold(isDark)),
+    };
+  }
+
+  Widget _reportCard(BuildContext context, Map<String, dynamic> report) {
+    final isDark = _isDark;
+    final key = mStr(report['key']);
+    final (icon, color) = _reportStyle(key);
+    final selected = _selected != null && mStr(_selected!['key']) == key;
+    return Material(
+      color: AppColors.classicCard(isDark),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      child: InkWell(
+        onTap: () => _openReport(key),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            border: Border.all(
+              color: selected
+                  ? AppColors.classicGold(isDark).withValues(alpha: 0.65)
+                  : AppColors.classicBorder(isDark),
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    ),
+                    child: Icon(icon, color: color, size: 21),
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          mStr(report['title']),
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(
+                                color: AppColors.classicText(isDark),
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                              ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          mStr(report['description']),
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(
+                                color: AppColors.classicText2(isDark),
+                                height: 1.45,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (mBool(report['restricted']))
+                    StatusBadge(
+                      label: 'مقيد الصلاحية',
+                      color: AppColors.classicWarning(isDark),
+                      icon: Icons.lock_rounded,
+                      small: true,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _miniVisual(context, report),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      mStr(report['indicator']),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppColors.classicText(isDark),
+                            fontWeight: FontWeight.w700,
+                            height: 1.4,
+                          ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'فتح التقرير',
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: AppColors.classicGold(isDark),
+                          fontWeight: FontWeight.w900,
+                          fontSize: 12.5,
+                        ),
+                  ),
+                  Icon(
+                    Icons.chevron_left_rounded,
+                    color: AppColors.classicGold(isDark),
+                    size: 19,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _miniVisual(BuildContext context, Map<String, dynamic> report) {
+    final isDark = _isDark;
+    switch (mStr(report['miniKind'])) {
+      case 'bars':
+        final bars = mList(report['bars']);
+        if (bars.isEmpty) return _miniEmpty(context);
+        final maxValue = bars.fold<double>(
+          0,
+          (a, b) => a > mNum(b['value']) ? a : mNum(b['value']),
+        );
+        return Column(
+          children: [
+            for (final bar in bars.take(5)) ...[
+              Row(
+                children: [
+                  SizedBox(
+                    width: 104,
+                    child: Text(
+                      mStr(bar['display'], mStr(bar['label'])),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: AppColors.classicText2(isDark),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 10.5,
+                          ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: maxValue == 0
+                            ? 0
+                            : (mNum(bar['value']) / maxValue).clamp(0, 1),
+                        minHeight: 9,
+                        color: _toneColor(mStr(bar['tone'])),
+                        backgroundColor: AppColors.classicInner(isDark),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+            ],
+          ],
+        );
+      case 'stack':
+        final segments = mList(report['segments']);
+        final stats = mList(report['statLines']);
+        if (segments.isEmpty && stats.isEmpty) return _miniEmpty(context);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (segments.isNotEmpty) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                child: SizedBox(
+                  height: 13,
+                  child: Row(
+                    children: [
+                      for (final segment in segments)
+                        Expanded(
+                          flex: mNum(segment['percent']).round().clamp(1, 100),
+                          child: Container(
+                            color: _toneColor(mStr(segment['tone'])),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 7),
+              Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  for (final segment in segments)
+                    _legendDot(
+                      context,
+                      _toneColor(mStr(segment['tone'])),
+                      '${mStr(segment['label'])} ${mQty(segment['percent'])}%',
+                    ),
+                ],
+              ),
+            ],
+            for (final stat in stats) _statLine(context, stat),
+          ],
+        );
+      case 'gauge':
+        final percent = mNum(report['gaugePercent']).clamp(0, 100);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                SizedBox(
+                  width: 54,
+                  height: 54,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CircularProgressIndicator(
+                        value: percent / 100,
+                        strokeWidth: 6,
+                        color: AppCharts.series(4, isDark: isDark),
+                        backgroundColor: AppColors.classicInner(isDark),
+                      ),
+                      Center(
+                        child: Text(
+                          '${percent.round()}%',
+                          style:
+                              Theme.of(context).textTheme.labelLarge?.copyWith(
+                                    color: AppColors.classicText(isDark),
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 12,
+                                  ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    children: [
+                      for (final stat in mList(report['statLines']))
+                        _statLine(context, stat),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      case 'stats':
+        final stats = mList(report['statLines']);
+        if (stats.isEmpty) return _miniEmpty(context);
+        return Column(
+          children: [for (final stat in stats) _statLine(context, stat)],
+        );
+      default:
+        return _miniEmpty(context);
+    }
+  }
+
+  Widget _miniEmpty(BuildContext context) {
+    return Text(
+      'لا بيانات في الفترة المختارة.',
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: AppColors.classicText2(_isDark),
+          ),
+    );
+  }
+
+  Widget _statLine(BuildContext context, Map<String, dynamic> stat) {
+    final isDark = _isDark;
+    final tone = mStr(stat['tone']);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              mStr(stat['label']),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.classicText2(isDark),
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+          ),
+          Text(
+            mStr(stat['value'], '—'),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: tone.isEmpty
+                      ? AppColors.classicText(isDark)
+                      : _toneColor(tone),
+                  fontWeight: FontWeight.w900,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _permissionsCard(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: AppGradients.identityHeader,
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.shield_rounded,
+                color: AppColors.gold,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'الصلاحيات محفوظة في كل رقم',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: AppColors.classicText(true),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14.5,
+                    ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'الربحية وتكلفة الصيانة والجزاءات وأسعار الخامات '
+            'لأصحابها فقط على الخادم، وفي الشاشة والتصدير '
+            'والطباعة معًا. وكل تقرير بنفس القوة: فلاتر وتصدير '
+            'وطباعة وفتح للصف.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppColors.goldLight,
+                  height: 1.55,
+                ),
+          ),
+          if (mBool(_center?['gates'] is Map
+              ? (_center!['gates'] as Map)['profitability']
+              : false))
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'تقرير الربحية ظاهر لصلاحيتك.',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: AppColors.classicText(true),
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _detailCard(BuildContext context, Map<String, dynamic> report) {
+    final isDark = _isDark;
+    final rows = mList(report['rows']);
+    final columns = _columnsOf(report);
+    List<String> options(String key) =>
+        (report[key] is List ? report[key] as List : const [])
+            .map((o) => mStr(o))
+            .where((o) => o.isNotEmpty)
+            .toList();
+    return Container(
+      key: _detailKey,
+      child: _card(
+        context,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _sectionHead(
+              context,
+              mStr(report['title']),
+              _reportStyle(mStr(report['key'])).$1,
+              trailing: '${rows.length} صف',
+            ),
+            const SizedBox(height: 4),
+            Text(
+              mStr(report['description']),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.classicText2(isDark),
+                    height: 1.45,
+                  ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              mStr(report['indicator']),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: AppColors.classicText(isDark),
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: MActionButton(
+                    label: 'تصدير Excel',
+                    icon: Icons.table_view_rounded,
+                    color: AppColors.classicSuccess(isDark),
+                    busy: _exporting,
+                    onTap: () => _exportExcel(report),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: MActionButton(
+                    label: 'طباعة',
+                    icon: Icons.print_rounded,
+                    color: AppColors.classicGold(isDark),
+                    busy: _exporting,
+                    onTap: () => _printReport(report),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: MDateField(
+                    label: 'من تاريخ',
+                    value: _from,
+                    onChanged: (d) {
+                      if (d != null) {
+                        setState(() {
+                          _from = d;
+                          _preset = 'custom';
+                        });
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: MDateField(
+                    label: 'إلى تاريخ',
+                    value: _to,
+                    onChanged: (d) {
+                      if (d != null) {
+                        setState(() {
+                          _to = d;
+                          _preset = 'custom';
+                        });
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            MDropdown(
+              label: 'القسم / التصنيف',
+              value: _dept,
+              options: options('deptOptions'),
+              hint: 'كل الأقسام',
+              onChanged: (v) => setState(() => _dept = v),
+            ),
+            const SizedBox(height: 12),
+            MDropdown(
+              label: 'المسؤول',
+              value: _responsible,
+              options: options('responsibleOptions'),
+              hint: 'كل المسؤولين',
+              onChanged: (v) => setState(() => _responsible = v),
+            ),
+            const SizedBox(height: 12),
+            MDropdown(
+              label: 'الحالة',
+              value: _status,
+              options: options('statusOptions'),
+              hint: 'كل الحالات',
+              onChanged: (v) => setState(() => _status = v),
+            ),
+            const SizedBox(height: 12),
+            MSearchBar(
+              controller: _search,
+              hint: 'عميل أو فاتورة أو خامة...',
+              onSearch: _load,
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: MActionButton(
+                    label: 'تطبيق',
+                    icon: Icons.check_rounded,
+                    color: AppColors.classicGold(isDark),
+                    onTap: _load,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: MActionButton(
+                    label: 'مسح الكل',
+                    icon: Icons.clear_all_rounded,
+                    color: AppColors.classicText2(isDark),
+                    onTap: _clearFilters,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (rows.isEmpty)
+              const AppEmpty(
+                message: 'لا صفوف في هذا التقرير بالفلاتر الحالية',
+                hint: 'غيّر الفترة أو امسح الفلاتر',
+                icon: Icons.search_off_rounded,
+              )
+            else
+              for (final row in rows) ...[
+                _rowCard(context, columns, row),
+                const SizedBox(height: 10),
+              ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _rowCard(
+    BuildContext context,
+    List<String> columns,
+    Map<String, dynamic> row,
+  ) {
+    final isDark = _isDark;
+    final cells = _cellsOf(row);
+    final link = mMap(row['link']);
+    final hasLink = mStr(link['kind']).isNotEmpty;
+    return Material(
+      color: AppColors.classicInner(isDark),
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: InkWell(
+        onTap: hasLink ? () => _openLink(link) : null,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: AppColors.classicBorder(isDark)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      cells.isEmpty ? '—' : cells.first,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: AppColors.classicText(isDark),
+                            fontWeight: FontWeight.w900,
+                            fontSize: 14,
+                          ),
+                    ),
+                  ),
+                  if (hasLink)
+                    Icon(
+                      Icons.chevron_left_rounded,
+                      color: AppColors.classicGold(isDark),
+                      size: 20,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              for (var i = 1; i < cells.length; i++)
+                mInfoLine(
+                  context,
+                  isDark,
+                  i < columns.length ? columns[i] : '',
+                  cells[i],
+                  strong: cells[i] == 'محجوب' || cells[i] == 'محجوبة',
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

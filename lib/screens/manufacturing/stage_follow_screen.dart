@@ -6,6 +6,7 @@ import '../../services/manufacturing_service.dart';
 import '../../services/permission_service.dart';
 import '../../widgets/app_drawer.dart';
 import '../../widgets/design_kit.dart';
+import '../maintenance/maintenance_plan_screen.dart';
 import 'manufacturing_common.dart';
 import 'plan_detail_screen.dart';
 
@@ -46,7 +47,9 @@ class _StageFollowScreenState extends State<StageFollowScreen> {
   DateTime? _to;
   bool _mineOnly = false;
   final Set<String> _knownStages = {};
-  final Set<String> _knownStatuses = {};
+
+  /// عدّادات المتابعة الموحدة من الخادم (قبل التصفية).
+  Map<String, dynamic> _counters = {};
 
   List<Map<String, dynamic>> _stages = [];
   bool _loading = true;
@@ -74,6 +77,7 @@ class _StageFollowScreenState extends State<StageFollowScreen> {
       _stages = mList(snapshot['stages']);
       _departments = mList(snapshot['departments']);
       _deptLoaded = true;
+      _counters = mMap(snapshot['counters']);
       _remember(_stages);
       _loading = false;
     } else {
@@ -91,8 +95,6 @@ class _StageFollowScreenState extends State<StageFollowScreen> {
     for (final stage in stages) {
       final name = mStr(stage['stageName']);
       if (name.isNotEmpty) _knownStages.add(name);
-      final status = mStr(stage['status']);
-      if (status.isNotEmpty) _knownStatuses.add(status);
     }
   }
 
@@ -103,7 +105,7 @@ class _StageFollowScreenState extends State<StageFollowScreen> {
       _error = null;
     });
     try {
-      final stages = await _service.getStageFollow(
+      final page = await _service.getStageFollowPage(
         stageName: _stageName,
         status: _status,
         search: _search.text.trim().isEmpty ? null : _search.text.trim(),
@@ -113,8 +115,9 @@ class _StageFollowScreenState extends State<StageFollowScreen> {
       );
       if (!mounted) return;
       setState(() {
-        _stages = stages;
-        _remember(stages);
+        _stages = mList(page['stages']);
+        _counters = mMap(page['counters']);
+        _remember(_stages);
         _loading = false;
       });
     } catch (e) {
@@ -173,19 +176,32 @@ class _StageFollowScreenState extends State<StageFollowScreen> {
     }
   }
 
-  Future<void> _openPlan(int planId) async {
+  Future<void> _openPlan(Map<String, dynamic> row) async {
+    final planId = mInt(row['planId']);
     if (planId <= 0) return;
+    // مرحلة الصيانة تُفتح خطتها في شاشة الصيانة حيث بدؤها
+    // وإنهاؤها واعتماداتها الثلاثة، لا في تفاصيل خطة الإنتاج
+    final isMaintenance = mIsMaintenance(row);
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => PlanDetailScreen(
-          planId: planId,
-          userId: widget.userId,
-          username: widget.username,
-        ),
+        builder: (_) => isMaintenance
+            ? MaintenancePlanScreen(
+                planId: planId,
+                userId: widget.userId,
+                username: widget.username,
+              )
+            : PlanDetailScreen(
+                planId: planId,
+                userId: widget.userId,
+                username: widget.username,
+              ),
       ),
     );
-    if (mounted) _load();
+    if (mounted) {
+      _load();
+      if (_mode == 'department') _loadDepartments();
+    }
   }
 
   @override
@@ -260,15 +276,47 @@ class _StageFollowScreenState extends State<StageFollowScreen> {
 
   List<Widget> _followSection(bool isDark) {
     final stageNames = _knownStages.toList()..sort();
-    final statuses = _knownStatuses.toList()..sort();
+    // بلاطات العدّادات الموحدة هي المرشح، كما في بلازور: الكل
+    // ومتأخرة وبانتظار الجودة وبانتظار المديرين وجارية وصيانة.
+    final tiles = <(String?, String, IconData, Color)>[
+      (null, 'الكل', Icons.timeline_rounded, AppColors.gold),
+      ('late', 'متأخرة', Icons.warning_amber_rounded,
+          AppColors.classicError(isDark)),
+      ('quality', 'بانتظار الجودة', Icons.hourglass_top_rounded,
+          AppColors.classicWarning(isDark)),
+      ('managers', 'بانتظار المديرين', Icons.verified_rounded,
+          AppColors.classicWarning(isDark)),
+      ('running', 'جارية الآن', Icons.play_circle_rounded,
+          AppColors.classicInfo(isDark)),
+      ('maintenance', 'صيانة', Icons.build_circle_rounded,
+          AppColors.classicWarning(isDark)),
+    ];
+    int countOf(String? status) => switch (status) {
+          null => _counters.isEmpty
+              ? _stages.length
+              : mInt(_counters['everything']),
+          'late' => mInt(_counters['late']),
+          'quality' => mInt(_counters['quality']),
+          'managers' => mInt(_counters['managers']),
+          'running' => mInt(_counters['running']),
+          'maintenance' => mInt(_counters['maintenance']),
+          _ => 0,
+        };
     return [
-      AppCard(
-        color: AppColors.classicCard(isDark),
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            MDropdown(
+      // مرشحات مضغوطة: بحث سطر واحد، مرحلة وتواريخ، ثم بلاطات
+      // حالة بعدّاداتها هي المرشح — لا بطاقة تأكل نصف الشاشة
+      MSearchBar(
+        controller: _search,
+        hint: 'ابحث عن عميل أو أمر تنفيذ…',
+        onChanged: (_) => setState(() {}),
+        onSearch: _load,
+      ),
+      const SizedBox(height: 10),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: MDropdown(
               label: 'المرحلة',
               value: _stageName,
               options: stageNames,
@@ -278,85 +326,72 @@ class _StageFollowScreenState extends State<StageFollowScreen> {
                 _load();
               },
             ),
-            const SizedBox(height: 12),
-            MTextField(
-              label: 'البحث',
-              controller: _search,
-              hint: 'اكتب اسم العميل أو رقم الأمر…',
-              textInputAction: TextInputAction.search,
-              onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(width: 10),
+          Padding(
+            padding: const EdgeInsets.only(top: 25),
+            child: MChip(
+              label: 'مراحلي فقط',
+              icon: Icons.person_rounded,
+              active: _mineOnly,
+              onTap: () {
+                setState(() => _mineOnly = !_mineOnly);
+                _load();
+              },
             ),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: MDateField(
-                    label: 'من تاريخ',
-                    value: _from,
-                    hint: 'بداية الفترة',
-                    clearable: true,
-                    onChanged: (value) {
-                      setState(() => _from = value);
-                      _load();
-                    },
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: MDateField(
-                    label: 'إلى تاريخ',
-                    value: _to,
-                    hint: 'نهاية الفترة',
-                    clearable: true,
-                    onChanged: (value) {
-                      setState(() => _to = value);
-                      _load();
-                    },
-                  ),
-                ),
-              ],
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: MDateField(
+              label: 'من تاريخ',
+              value: _from,
+              hint: 'بداية الفترة',
+              clearable: true,
+              onChanged: (value) {
+                setState(() => _from = value);
+                _load();
+              },
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                MChip(
-                  label: 'مراحلي فقط',
-                  icon: Icons.person_rounded,
-                  active: _mineOnly,
-                  onTap: () {
-                    setState(() => _mineOnly = !_mineOnly);
-                    _load();
-                  },
-                ),
-                MChip(
-                  label: 'كل الحالات',
-                  active: _status == null,
-                  onTap: () {
-                    setState(() => _status = null);
-                    _load();
-                  },
-                ),
-                for (final status in statuses)
-                  MChip(
-                    label: mStatusLabel(status),
-                    active: _status == status,
-                    onTap: () {
-                      setState(() => _status = status);
-                      _load();
-                    },
-                  ),
-              ],
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: MDateField(
+              label: 'إلى تاريخ',
+              value: _to,
+              hint: 'نهاية الفترة',
+              clearable: true,
+              onChanged: (value) {
+                setState(() => _to = value);
+                _load();
+              },
             ),
-            const SizedBox(height: 8),
-            MActionButton(
-              label: 'بحث',
-              icon: Icons.search_rounded,
-              color: AppColors.classicGold(isDark),
-              onTap: _load,
-            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (var i = 0; i < tiles.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              MStatTile(
+                label: tiles[i].$2,
+                count: countOf(tiles[i].$1),
+                icon: tiles[i].$3,
+                color: tiles[i].$4,
+                selected: _status == tiles[i].$1,
+                onTap: () {
+                  setState(() => _status = tiles[i].$1);
+                  _load();
+                },
+              ),
+            ],
           ],
         ),
       ),
@@ -386,13 +421,24 @@ class _StageFollowScreenState extends State<StageFollowScreen> {
           MStageCard(
             stage: stage,
             contextLine: [
+              if (mIsMaintenance(stage)) 'صيانة',
               mStr(stage['clientName'], 'عميل'),
-              if (mStr(stage['orderCode']).isNotEmpty)
-                'أمر ${mStr(stage['orderCode'])}',
+              if (mIsMaintenance(stage))
+                'أمر الصيانة ${mMaintenanceNumber(stage)}'
+              else if (mStr(stage['orderCode']).isNotEmpty)
+                'أمر التنفيذ ${mStr(stage['orderCode'])}',
               'التسليم ${mDate(stage['deliveryDate'])}',
             ].join(' — '),
-            onTapContext: () => _openPlan(mInt(stage['planId'])),
+            onTapContext: () => _openPlan(stage),
             busy: _busyStageIds.contains(mInt(stage['stageId'])),
+            onStart: () => _stageAction(
+              stage,
+              () => MStageActions.start(context, _service, stage),
+            ),
+            onUnable: () => _stageAction(
+              stage,
+              () => MStageActions.reportUnable(context, _service, stage),
+            ),
             onComplete: () => _stageAction(
               stage,
               () => MStageActions.complete(context, _service, stage),
@@ -424,55 +470,46 @@ class _StageFollowScreenState extends State<StageFollowScreen> {
   List<Widget> _departmentSection(bool isDark) {
     final stageNames = _knownStages.toList()..sort();
     return [
-      AppCard(
-        color: AppColors.classicCard(isDark),
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            MDropdown(
-              label: 'القسم (المرحلة)',
-              value: _deptStageName,
-              options: stageNames,
-              hint: 'كل الأقسام',
+      MDropdown(
+        label: 'القسم (المرحلة)',
+        value: _deptStageName,
+        options: stageNames,
+        hint: 'كل الأقسام',
+        onChanged: (value) {
+          setState(() => _deptStageName = value);
+          _loadDepartments();
+        },
+      ),
+      const SizedBox(height: 10),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: MDateField(
+              label: 'من تاريخ',
+              value: _deptFrom,
+              hint: 'بداية الفترة',
+              clearable: true,
               onChanged: (value) {
-                setState(() => _deptStageName = value);
+                setState(() => _deptFrom = value);
                 _loadDepartments();
               },
             ),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: MDateField(
-                    label: 'من تاريخ',
-                    value: _deptFrom,
-                    hint: 'بداية الفترة',
-                    clearable: true,
-                    onChanged: (value) {
-                      setState(() => _deptFrom = value);
-                      _loadDepartments();
-                    },
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: MDateField(
-                    label: 'إلى تاريخ',
-                    value: _deptTo,
-                    hint: 'نهاية الفترة',
-                    clearable: true,
-                    onChanged: (value) {
-                      setState(() => _deptTo = value);
-                      _loadDepartments();
-                    },
-                  ),
-                ),
-              ],
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: MDateField(
+              label: 'إلى تاريخ',
+              value: _deptTo,
+              hint: 'نهاية الفترة',
+              clearable: true,
+              onChanged: (value) {
+                setState(() => _deptTo = value);
+                _loadDepartments();
+              },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
       const SizedBox(height: 12),
       if (_deptLoading)
@@ -505,6 +542,7 @@ class _StageFollowScreenState extends State<StageFollowScreen> {
 
   Widget _departmentCard(bool isDark, Map<String, dynamic> dept) {
     final rows = mList(dept['rows']);
+    final counters = mMap(dept['counters']);
     final responsible = mStr(dept['responsibleName']);
     return AppCard(
       color: AppColors.classicCard(isDark),
@@ -520,6 +558,41 @@ class _StageFollowScreenState extends State<StageFollowScreen> {
             ].join(' — '),
             icon: Icons.view_column_rounded,
             accent: AppColors.classicGold(isDark),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              StatusBadge(
+                label: '${rows.length} أمر في القسم',
+                color: AppColors.classicGold(isDark),
+                icon: Icons.view_column_rounded,
+                small: true,
+              ),
+              StatusBadge(
+                label:
+                    '${counters.isEmpty ? rows.where((r) => mBool(r['isRunning'])).length : mInt(counters['running'])} جارية',
+                color: AppColors.classicInfo(isDark),
+                icon: Icons.play_circle_rounded,
+                small: true,
+              ),
+              StatusBadge(
+                label:
+                    '${counters.isEmpty ? rows.where((r) => mBool(r['isLate'])).length : mInt(counters['late'])} متأخرة',
+                color: AppColors.classicError(isDark),
+                icon: Icons.warning_amber_rounded,
+                small: true,
+              ),
+              if (rows.any((r) => mIsMaintenance(r)))
+                StatusBadge(
+                  label:
+                      '${counters.isEmpty ? rows.where((r) => mIsMaintenance(r)).length : mInt(counters['maintenance'])} صيانة',
+                  color: AppColors.classicWarning(isDark),
+                  icon: Icons.build_circle_rounded,
+                  small: true,
+                ),
+            ],
           ),
           const SizedBox(height: 10),
           if (rows.isEmpty)
@@ -564,10 +637,14 @@ class _StageFollowScreenState extends State<StageFollowScreen> {
     final textTheme = Theme.of(context).textTheme;
     final duration = mInt(row['durationDays']);
     final subStages = mList(row['subStages']);
-    return GestureDetector(
-      onTap: () => _openPlan(mInt(row['planId'])),
+    return Semantics(
+      button: true,
+      label: 'فتح خطة ${mStr(row['clientName'], 'العميل')}',
+      child: GestureDetector(
+      onTap: () => _openPlan(row),
       child: Container(
         width: double.infinity,
+        constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: AppColors.classicInner(isDark),
@@ -588,8 +665,10 @@ class _StageFollowScreenState extends State<StageFollowScreen> {
                   child: Text(
                     [
                       mStr(row['clientName'], 'عميل'),
-                      if (mStr(row['orderCode']).isNotEmpty)
-                        'أمر ${mStr(row['orderCode'])}',
+                      if (mIsMaintenance(row))
+                        'أمر الصيانة ${mMaintenanceNumber(row)}'
+                      else if (mStr(row['orderCode']).isNotEmpty)
+                        'أمر التنفيذ ${mStr(row['orderCode'])}',
                     ].join(' — '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -601,7 +680,17 @@ class _StageFollowScreenState extends State<StageFollowScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                mStatusBadge(isDark, row['status']),
+                Flexible(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.end,
+                    children: [
+                      if (mIsMaintenance(row)) mMaintenanceBadge(isDark),
+                      mStatusBadge(isDark, row['status']),
+                    ],
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 4),
@@ -652,6 +741,7 @@ class _StageFollowScreenState extends State<StageFollowScreen> {
             ],
           ],
         ),
+      ),
       ),
     );
   }

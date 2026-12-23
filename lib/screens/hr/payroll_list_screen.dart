@@ -6,11 +6,15 @@ import 'package:intl/intl.dart';
 import '../../services/app_colors.dart';
 import '../../services/cashbox_service.dart';
 import '../../services/design_tokens.dart';
+import '../../services/hr_parity_service.dart';
 import '../../services/payroll_service.dart';
+import '../../services/permission_service.dart';
 import '../../services/theme_service.dart';
 import '../../widgets/app_drawer.dart';
 import '../../widgets/design_kit.dart';
+import 'hr_common.dart';
 import 'off_payroll_screen.dart';
+import 'payroll_processing_screen.dart';
 import 'payroll_status.dart';
 import 'payslip_screen.dart';
 
@@ -32,10 +36,13 @@ class PayrollListScreen extends StatefulWidget {
 
 class _PayrollListScreenState extends State<PayrollListScreen> {
   final PayrollService _service = PayrollService();
+  final HrParityService _hrService = HrParityService();
   final TextEditingController _searchCtrl = TextEditingController();
 
   List<dynamic> _payrolls = [];
   List<dynamic> _months = [];
+  List<Map<String, dynamic>> _branches = [];
+  int? _branchId;
   Map<String, dynamic> _stats = {};
   String? _selectedMonth; // YYYY-MM or null = كل الشهور
   String _statusFilter = 'all'; // all, pending, approved, paid
@@ -95,16 +102,18 @@ class _PayrollListScreenState extends State<PayrollListScreen> {
       _error = null;
     });
     try {
-      final results = await Future.wait([
+      final results = await Future.wait<dynamic>([
         _service.getMonths(),
-        _service.getByMonth(_selectedMonth),
-        _service.getStats(_selectedMonth),
+        _service.getByMonth(_selectedMonth, branchId: _branchId),
+        _service.getStats(_selectedMonth, branchId: _branchId),
+        _hrService.getPayrollBranches(),
       ]);
       if (!mounted) return;
       setState(() {
         _months = results[0] as List;
         _payrolls = results[1] as List;
         _stats = results[2] as Map<String, dynamic>;
+        _branches = results[3] as List<Map<String, dynamic>>;
         _loading = false;
       });
     } catch (e) {
@@ -133,11 +142,26 @@ class _PayrollListScreenState extends State<PayrollListScreen> {
       (row['Id'] as num?)?.toInt() ??
       0;
 
-  /// حساب وحفظ رواتب الشهر للمراجعة — POST /api/payroll/runs
-  Future<void> _createRun() async {
-    final month =
-        _selectedMonth ?? DateFormat('yyyy-MM').format(DateTime.now());
-    final textTheme = Theme.of(context).textTheme;
+  /// معالجة رواتب فرعًا فرعًا — الفرع إلزامي في شاشة المعالجة.
+  Future<void> _openProcessing() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PayrollProcessingScreen(
+          userId: widget.userId,
+          username: widget.username,
+          initialMonth:
+              _selectedMonth ?? DateFormat('yyyy-MM').format(DateTime.now()),
+        ),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
+  Future<void> _rejectRow(Map row) async {
+    final id = _payrollId(row);
+    if (id <= 0) return;
+    final reasonCtrl = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -146,45 +170,72 @@ class _PayrollListScreenState extends State<PayrollListScreen> {
           borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
         title: Text(
-          'حساب وحفظ رواتب الشهر',
-          style: textTheme.titleMedium?.copyWith(
-            color: AppColors.text(_isDark),
-            fontWeight: FontWeight.bold,
-          ),
+          'رفض المرتب',
+          style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                color: AppColors.text(_isDark),
+                fontWeight: FontWeight.bold,
+              ),
         ),
-        content: Text(
-          'سيتم حساب رواتب شهر ${_formatMonth(month)} لجميع الموظفين النشطين وحفظها بحالة «قيد المراجعة» (تُتخطى المسجلة سابقًا وذات الأساسي الصفري). متابعة؟',
-          style: textTheme.bodyMedium?.copyWith(
-            color: AppColors.textSecondary(_isDark),
-          ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'سيُرفض مرتب ${row['EmployeeName'] ?? ''}. الرفض للأدمن ومدير الحسابات فقط.',
+              style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                    color: AppColors.textSecondary(_isDark),
+                  ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'سبب الرفض (اختياري)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(
-              'إلغاء',
-              style: textTheme.labelLarge?.copyWith(
-                color: AppColors.textSecondary(_isDark),
-              ),
-            ),
+            child: const Text('إلغاء'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: FilledButton.styleFrom(
-              backgroundColor: _isDark ? AppColors.gold : AppColors.navy,
-              foregroundColor: _isDark ? AppColors.navy : Colors.white,
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
             ),
-            child: const Text('حساب وحفظ'),
+            child: const Text('رفض'),
           ),
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true) {
+      reasonCtrl.dispose();
+      return;
+    }
     try {
-      final run = await _service.createRun(month);
-      _snack(
-          'تم إنشاء كشف رواتب $month — العدد ${run['PayrollCount'] ?? 0} · الإجمالي ${_formatMoney(run['TotalNet'] ?? 0)} ج');
+      await _hrService.rejectPayroll(id, reason: reasonCtrl.text);
+      _snack('تم رفض مرتب ${row['EmployeeName'] ?? ''}');
       await _load();
+    } catch (e) {
+      _snack(e.toString(), error: true);
+    } finally {
+      reasonCtrl.dispose();
+    }
+  }
+
+  Future<void> _export() async {
+    try {
+      await _hrService.downloadAndShareExcel(
+        path: '/api/payroll/export',
+        query: {'month': _selectedMonth, 'branchId': _branchId},
+        fileName: 'payroll-${_selectedMonth ?? 'all'}.xlsx',
+        shareText: 'تقرير الرواتب',
+      );
     } catch (e) {
       _snack(e.toString(), error: true);
     }
@@ -362,6 +413,11 @@ class _PayrollListScreenState extends State<PayrollListScreen> {
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.white),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.download_rounded),
+            tooltip: 'تصدير Excel',
+            onPressed: _export,
+          ),
           IconButton(icon: const Icon(Icons.refresh), onPressed: _load),
         ],
       ),
@@ -383,13 +439,37 @@ class _PayrollListScreenState extends State<PayrollListScreen> {
                         const SizedBox(height: 16),
                         _buildMonthChips(),
                       ],
+                      if (_branches.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface(_isDark),
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.lg),
+                            border: Border.all(
+                                color: AppColors.divider(_isDark)),
+                          ),
+                          child: hrBranchChips(
+                            _isDark,
+                            branches: _branches,
+                            selected: _branchId,
+                            includeAll: true,
+                            onChanged: (branchId) {
+                              setState(() => _branchId = branchId);
+                              _load();
+                            },
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       _buildFilters(),
                       const SizedBox(height: 12),
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
-                          onPressed: _createRun,
+                          onPressed: _openProcessing,
                           style: FilledButton.styleFrom(
                             backgroundColor:
                                 _isDark ? AppColors.gold : AppColors.navy,
@@ -403,7 +483,7 @@ class _PayrollListScreenState extends State<PayrollListScreen> {
                           ),
                           icon: const Icon(Icons.calculate_rounded, size: 18),
                           label: Text(
-                            'حساب وحفظ رواتب الشهر للمراجعة',
+                            'معالجة رواتب فرعًا فرعًا',
                             style: Theme.of(context)
                                 .textTheme
                                 .labelLarge
@@ -489,7 +569,7 @@ class _PayrollListScreenState extends State<PayrollListScreen> {
           Row(
             children: [
               FilledButton.icon(
-                onPressed: _createRun,
+                onPressed: _openProcessing,
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.gold,
                   foregroundColor: AppColors.navy,
@@ -950,9 +1030,11 @@ class _PayrollListScreenState extends State<PayrollListScreen> {
     final statusLabel =
         payrollStatusLabel(statusKey, raw: '${row['PaymentStatus'] ?? ''}');
     final name = '${row['EmployeeName'] ?? ''}';
-    final dept = '${row['Department'] ?? row['BranchName'] ?? ''}';
+    final dept = '${row['Department'] ?? ''}';
+    final branch = '${row['BranchName'] ?? 'بدون فرع'}';
     final job = '${row['JobTitle'] ?? ''}';
-    final subtitle = [job, dept].where((s) => s.isNotEmpty).join(' • ');
+    final subtitle =
+        [job, dept, branch].where((s) => s.isNotEmpty).join(' • ');
     final monthRaw = '${row['PayrollMonth'] ?? row['Month'] ?? ''}';
     final netColor = _isDark ? AppColors.gold : AppColors.navy;
 
@@ -1036,6 +1118,10 @@ class _PayrollListScreenState extends State<PayrollListScreen> {
                       _miniStat(
                           'الأساسي', '${_formatMoney(row['BasicSalary'])} جـ'),
                       _miniStat(
+                        'المكافآت',
+                        '${_formatMoney(row['BonusInPayroll'] ?? 0)} جـ',
+                      ),
+                      _miniStat(
                         'الخصومات',
                         '${_formatMoney(_deductionsOf(row))} جـ',
                       ),
@@ -1060,7 +1146,8 @@ class _PayrollListScreenState extends State<PayrollListScreen> {
                       size: 19,
                     ),
                     const Spacer(),
-                    if (statusKey == 'pending')
+                    if (statusKey == 'pending' &&
+                        PermissionService().canApprovePayroll) ...[
                       FilledButton.icon(
                         onPressed: () => _approveRow(row),
                         style: FilledButton.styleFrom(
@@ -1079,7 +1166,27 @@ class _PayrollListScreenState extends State<PayrollListScreen> {
                         icon: const Icon(Icons.verified_rounded, size: 15),
                         label: const Text('اعتماد'),
                       ),
-                    if (statusKey == 'approved')
+                      const SizedBox(width: 6),
+                      OutlinedButton.icon(
+                        onPressed: () => _rejectRow(row),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.error,
+                          side: const BorderSide(color: AppColors.error),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 7,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.pill),
+                          ),
+                        ),
+                        icon: const Icon(Icons.close_rounded, size: 15),
+                        label: const Text('رفض'),
+                      ),
+                    ],
+                    if (statusKey == 'approved' &&
+                        PermissionService().canPayPayroll)
                       FilledButton.icon(
                         onPressed: () => _payRow(row),
                         style: FilledButton.styleFrom(

@@ -8,13 +8,15 @@ import '../../services/permission_service.dart';
 import '../../widgets/app_drawer.dart';
 import '../../widgets/design_kit.dart';
 import 'date_change_requests_screen.dart';
+import '../maintenance/maintenance_plan_screen.dart';
 import 'manufacturing_common.dart';
 import 'plan_detail_screen.dart';
 import 'stage_follow_screen.dart';
 
-/// خطط الإنتاج — مدخل التصنيع في التطبيق: قائمة الخطط بنطاق
-/// «خططي/كل الخطط» لمن يسمح له دوره، وبحث وحالة، وتقدم المراحل
-/// بأعداد حقيقية من الخادم، وشارة دعوة الاجتماع المعلّقة.
+/// خطط الإنتاج والصيانة — مدخل التصنيع في التطبيق: قائمة الخطط
+/// بنطاق «خططي/كل الخطط» لمن يسمح له دوره، وبحث وبلاطات عدّادات
+/// موحدة من الخادم (جارية ومتأخرة واعتمادات منتظرة وصيانة)،
+/// وتقدم المراحل بأعداد حقيقية، وشارة دعوة الاجتماع المعلّقة.
 /// ومنها متابعة المراحل وطلبات تغيير التاريخ (تظهر لأصحاب
 /// القرار فقط: تُخفى عند 403 أو فراغ القائمة).
 class ManufacturingPlansScreen extends StatefulWidget {
@@ -43,7 +45,10 @@ class _ManufacturingPlansScreenState extends State<ManufacturingPlansScreen> {
 
   String _scope = 'mine';
   String? _status;
-  final Set<String> _knownStatuses = {};
+
+  /// عدّادات القائمة الموحدة من الخادم (على المرئي كله قبل
+  /// التصفية)، فلا تنكمش البلاطات عند اختيار مرشح.
+  Map<String, dynamic> _counters = {};
 
   List<Map<String, dynamic>> _plans = [];
   bool _loading = true;
@@ -70,7 +75,7 @@ class _ManufacturingPlansScreenState extends State<ManufacturingPlansScreen> {
     if (snapshot != null) {
       _scope = mStr(snapshot['scope'], _scope);
       _plans = mList(snapshot['plans']);
-      _rememberStatuses(_plans);
+      _counters = mMap(snapshot['counters']);
       _pendingDateChanges = snapshot['pendingDateChanges'] == null
           ? null
           : mInt(snapshot['pendingDateChanges']);
@@ -87,13 +92,6 @@ class _ManufacturingPlansScreenState extends State<ManufacturingPlansScreen> {
     super.dispose();
   }
 
-  void _rememberStatuses(List<Map<String, dynamic>> plans) {
-    for (final plan in plans) {
-      final status = mStr(plan['status']);
-      if (status.isNotEmpty) _knownStatuses.add(status);
-    }
-  }
-
   Future<void> _load() async {
     if (_isDebug) return;
     setState(() {
@@ -101,15 +99,28 @@ class _ManufacturingPlansScreenState extends State<ManufacturingPlansScreen> {
       _error = null;
     });
     try {
-      final plans = await _service.getPlans(
+      final page = await _service.getPlansPage(
         scope: _scope,
         search: _search.text.trim().isEmpty ? null : _search.text.trim(),
         status: _status,
       );
       if (!mounted) return;
+      final plans = mList(page['plans']);
+      // صاحب النطاق الكلي (الأدمن ومديرو الإنتاج والمصنع) قد يفتح
+      // على «خططي» قبل تحميل دوره فلا يرى شيئًا وهو غير مشارك في
+      // أي خطة: وسّع تلقائيًا مرة واحدة إلى «كل الخطط».
+      if (plans.isEmpty &&
+          _scope == 'mine' &&
+          _canScopeAll &&
+          _status == null &&
+          _search.text.trim().isEmpty) {
+        _scope = 'all';
+        await _load();
+        return;
+      }
       setState(() {
         _plans = plans;
-        _rememberStatuses(plans);
+        _counters = mMap(page['counters']);
         _loading = false;
       });
     } catch (e) {
@@ -141,14 +152,23 @@ class _ManufacturingPlansScreenState extends State<ManufacturingPlansScreen> {
   }
 
   Future<void> _openPlan(Map<String, dynamic> plan) async {
+    // خطة الصيانة تُفتح في شاشتها هي (بلا أمر تنفيذ أو اعتماد
+    // مهندس تنفيذ) لا في تفاصيل خطة الإنتاج
+    final isMaintenance = mIsMaintenance(plan);
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => PlanDetailScreen(
-          planId: mInt(plan['planId']),
-          userId: widget.userId,
-          username: widget.username,
-        ),
+        builder: (_) => isMaintenance
+            ? MaintenancePlanScreen(
+                planId: mInt(plan['planId']),
+                userId: widget.userId,
+                username: widget.username,
+              )
+            : PlanDetailScreen(
+                planId: mInt(plan['planId']),
+                userId: widget.userId,
+                username: widget.username,
+              ),
       ),
     );
     if (mounted) {
@@ -161,7 +181,7 @@ class _ManufacturingPlansScreenState extends State<ManufacturingPlansScreen> {
   Widget build(BuildContext context) {
     final isDark = _isDark;
     return Scaffold(
-      drawer: buildAppDrawer(currentRoute: FormNames.manufacturingPlans),
+      drawer: buildAppDrawer(currentRoute: FormNames.productionPlans),
       backgroundColor: AppColors.classicBg(isDark),
       appBar: mAppBar(
         context,
@@ -195,13 +215,14 @@ class _ManufacturingPlansScreenState extends State<ManufacturingPlansScreen> {
               subtitle: _loading
                   ? 'جارٍ تحميل خطط الإنتاج…'
                   : '${_plans.length} خطة'
+                      '${mInt(_counters['maintenance']) > 0 ? ' منها ${mInt(_counters['maintenance'])} صيانة' : ''}'
                       '${_pendingInvitations > 0 ? ' — $_pendingInvitations دعوة اجتماع بانتظار ردك' : ''}',
             ),
             const SizedBox(height: 12),
             if (_pendingDateChanges != null) ...[
               MActionButton(
                 label:
-                    'طلبات تغيير التاريخ المعلّقة ($_pendingDateChanges)',
+                    'طلبات تغيير التاريخ المعلّقة: $_pendingDateChanges بانتظار القرار',
                 icon: Icons.event_repeat_rounded,
                 color: AppColors.classicWarning(isDark),
                 onTap: () async {
@@ -273,70 +294,76 @@ class _ManufacturingPlansScreenState extends State<ManufacturingPlansScreen> {
     );
   }
 
+  /// مرشحات مضغوطة بلغة الفرع: نطاق، ثم بحث في سطر واحد، ثم
+  /// بلاطات حالة بعدّاداتها هي نفسها المرشح — لا بطاقة نصف شاشة.
   Widget _filtersCard(bool isDark) {
-    final statuses = _knownStatuses.toList()..sort();
-    return AppCard(
-      color: AppColors.classicCard(isDark),
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (_canScopeAll) ...[
-            MSegmented(
-              options: const [
-                ('mine', 'خططي', Icons.person_rounded),
-                ('all', 'كل الخطط', Icons.factory_rounded),
-              ],
-              value: _scope,
-              onChanged: (value) {
-                setState(() => _scope = value);
-                _load();
-              },
-            ),
-            const SizedBox(height: 12),
-          ],
-          MTextField(
-            label: 'البحث',
-            controller: _search,
-            hint: 'ابحث عن عميل أو أمر تنفيذ…',
-            textInputAction: TextInputAction.search,
-            onChanged: (_) => setState(() {}),
+    // بلاطات العدّادات الموحدة هي المرشح نفسه، كما في بلازور:
+    // الكل وخطط جارية ومتأخرة واعتمادات منتظرة وصيانة.
+    final tiles = <(String?, String, IconData, Color)>[
+      (null, 'الكل', Icons.factory_rounded, AppColors.gold),
+      ('running', 'خطط جارية', Icons.play_circle_rounded,
+          AppColors.classicInfo(isDark)),
+      ('late', 'متأخرة', Icons.warning_amber_rounded,
+          AppColors.classicError(isDark)),
+      ('approval', 'اعتمادات منتظرة', Icons.hourglass_top_rounded,
+          AppColors.classicWarning(isDark)),
+      ('maintenance', 'صيانة', Icons.build_circle_rounded,
+          AppColors.classicWarning(isDark)),
+    ];
+    int countOf(String? status) => switch (status) {
+          null => _counters.isEmpty ? _plans.length : mInt(_counters['total']),
+          'running' => mInt(_counters['running']),
+          'late' => mInt(_counters['late']),
+          'approval' => mInt(_counters['awaitingApproval']),
+          'maintenance' => mInt(_counters['maintenance']),
+          _ => 0,
+        };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_canScopeAll) ...[
+          MSegmented(
+            options: const [
+              ('mine', 'خططي', Icons.person_rounded),
+              ('all', 'كل الخطط', Icons.factory_rounded),
+            ],
+            value: _scope,
+            onChanged: (value) {
+              setState(() => _scope = value);
+              _load();
+            },
           ),
-          const SizedBox(height: 8),
-          MActionButton(
-            label: 'بحث',
-            icon: Icons.search_rounded,
-            color: AppColors.classicGold(isDark),
-            onTap: _load,
-          ),
-          if (statuses.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                MChip(
-                  label: 'الكل',
-                  active: _status == null,
+          const SizedBox(height: 10),
+        ],
+        MSearchBar(
+          controller: _search,
+          hint: 'ابحث عن عميل أو أمر تنفيذ أو صيانة…',
+          onChanged: (_) => setState(() {}),
+          onSearch: _load,
+        ),
+        const SizedBox(height: 10),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (var i = 0; i < tiles.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                MStatTile(
+                  label: tiles[i].$2,
+                  count: countOf(tiles[i].$1),
+                  icon: tiles[i].$3,
+                  color: tiles[i].$4,
+                  selected: _status == tiles[i].$1,
                   onTap: () {
-                    setState(() => _status = null);
+                    setState(() => _status = tiles[i].$1);
                     _load();
                   },
                 ),
-                for (final status in statuses)
-                  MChip(
-                    label: mStatusLabel(status),
-                    active: _status == status,
-                    onTap: () {
-                      setState(() => _status = status);
-                      _load();
-                    },
-                  ),
               ],
-            ),
-          ],
-        ],
-      ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -348,6 +375,12 @@ class _ManufacturingPlansScreenState extends State<ManufacturingPlansScreen> {
     final invitationPending = mStatusLabel(invitation, '').contains('بانتظار') ||
         mStatusLabel(invitation, '').contains('قيد الاعتماد');
     final currentStage = mStr(plan['currentStageName']);
+    final isMaintenance = mIsMaintenance(plan);
+    final percent = plan['progressPercent'] != null
+        ? mInt(plan['progressPercent'])
+        : (total > 0 ? ((completed / total) * 100).round() : 0);
+    final awaiting = mInt(plan['stagesAwaitingApproval']);
+    final isLate = mBool(plan['isLate']);
     return AppCard(
       color: AppColors.classicCard(isDark),
       padding: const EdgeInsets.all(14),
@@ -371,16 +404,46 @@ class _ManufacturingPlansScreenState extends State<ManufacturingPlansScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              mStatusBadge(isDark, plan['status']),
+              Flexible(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    if (isMaintenance) mMaintenanceBadge(isDark),
+                    if (isLate)
+                      StatusBadge(
+                        label: 'متأخرة',
+                        color: AppColors.classicError(isDark),
+                        icon: Icons.warning_amber_rounded,
+                        small: true,
+                      ),
+                    if (awaiting > 0)
+                      StatusBadge(
+                        label: 'بانتظار الاعتماد',
+                        color: AppColors.classicWarning(isDark),
+                        icon: Icons.hourglass_top_rounded,
+                        small: true,
+                      ),
+                    mStatusBadge(isDark, plan['status']),
+                  ],
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 4),
           Text(
             [
-              if (mStr(plan['orderCode']).isNotEmpty)
-                'أمر ${mStr(plan['orderCode'])}',
-              if (mStr(plan['invoiceNumber']).isNotEmpty)
+              if (isMaintenance)
+                'أمر الصيانة ${mMaintenanceNumber(plan)}'
+              else if (mStr(plan['orderCode']).isNotEmpty)
+                'أمر التنفيذ ${mStr(plan['orderCode'])}',
+              if (!isMaintenance && mStr(plan['invoiceNumber']).isNotEmpty)
                 'فاتورة ${mStr(plan['invoiceNumber'])}',
+              if (isMaintenance && mStr(plan['issueDescription']).isNotEmpty)
+                mStr(plan['issueDescription']),
+              if (isMaintenance && mStr(plan['costBearerName']).isNotEmpty)
+                'التكلفة ${mStr(plan['costBearerName'])}',
               'التسليم ${mDate(plan['deliveryDate'])}',
             ].join(' — '),
             maxLines: 2,
@@ -392,29 +455,48 @@ class _ManufacturingPlansScreenState extends State<ManufacturingPlansScreen> {
           ),
           if (invitation.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Row(
-              children: [
-                Icon(
-                  Icons.mark_email_unread_rounded,
-                  size: 16,
-                  color: invitationPending
-                      ? AppColors.classicWarning(isDark)
-                      : AppColors.classicText2(isDark),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: (invitationPending
+                        ? AppColors.classicWarning(isDark)
+                        : AppColors.classicText2(isDark))
+                    .withValues(alpha: isDark ? 0.16 : 0.10),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                border: Border.all(
+                  color: (invitationPending
+                          ? AppColors.classicWarning(isDark)
+                          : AppColors.classicText2(isDark))
+                      .withValues(alpha: 0.4),
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  invitationPending
-                      ? 'دعوة اجتماع الخطة بانتظار ردك — افتح الخطة للموافقة أو الرفض'
-                      : 'دعوة الاجتماع: ${mStatusLabel(invitation)}',
-                  style: textTheme.bodySmall?.copyWith(
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.mark_email_unread_rounded,
+                    size: 17,
                     color: invitationPending
                         ? AppColors.classicWarning(isDark)
                         : AppColors.classicText2(isDark),
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      invitationPending
+                          ? 'دعوة اجتماع الخطة بانتظار ردك — افتح الخطة للموافقة أو الرفض'
+                          : 'دعوة الاجتماع: ${mStatusLabel(invitation)}',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: AppColors.classicText(isDark),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        height: 1.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
           const SizedBox(height: 10),
@@ -442,23 +524,48 @@ class _ManufacturingPlansScreenState extends State<ManufacturingPlansScreen> {
                         ),
                       ),
                     ),
-                    if (currentStage.isNotEmpty)
+                    if (total > 0)
                       Text(
-                        'الجارية: $currentStage',
-                        style: textTheme.bodySmall?.copyWith(
+                        '$percent%',
+                        style: textTheme.bodyMedium?.copyWith(
                           color: AppColors.classicGold(isDark),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
                   ],
                 ),
+                if (currentStage.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.play_circle_rounded,
+                        size: 15,
+                        color: AppColors.classicGold(isDark),
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          'المرحلة الجارية: $currentStage',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: AppColors.classicGold(isDark),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 if (total > 0) ...[
                   const SizedBox(height: 8),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                     child: LinearProgressIndicator(
-                      value: (completed / total).clamp(0.0, 1.0),
+                      value: (percent / 100).clamp(0.0, 1.0),
                       minHeight: 7,
                       backgroundColor: AppColors.classicBorder(isDark),
                       valueColor: AlwaysStoppedAnimation<Color>(
@@ -476,6 +583,8 @@ class _ManufacturingPlansScreenState extends State<ManufacturingPlansScreen> {
               'حفظها ${mStr(plan['savedBy'])}'
               '${plan['savedAt'] != null ? ' بتاريخ ${mDate(plan['savedAt'])}' : ''}'
               '${mStr(plan['createdBy']).isNotEmpty ? ' — أنشأها ${mStr(plan['createdBy'])}' : ''}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: textTheme.bodySmall?.copyWith(
                 color: AppColors.classicText2(isDark),
                 fontSize: 11.5,

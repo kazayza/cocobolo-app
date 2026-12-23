@@ -6,12 +6,14 @@ import '../../services/manufacturing_service.dart';
 import '../../widgets/design_kit.dart';
 import '../../widgets/identity_dialog.dart';
 import 'manufacturing_common.dart';
+import '../job_order/sample_section.dart';
 
-/// تفاصيل خطة إنتاج — مرساة كحلية (العميل والأمر والفاتورة
-/// وتاريخ التسليم والحالة)، وقسم العينة إن وجد، واجتماع الخطة
-/// بمدعويه وردّ المستخدم على دعوته، وبطاقات المراحل بمسؤوليها
-/// ومواعيدها واعتماداتها وإجراءاتها من أعلام الخادم، ودفعات
-/// التسليم. لا أسعار ولا تكاليف في هذه الشاشة.
+/// تفاصيل خطة إنتاج أو صيانة — مرساة كحلية (العميل والأمر
+/// والفاتورة للإنتاج، وأمر الصيانة وسببها ومتحمّل تكلفتها
+/// للصيانة)، وعدّادات موحدة، وقسم العينة واجتماع الخطة ودفعات
+/// التسليم للإنتاج وحده، وبطاقات المراحل بمسؤوليها ومواعيدها
+/// واعتماداتها وإجراءاتها من أعلام الخادم: بدء وإنهاء وإبلاغ
+/// بتعذر واعتمادات، وبوابة السابقات بسببها. لا أسعار هنا.
 class PlanDetailScreen extends StatefulWidget {
   final int planId;
   final int userId;
@@ -36,6 +38,7 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
   final ManufacturingService _service = ManufacturingService();
 
   Map<String, dynamic> _plan = {};
+  Map<String, dynamic> _counters = {};
   List<Map<String, dynamic>> _stages = [];
   Map<String, dynamic>? _meeting;
   Map<String, dynamic>? _sample;
@@ -49,11 +52,30 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
   bool get _isDark => Theme.of(context).brightness == Brightness.dark;
   bool get _isDebug => widget.debugSnapshot != null;
 
-  int get _completedStages => _stages.where((stage) {
-        final approvals = mMap(stage['approvals']);
-        return mApprovalKinds
-            .every((kind) => mBool(mMap(approvals[kind.$1])['done']));
-      }).length;
+  bool get _isMaintenance => mIsMaintenance(_plan);
+
+  // العدّادات الموحدة من الخادم؛ والاشتقاق المحلي احتياطي فقط
+  // للقطات قديمة: المنجزة منتهية معتمدة بالكامل، والمنتظرة
+  // منتهية لم تكتمل اعتماداتها.
+  bool _fullyApproved(Map<String, dynamic> stage) {
+    if (stage['fullyApproved'] != null) return mBool(stage['fullyApproved']);
+    final approvals = mMap(stage['approvals']);
+    final kinds = (mIsMaintenance(stage) || _isMaintenance)
+        ? mApprovalKinds.where((kind) => kind.$1 != 'execution')
+        : mApprovalKinds;
+    return kinds.every((kind) => mBool(mMap(approvals[kind.$1])['done']));
+  }
+
+  int get _completedStages => _counters.isNotEmpty
+      ? mInt(_counters['stagesCompleted'])
+      : _stages.where(_fullyApproved).length;
+
+  int get _awaitingStages => _counters.isNotEmpty
+      ? mInt(_counters['stagesAwaitingApproval'])
+      : _stages
+          .where((stage) =>
+              mStr(stage['status']) == 'Done' && !_fullyApproved(stage))
+          .length;
 
   @override
   void initState() {
@@ -69,6 +91,7 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
 
   void _apply(Map<String, dynamic> data) {
     _plan = mMap(data['plan']);
+    _counters = mMap(data['counters'] ?? _plan['counters']);
     _stages = mList(data['stages']);
     _meeting = data['meeting'] is Map ? mMap(data['meeting']) : null;
     _sample = data['sample'] is Map ? mMap(data['sample']) : null;
@@ -156,7 +179,7 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
       backgroundColor: AppColors.classicBg(isDark),
       appBar: mAppBar(
         context,
-        title: 'خطة الإنتاج',
+        title: _isMaintenance ? 'خطة مراحل الصيانة' : 'خطة الإنتاج',
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
@@ -170,7 +193,7 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
             if (_loading)
               const Padding(
@@ -184,11 +207,29 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
               )
             else ...[
               _anchor(isDark),
-              if (_sample != null) ...[
+              const SizedBox(height: 12),
+              _summaryTiles(isDark),
+              // العينة الواحدة أعلى الخطة كما في بلازور: قسم واحد
+              // بأفعاله من الخادم، لا بطاقة عامة بعد الاجتماع.
+              if (!_isMaintenance &&
+                  (mInt(_plan['executionOrderId']) > 0 ||
+                      _sample != null)) ...[
                 const SizedBox(height: 12),
-                _sampleCard(isDark, _sample!),
+                if (mInt(_plan['executionOrderId']) > 0)
+                  SampleSection(
+                    orderId: mInt(_plan['executionOrderId']),
+                    initialSample: _sample,
+                    debugOnly: _isDebug,
+                  )
+                else
+                  _sampleCard(isDark, _sample!),
               ],
-              if (_meeting != null) ...[
+              // الدعوة المعلّقة بعد العينة: هي الإجراء المطلوب
+              if (_meeting != null && canRespond) ...[
+                const SizedBox(height: 12),
+                _meetingCard(isDark, _meeting!, canRespond),
+              ],
+              if (_meeting != null && !canRespond) ...[
                 const SizedBox(height: 12),
                 _meetingCard(isDark, _meeting!, canRespond),
               ],
@@ -207,7 +248,9 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 24),
                   child: AppEmpty(
                     message: 'جدول المراحل فارغ',
-                    hint: 'تُفتح المراحل بعد موافقة كل مدعوي الاجتماع',
+                    hint: _isMaintenance
+                        ? 'لا مراحل مختارة على خطة الصيانة بعد'
+                        : 'تُفتح المراحل بعد موافقة كل مدعوي الاجتماع',
                     icon: Icons.timeline_rounded,
                     onRefresh: _load,
                   ),
@@ -217,6 +260,15 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
                   MStageCard(
                     stage: stage,
                     busy: _busyStageIds.contains(mInt(stage['stageId'])),
+                    onStart: () => _stageAction(
+                      stage,
+                      () => MStageActions.start(context, _service, stage),
+                    ),
+                    onUnable: () => _stageAction(
+                      stage,
+                      () =>
+                          MStageActions.reportUnable(context, _service, stage),
+                    ),
                     onComplete: () => _stageAction(
                       stage,
                       () => MStageActions.complete(context, _service, stage),
@@ -250,52 +302,81 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
           ],
         ),
       ),
-      // العنصر الذهبي الممتلئ الوحيد: الموافقة على دعوة الاجتماع
-      // عند وجودها، وإلا لا ملء ذهبي في الشاشة
-      floatingActionButton: canRespond && _meeting != null
-          ? FloatingActionButton.extended(
-              backgroundColor: AppColors.gold,
-              foregroundColor: AppColors.navy,
-              icon: _responding
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.navy,
-                      ),
-                    )
-                  : const Icon(Icons.how_to_reg_rounded),
-              label: Text(
-                'الموافقة على الدعوة',
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: AppColors.navy,
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-              onPressed: _responding ? null : () => _respondMeeting(true),
-            )
-          : null,
+    );
+  }
+
+  /// عدّادات الخطة الموحدة كما في بلازور: مراحل ومنجزة ومنتظرة.
+  Widget _summaryTiles(bool isDark) {
+    return Row(
+      children: [
+        Expanded(
+          child: MStatTile(
+            label: 'مراحل الخطة',
+            count: _stages.length,
+            icon: Icons.timeline_rounded,
+            color: AppColors.gold,
+            selected: false,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: MStatTile(
+            label: 'منجزة باعتماداتها',
+            count: _completedStages,
+            icon: Icons.verified_rounded,
+            color: AppColors.classicSuccess(isDark),
+            selected: false,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: MStatTile(
+            label: 'بانتظار الاعتماد',
+            count: _awaitingStages,
+            icon: Icons.hourglass_top_rounded,
+            color: AppColors.classicWarning(isDark),
+            selected: false,
+          ),
+        ),
+      ],
     );
   }
 
   Widget _anchor(bool isDark) {
     return mAnchor(
       context,
-      icon: Icons.factory_rounded,
-      title: mStr(_plan['clientName'], 'خطة إنتاج'),
+      icon: _isMaintenance
+          ? Icons.build_circle_rounded
+          : Icons.factory_rounded,
+      title: _isMaintenance
+          ? 'صيانة — ${mStr(_plan['clientName'], 'عميل')}'
+          : mStr(_plan['clientName'], 'خطة إنتاج'),
       subtitle: [
-        if (mStr(_plan['orderCode']).isNotEmpty)
-          'أمر ${mStr(_plan['orderCode'])}',
-        if (mStr(_plan['invoiceNumber']).isNotEmpty)
+        if (_isMaintenance)
+          'أمر الصيانة ${mMaintenanceNumber(_plan)}'
+        else if (mStr(_plan['orderCode']).isNotEmpty)
+          'أمر التنفيذ ${mStr(_plan['orderCode'])}',
+        if (!_isMaintenance && mStr(_plan['invoiceNumber']).isNotEmpty)
           'فاتورة ${mStr(_plan['invoiceNumber'])}',
+        if (_isMaintenance && mStr(_plan['issueDescription']).isNotEmpty)
+          mStr(_plan['issueDescription']),
+        if (_isMaintenance && mStr(_plan['costBearerName']).isNotEmpty)
+          'التكلفة ${mStr(_plan['costBearerName'])}',
         'التسليم ${mDate(_plan['deliveryDate'])}',
         if (mStr(_plan['savedBy']).isNotEmpty)
           'حفظها ${mStr(_plan['savedBy'])}${_plan['savedAt'] != null ? ' بتاريخ ${mDate(_plan['savedAt'])}' : ''}',
         if (mStr(_plan['createdBy']).isNotEmpty)
           'أنشأها ${mStr(_plan['createdBy'])}',
       ].join(' — '),
-      trailing: mStatusBadge(isDark, _plan['status'], small: false),
+      trailing: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        alignment: WrapAlignment.end,
+        children: [
+          if (_isMaintenance) mMaintenanceBadge(isDark),
+          mStatusBadge(isDark, _plan['status'], small: false),
+        ],
+      ),
     );
   }
 
@@ -387,12 +468,36 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
                   ),
             ),
             const SizedBox(height: 10),
-            MActionButton(
-              label: 'رفض الدعوة',
-              icon: Icons.person_off_rounded,
-              color: AppColors.classicError(isDark),
-              busy: _responding,
-              onTap: () => _respondMeeting(false),
+            // الموافقة والرفض معًا في موضع واحد: الموافقة هي العنصر
+            // الذهبي الممتلئ الوحيد في الشاشة، والرفض ناعم بجواره
+            Row(
+              children: [
+                Expanded(
+                  child: _responding
+                      ? MActionButton(
+                          label: 'جارٍ التسجيل…',
+                          icon: Icons.hourglass_top_rounded,
+                          color: AppColors.classicGold(isDark),
+                          busy: true,
+                          onTap: null,
+                        )
+                      : GoldButton(
+                          label: 'الموافقة على الدعوة',
+                          icon: Icons.how_to_reg_rounded,
+                          onPressed: () => _respondMeeting(true),
+                        ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: MActionButton(
+                    label: 'رفض الدعوة',
+                    icon: Icons.person_off_rounded,
+                    color: AppColors.classicError(isDark),
+                    busy: _responding,
+                    onTap: () => _respondMeeting(false),
+                  ),
+                ),
+              ],
             ),
           ],
         ],
@@ -460,7 +565,7 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
                       if (attendee['decidedAt'] != null)
                         'قرر بتاريخ ${mDate(attendee['decidedAt'])}',
                     ].join(' — '),
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.bodySmall?.copyWith(
                       color: AppColors.classicText2(isDark),

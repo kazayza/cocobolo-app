@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../widgets/app_snackbar.dart';
 import 'package:http/http.dart' as http;
@@ -6,6 +7,7 @@ import '../constants.dart';
 import '../core/auth/session_service.dart';
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
+import '../services/hr_parity_service.dart';
 import '../services/permission_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/app_drawer.dart';
@@ -40,6 +42,9 @@ class _ShiftsManagementScreenState extends State<ShiftsManagementScreen> {
   late final bool _canFollowUp;
   late final bool _canPerEmployee;
   late final bool _canAssign;
+  late final bool _canImport;
+  final HrParityService _hrService = HrParityService();
+  bool _busy = false;
 
   int _activeTab = 0;
 
@@ -59,6 +64,11 @@ class _ShiftsManagementScreenState extends State<ShiftsManagementScreen> {
     _canPerEmployee = perms.canView(FormNames.employeeShifts);
     // نفس بوابة إجراء الإضافة اليوم: canEdit على نموذج شيفتات الموظفين
     _canAssign = perms.canEdit(FormNames.employeeShifts);
+    // استيراد الشيفتات ببوابة إنشائها على الخادم:
+    // Admin/HrManager أو frm_EmpolyeeShifts:Add.
+    _canImport = perms.isAdmin ||
+        perms.isHrManager ||
+        perms.canAdd(FormNames.employeeShifts);
   }
 
   void _refreshActiveTab() {
@@ -111,6 +121,123 @@ class _ShiftsManagementScreenState extends State<ShiftsManagementScreen> {
     }
   }
 
+  void _snack(String message, {bool error = false}) {
+    if (!mounted) return;
+    AppSnackbar.show(
+      context,
+      message,
+      type: error ? AppSnackType.error : AppSnackType.success,
+    );
+  }
+
+  Future<void> _exportShifts() async {
+    setState(() => _busy = true);
+    try {
+      await _hrService.downloadAndShareExcel(
+        path: '/api/shifts/export',
+        fileName: 'employee-shifts.xlsx',
+        shareText: 'شيفتات الموظفين',
+      );
+    } catch (e) {
+      _snack(e.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _downloadTemplate() async {
+    setState(() => _busy = true);
+    try {
+      await _hrService.downloadAndShareExcel(
+        path: '/api/shifts/import-template',
+        fileName: 'shifts_import_template.xlsx',
+        shareText: 'قالب استيراد الشيفتات',
+      );
+    } catch (e) {
+      _snack(e.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _importShifts() async {
+    final picked = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['xlsx', 'csv'],
+    );
+    final file = picked?.files.single;
+    if (file == null) return;
+    if (file.path == null) {
+      _snack('تعذر الوصول إلى مسار الملف المختار', error: true);
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      _snack('حجم الملف يتجاوز الحد المسموح به وهو 10 ميجابايت',
+          error: true);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final result = await _hrService.importShiftsFile(
+        filePath: file.path!,
+        fileName: file.name,
+      );
+      if (!mounted) return;
+      final errors = (result['errors'] as List? ?? const [])
+          .map((e) => e.toString())
+          .toList();
+      final warnings = (result['warnings'] as List? ?? const [])
+          .map((e) => e.toString())
+          .toList();
+      _snack(
+        'تم استيراد ${result['successCount'] ?? 0} شيفت'
+        '${errors.isEmpty ? '' : ' مع ${errors.length} خطأ'}',
+        error: errors.isNotEmpty,
+      );
+      if (errors.isNotEmpty || warnings.isNotEmpty) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: AppColors.surface(_isDark),
+            title: const Text('نتيجة استيراد الشيفتات'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'الصفوف: ${result['totalRows'] ?? 0} — '
+                    'الناجحة: ${result['successCount'] ?? 0}',
+                  ),
+                  for (final warning in warnings) ...[
+                    const SizedBox(height: 8),
+                    Text('تنبيه: $warning'),
+                  ],
+                  for (final error in errors.take(20)) ...[
+                    const SizedBox(height: 8),
+                    Text('خطأ: $error'),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('تم'),
+              ),
+            ],
+          ),
+        );
+      }
+      _followUpKey.currentState?.fetchShifts();
+      _perEmployeeKey.currentState?.fetchData();
+    } catch (e) {
+      _snack(e.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ids = _tabIds;
@@ -148,6 +275,40 @@ class _ShiftsManagementScreenState extends State<ShiftsManagementScreen> {
         elevation: 0,
         leading: const AppDrawerMenuButton(),
         actions: [
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert_rounded, size: 20),
+            tooltip: 'استيراد وتصدير الشيفتات',
+            enabled: !_busy,
+            onSelected: (value) {
+              if (value == 'export') _exportShifts();
+              if (value == 'template') _downloadTemplate();
+              if (value == 'import') _importShifts();
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'export',
+                child: ListTile(
+                  leading: Icon(Icons.download_rounded),
+                  title: Text('تصدير الشيفتات Excel'),
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'template',
+                child: ListTile(
+                  leading: Icon(Icons.description_rounded),
+                  title: Text('تنزيل قالب الاستيراد'),
+                ),
+              ),
+              if (_canImport)
+                const PopupMenuItem(
+                  value: 'import',
+                  child: ListTile(
+                    leading: Icon(Icons.upload_file_rounded),
+                    title: Text('استيراد شيفتات Excel'),
+                  ),
+                ),
+            ],
+          ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded, size: 18),
             onPressed: _refreshActiveTab,

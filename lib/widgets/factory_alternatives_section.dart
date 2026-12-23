@@ -303,8 +303,11 @@ class _FactoryAlternativesSectionState
               _miniFact('تكلفة ستاندرد', _money(alt.purchasePriceCClass)),
               _miniFact('تكلفة بريميوم', _money(alt.purchasePricePremium)),
               _miniFact('تكلفة إيليت', _money(alt.purchasePriceElite)),
-              _miniFact('بيع بريميوم (مقترح)',
-                  _money(alt.suggestedSalePricePremium)),
+              // البيع المقترح لقائمة السماح الستة فقط — المصنع
+              // يرى البديل وتكلفته ولا يرى بيعه (والخادم يحذفه)
+              if (_perm.canViewProductSalePrice)
+                _miniFact('بيع بريميوم (مقترح)',
+                    _money(alt.suggestedSalePricePremium)),
             ],
           ),
           if (alt.images.isNotEmpty) ...[

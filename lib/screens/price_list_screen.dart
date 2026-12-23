@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 import '../constants.dart';
 import '../services/app_colors.dart';
 import '../services/app_text_styles.dart';
+import '../services/permission_service.dart';
 import '../services/price_list_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/app_states.dart';
@@ -71,7 +72,10 @@ class _PriceListScreenState extends State<PriceListScreen> {
   Color get _secondaryTextColor => AppColors.textSecondary(_isDark);
 
   bool _can(String key) => _capabilities[key] == true;
-  bool get _canSeeSalePrices => _can('canSeeSalePrices');
+  // قدرة الخادم وبوابة الأدوار الستة معًا (دفاع مزدوج: خادم أقدم
+  // كان يرسلها لغير المصنع كافة)
+  bool get _canSeeSalePrices =>
+      _can('canSeeSalePrices') && PermissionService().canViewProductSalePrice;
   bool get _canSeeCosts => _can('canSeeCosts');
   bool get _canEditSalePrice => _can('canEditSalePrice');
   bool get _canEditCost => _can('canEditCost');

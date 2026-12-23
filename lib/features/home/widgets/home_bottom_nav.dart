@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../../../services/app_colors.dart';
-import '../../../../services/app_haptics.dart';
-import '../../../../services/permission_service.dart';
+import '../../../services/app_colors.dart';
+import '../../../services/app_haptics.dart';
+import '../../../services/permission_service.dart';
 import 'staggered_reveal.dart';
 
 /// عنصر وسيط في شريط التنقل السفلي

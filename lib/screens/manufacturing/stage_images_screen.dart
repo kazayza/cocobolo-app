@@ -104,6 +104,7 @@ class _StageImagesScreenState extends State<StageImagesScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
+              minTileHeight: 56,
               leading: Icon(
                 Icons.photo_camera_rounded,
                 color: AppColors.classicGold(_isDark),
@@ -118,6 +119,7 @@ class _StageImagesScreenState extends State<StageImagesScreen> {
               onTap: () => Navigator.pop(ctx, ImageSource.camera),
             ),
             ListTile(
+              minTileHeight: 56,
               leading: Icon(
                 Icons.photo_library_rounded,
                 color: AppColors.classicGold(_isDark),
@@ -313,7 +315,50 @@ class _StageImagesScreenState extends State<StageImagesScreen> {
                 : '${images.length} صورة',
             icon: Icons.widgets_rounded,
             accent: AppColors.classicGold(isDark),
+            trailing: StatusBadge(
+              label: images.isEmpty ? 'لا صور' : '${images.length} صورة',
+              color: images.isEmpty
+                  ? AppColors.classicText2(isDark)
+                  : AppColors.classicGold(isDark),
+              icon: Icons.photo_library_rounded,
+              small: true,
+            ),
           ),
+          if (images.isEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              decoration: BoxDecoration(
+                color: AppColors.classicInner(isDark),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                border: Border.all(color: AppColors.classicBorder(isDark)),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.image_outlined,
+                    size: 18,
+                    color: AppColors.classicText2(isDark),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _canManage
+                          ? 'لا صور في هذه الخانة بعد — أرفق صورة من الزر الذهبي.'
+                          : 'لا صور في هذه الخانة بعد.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppColors.classicText2(isDark),
+                            fontSize: 12.5,
+                            height: 1.5,
+                          ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (images.isNotEmpty) ...[
             const SizedBox(height: 12),
             GridView.builder(
@@ -386,30 +431,45 @@ class _StageImagesScreenState extends State<StageImagesScreen> {
         ),
         if (_canManage)
           PositionedDirectional(
-            top: 4,
-            end: 4,
-            child: GestureDetector(
-              onTap: deleting ? null : () => _delete(image),
-              child: Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: AppColors.classicError(isDark),
-                  shape: BoxShape.circle,
-                ),
-                child: deleting
-                    ? const Padding(
-                        padding: EdgeInsets.all(7),
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppColors.classicLightCard,
+            top: 0,
+            end: 0,
+            // هدف لمس الحذف 44×44 كاملًا، والدائرة المرئية أصغر بداخله
+            child: Semantics(
+              button: true,
+              label: 'حذف الصورة',
+              child: GestureDetector(
+                onTap: deleting ? null : () => _delete(image),
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Center(
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: AppColors.classicError(isDark),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.classicLightCard
+                              .withValues(alpha: 0.65),
                         ),
-                      )
-                    : const Icon(
-                        Icons.delete_outline_rounded,
-                        size: 16,
-                        color: AppColors.classicLightCard,
                       ),
+                      child: deleting
+                          ? const Padding(
+                              padding: EdgeInsets.all(8),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.classicLightCard,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.delete_outline_rounded,
+                              size: 17,
+                              color: AppColors.classicLightCard,
+                            ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

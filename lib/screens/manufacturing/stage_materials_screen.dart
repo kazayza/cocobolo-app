@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/app_colors.dart';
+import '../../services/design_tokens.dart';
 import '../../services/manufacturing_service.dart';
 import '../../widgets/design_kit.dart';
 import '../../widgets/identity_dialog.dart';
@@ -229,9 +230,28 @@ class _StageMaterialsScreenState extends State<StageMaterialsScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: isDark ? 0.18 : 0.14),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                    color: AppColors.gold.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Icon(
+                  Icons.inventory_2_rounded,
+                  size: 19,
+                  color: AppColors.classicGold(isDark),
+                ),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   mStr(material['materialName'], 'خامة'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: textTheme.titleMedium?.copyWith(
                     color: AppColors.classicText(isDark),
                     fontWeight: FontWeight.w800,
@@ -240,12 +260,13 @@ class _StageMaterialsScreenState extends State<StageMaterialsScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                '${mQty(material['quantity'])} ${mStr(material['unit'])}',
-                style: textTheme.titleMedium?.copyWith(
+              Flexible(
+                child: StatusBadge(
+                  label:
+                      '${mQty(material['quantity'])} ${mStr(material['unit'])}',
                   color: AppColors.classicGold(isDark),
-                  fontWeight: FontWeight.w900,
-                  fontSize: 15,
+                  icon: Icons.scale_rounded,
+                  small: true,
                 ),
               ),
             ],
@@ -264,13 +285,22 @@ class _StageMaterialsScreenState extends State<StageMaterialsScreen> {
             ),
           ],
           if (note.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              note,
-              style: textTheme.bodySmall?.copyWith(
-                color: AppColors.classicText2(isDark),
-                fontSize: 12.5,
-                height: 1.5,
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: AppColors.classicInner(isDark),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                border: Border.all(color: AppColors.classicBorder(isDark)),
+              ),
+              child: Text(
+                'ملاحظة: $note',
+                style: textTheme.bodySmall?.copyWith(
+                  color: AppColors.classicText2(isDark),
+                  fontSize: 12.5,
+                  height: 1.5,
+                ),
               ),
             ),
           ],

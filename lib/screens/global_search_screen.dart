@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../core/auth/session_service.dart';
 
 import '../constants.dart';
+import '../core/arabic_search.dart';
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
 import '../widgets/design_kit.dart';
@@ -195,7 +196,6 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     }
   }
 
-  static String _lower(String s) => s.toLowerCase();
 
   Future<List<SearchItem>?> _searchClients(String q) async {
     // التوكن مصدره الوحيد SessionService (Secure Storage).
@@ -212,15 +212,17 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     if (res.statusCode != 200) return null;
 
     final list = jsonDecode(res.body) as List<dynamic>;
-    final ql = _lower(q);
+    final ql = q;
 
     return list
         .whereType<Map>()
         .map((m) => Map<String, dynamic>.from(m))
         .where((c) {
-          final name = _lower((c['PartyName'] ?? '').toString());
-          final phone = _lower((c['Phone'] ?? '').toString());
-          return name.contains(ql) || phone.contains(ql);
+          return containsArabic(
+                (c['PartyName'] ?? '').toString(),
+                ql,
+              ) ||
+              containsArabic((c['Phone'] ?? '').toString(), ql);
         })
         .take(8)
         .map(
@@ -337,15 +339,17 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     if (res.statusCode != 200) return null;
 
     final list = jsonDecode(res.body) as List<dynamic>;
-    final ql = _lower(q);
+    final ql = q;
 
     return list
         .whereType<Map>()
         .map((m) => Map<String, dynamic>.from(m))
         .where((e) {
-          final name = _lower((e['FullName'] ?? '').toString());
-          final phone = _lower((e['MobilePhone'] ?? '').toString());
-          return name.contains(ql) || phone.contains(ql);
+          return containsArabic(
+                (e['FullName'] ?? '').toString(),
+                ql,
+              ) ||
+              containsArabic((e['MobilePhone'] ?? '').toString(), ql);
         })
         .take(8)
         .map(

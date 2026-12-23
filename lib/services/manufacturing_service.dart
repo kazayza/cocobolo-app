@@ -4,10 +4,13 @@ import '../constants.dart';
 import '../core/auth/session_service.dart';
 import '../core/network/api_client.dart';
 
-/// خدمة التصنيع — /api/manufacturing (المرحلة ج).
-/// العقد ثابت كما اتُّفق عليه مع الـAPI: خطط الإنتاج وتفاصيلها
-/// (مراحل واجتماع وعينة وتسليم)، متابعة المراحل، خطة الأقسام،
-/// صور المرحلة، طلبات تغيير التاريخ، وخامات المرحلة المتوقعة.
+/// خدمة التصنيع — /api/manufacturing.
+/// العقد ثابت كما اتُّفق عليه مع الـAPI: خطط الإنتاج والصيانة
+/// وتفاصيلها (مراحل واجتماع وعينة وتسليم للإنتاج، ومراحل فقط
+/// للصيانة بلا فاتورة ولا أمر تنفيذ وهمي)، متابعة المراحل، خطة
+/// الأقسام، بدء المرحلة وإنهاؤها وإبلاغ تعذرها واعتمادها، صور
+/// المرحلة، طلبات تغيير التاريخ، وخامات المرحلة المتوقعة.
+/// العدّادات الموحدة تأتي من الخادم مع القوائم (counters).
 /// لا أسعار ولا تكاليف في أي استجابة هنا إطلاقًا.
 /// الأخطاء: [ApiClient.decode] يرمي [ApiException] برسالة الخادم
 /// العربية كما هي، ولا ابتلاع صامت هنا إطلاقًا. بعد كل كتابة
@@ -51,11 +54,14 @@ class ManufacturingService {
 
   // ═══ خطط الإنتاج ═══
 
-  /// قائمة الخطط — GET /plans بنطاق mine|all وبحث وحالة.
-  /// الصف: planId وorderCode وclientName وinvoiceNumber وstatus
-  /// وdeliveryDate وتقدم المراحل (stagesCompleted/stagesTotal)
-  /// والمرحلة الجارية وحالة دعوة الاجتماع إن وجدت.
-  Future<List<Map<String, dynamic>>> getPlans({
+  /// قائمة الخطط — GET /plans بنطاق mine|all وبحث وحالة، مع
+  /// عدّاداتها الموحدة. الصف: planId وplanKind وisMaintenance
+  /// وmaintenanceId وmaintenanceNumber وexecutionOrderId
+  /// وorderCode وnumber وclientName وinvoiceNumber وstatus
+  /// وdeliveryDate وعدّادات المراحل (stagesCompleted للمنجزة
+  /// المعتمدة بالكامل وstagesTotal وprogressPercent) والمرحلة
+  /// الجارية وحالة دعوة الاجتماع إن وجدت.
+  Future<Map<String, dynamic>> getPlansPage({
     String scope = 'mine',
     String? search,
     String? status,
@@ -65,7 +71,16 @@ class ManufacturingService {
       query: {'scope': scope, 'search': search, 'status': status},
       forceRefresh: true,
     );
-    return _rows(_api.decode(res), 'plans', 'خطط الإنتاج');
+    return _map(_api.decode(res), 'خطط الإنتاج');
+  }
+
+  Future<List<Map<String, dynamic>>> getPlans({
+    String scope = 'mine',
+    String? search,
+    String? status,
+  }) async {
+    final page = await getPlansPage(scope: scope, search: search, status: status);
+    return _rows(page, 'plans', 'خطط الإنتاج');
   }
 
   /// تفاصيل خطة — GET /plans/:planId: الخطة ومراحلها واجتماعها
@@ -97,7 +112,9 @@ class ManufacturingService {
 
   /// متابعة المراحل عبر كل الخطط — GET /stage-follow بمرشحات
   /// المرحلة والحالة والبحث والفترة و«مراحلي فقط» (mine=1).
-  Future<List<Map<String, dynamic>>> getStageFollow({
+  /// صفوف المتابعة مع عدّاداتها الموحدة (counters): متأخرة
+  /// وبانتظار الجودة وبانتظار المديرين وجارية وصيانة.
+  Future<Map<String, dynamic>> getStageFollowPage({
     String? stageName,
     String? status,
     String? search,
@@ -117,7 +134,26 @@ class ManufacturingService {
       },
       forceRefresh: true,
     );
-    return _rows(_api.decode(res), 'stages', 'متابعة المراحل');
+    return _map(_api.decode(res), 'متابعة المراحل');
+  }
+
+  Future<List<Map<String, dynamic>>> getStageFollow({
+    String? stageName,
+    String? status,
+    String? search,
+    String? from,
+    String? to,
+    bool mineOnly = false,
+  }) async {
+    final page = await getStageFollowPage(
+      stageName: stageName,
+      status: status,
+      search: search,
+      from: from,
+      to: to,
+      mineOnly: mineOnly,
+    );
+    return _rows(page, 'stages', 'متابعة المراحل');
   }
 
   /// خطة الأقسام — GET /department-plan: كل قسم (مرحلة) بصفوفه
@@ -137,7 +173,34 @@ class ManufacturingService {
 
   // ═══ إجراءات المرحلة ═══
 
-  /// إنهاء المرحلة من مسؤولها — POST /stages/:stageId/complete.
+  /// بدء المرحلة — POST /stages/:stageId/start. لمسؤولها نفسه أو
+  /// الأدمن ومديري المصنع والإنتاج، وبوابة السابقات على الخادم:
+  /// لا بدء قبل انتهاء السابقات واكتمال اعتماداتها.
+  Future<Map<String, dynamic>> startStage(int stageId) async {
+    final res = await _api.post('$_base/stages/$stageId/start');
+    final data =
+        _map(_api.decode(res, allowEmpty: true) ?? const {}, 'بدء المرحلة');
+    await _invalidate();
+    return data;
+  }
+
+  /// إبلاغ بتعذر مرحلة — POST /stages/:stageId/unable بسبب مكتوب.
+  /// يصل مدير الإنتاج وعمليات الموارد البشرية، ولا يغيّر تاريخ التنفيذ.
+  Future<Map<String, dynamic>> reportUnable(
+    int stageId, {
+    required String note,
+  }) async {
+    final res = await _api.post(
+      '$_base/stages/$stageId/unable',
+      body: {'note': note},
+    );
+    final data = _map(
+        _api.decode(res, allowEmpty: true) ?? const {}, 'إبلاغ التعذر');
+    await _invalidate();
+    return data;
+  }
+
+  /// إنهاء المرحلة الجارية من مسؤولها — POST /stages/:stageId/complete.
   Future<Map<String, dynamic>> completeStage(int stageId) async {
     final res = await _api.post('$_base/stages/$stageId/complete');
     final data =
@@ -148,7 +211,8 @@ class ManufacturingService {
 
   /// اعتماد مرحلة — POST /stages/:stageId/approve بنوع الاعتماد:
   /// factory (مدير المصنع) أو production (مدير الإنتاج) أو
-  /// execution (مهندس التنفيذ) أو quality (مسؤول الجودة).
+  /// execution (مهندس التنفيذ، للإنتاج وحده) أو quality (الجودة).
+  /// اعتمادات الصيانة ثلاثة بلا تنفيذ.
   Future<Map<String, dynamic>> approveStage(
     int stageId, {
     required String kind,

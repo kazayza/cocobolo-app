@@ -12,6 +12,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/complaint_model.dart';
 import '../services/complaints_service.dart';
+import '../services/permission_service.dart';
+import 'maintenance/maintenance_create_screen.dart';
+import 'maintenance/maintenance_order_detail_screen.dart';
 import '../services/theme_service.dart';
 import '../services/app_colors.dart';
 import '../services/app_haptics.dart';
@@ -1349,6 +1352,17 @@ class _ComplaintDetailsScreenState extends State<ComplaintDetailsScreen> {
           filled: true,
         ),
       ],
+      // أمر صيانة من الشكوى: مرتبط بفاتورة بيع، ولمن يملك
+      // إنشاء أوامر الصيانة — الخادم يرفض التكرار والشكوى
+      // غير المرتبطة بفاتورة برسالة عربية
+      if (c.transactionId != null &&
+          PermissionService().canCreateMaintenanceOrder)
+        _Action(
+          Icons.build_circle_rounded,
+          'أمر صيانة',
+          AppColors.classicGold(isDark),
+          _createMaintenanceOrder,
+        ),
       if (c.status == 4 && c.satisfactionLevel == null)
         _Action(
           Icons.star_rounded,
@@ -2734,6 +2748,34 @@ class _ComplaintDetailsScreenState extends State<ComplaintDetailsScreen> {
   // ===================================
   // تعديل / حذف الشكوى
   // ===================================
+  Future<void> _createMaintenanceOrder() async {
+    final c = _complaint;
+    if (c == null) return;
+    final createdId = await Navigator.push<int>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MaintenanceCreateScreen(
+          userId: widget.userId,
+          username: widget.username,
+          complaintId: c.complaintId,
+          complaintSubject: c.subject,
+          complaintClientName: c.clientName,
+        ),
+      ),
+    );
+    if (!mounted || createdId == null || createdId <= 0) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MaintenanceOrderDetailScreen(
+          maintenanceId: createdId,
+          userId: widget.userId,
+          username: widget.username,
+        ),
+      ),
+    );
+  }
+
   void _editComplaint() async {
     final result = await Navigator.push(
       context,

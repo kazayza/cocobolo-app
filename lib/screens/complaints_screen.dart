@@ -2,16 +2,20 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../core/arabic_search.dart';
 import '../models/complaint_model.dart';
 import '../services/app_colors.dart';
 import '../services/app_haptics.dart';
 import '../services/complaints_service.dart';
 import '../services/design_tokens.dart';
+import '../services/misc_service.dart';
+import '../services/permission_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/design_kit.dart';
 import 'add_complaint_screen.dart';
 import 'complaint_details_screen.dart';
+import 'misc/misc_common.dart';
 
 /// الشكاوى — هوية «الكلاسي الهادئ»: هيدر كحلي مدمج متدرج بخط ذهبي،
 /// بلاطات حالة متساوية بعدّادات حقيقية هي الفلتر نفسه، بحث حبة بيضاء
@@ -50,6 +54,9 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
   String _selectedPeriod = 'الكل';
 
   final TextEditingController _searchController = TextEditingController();
+  final MiscService _miscService = MiscService.instance;
+  final PermissionService _permissions = PermissionService();
+  bool _exporting = false;
 
   @override
   void initState() {
@@ -145,22 +152,14 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
       }).toList();
     }
 
-    // فلتر البحث
+    // فلتر البحث بالتطبيع العربي الموحد.
     if (_searchQuery.isNotEmpty) {
       filtered = filtered
           .where(
             (c) =>
-                (c.subject.toLowerCase().contains(
-                  _searchQuery.toLowerCase(),
-                )) ||
-                (c.clientName?.toLowerCase().contains(
-                      _searchQuery.toLowerCase(),
-                    ) ??
-                    false) ||
-                (c.complaintType?.toLowerCase().contains(
-                      _searchQuery.toLowerCase(),
-                    ) ??
-                    false),
+                containsArabic(c.subject, _searchQuery) ||
+                containsArabic(c.clientName ?? '', _searchQuery) ||
+                containsArabic(c.complaintType ?? '', _searchQuery),
           )
           .toList();
     }
@@ -214,6 +213,309 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
       _selectedPeriod = 'الكل';
     });
     _loadComplaints();
+  }
+
+
+  Future<void> _exportComplaints() async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final bytes = await _miscService.getCsvBytes(
+        '/api/complaints/export',
+        query: <String, dynamic>{
+          'status': _selectedStatus,
+          'priority': _selectedPriority,
+          'typeId': _selectedTypeId,
+          'search':
+              _searchQuery.trim().isEmpty ? null : _searchQuery.trim(),
+          'dateFrom': _dateFrom?.toIso8601String().substring(0, 10),
+          'dateTo': _dateTo?.toIso8601String().substring(0, 10),
+          'openOnly': _openOnly ? 'true' : null,
+        },
+      );
+      if (!mounted) return;
+      await xShareCsv(
+        context,
+        bytes: bytes,
+        fileName: 'complaints-export.csv',
+        text: 'تصدير الشكاوى',
+      );
+    } catch (e) {
+      if (mounted) xSnack(context, e.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Future<void> _manageComplaintTypes() async {
+    var types = <Map<String, dynamic>>[];
+    var loading = true;
+    var busy = false;
+    String? loadError;
+
+    Future<void> loadTypes(StateSetter setSheet) async {
+      try {
+        types = await _miscService.complaintTypesAll();
+        loadError = null;
+      } catch (e) {
+        loadError = e.toString();
+      }
+      loading = false;
+      setSheet(() {});
+    }
+
+    Future<void> editType(
+      StateSetter setSheet, {
+      Map<String, dynamic>? existing,
+    }) async {
+      final typeName =
+          TextEditingController(text: xStr(existing?['TypeName']));
+      final typeNameAr =
+          TextEditingController(text: xStr(existing?['TypeNameAr']));
+      var isActive = existing == null || xBool(existing['IsActive']);
+      var saving = false;
+      await xSheet<void>(
+        context,
+        title: existing == null ? 'نوع شكوى جديد' : 'تعديل نوع الشكوى',
+        body: (setEditSheet) {
+          final isDark = ThemeService().isDarkMode;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              XTextField(
+                label: 'اسم النوع',
+                controller: typeName,
+                requiredMark: true,
+              ),
+              const SizedBox(height: 12),
+              XTextField(
+                label: 'الاسم بالعربية',
+                controller: typeNameAr,
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                value: isActive,
+                onChanged: (value) =>
+                    setEditSheet(() => isActive = value),
+                contentPadding: EdgeInsets.zero,
+                activeThumbColor: AppColors.gold,
+                title: Text(
+                  'النوع نشط',
+                  style: xStyle(
+                    size: 13.5,
+                    weight: FontWeight.w700,
+                    color: AppColors.classicText(isDark),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              GoldButton(
+                label: existing == null ? 'إضافة النوع' : 'حفظ النوع',
+                icon: Icons.save_rounded,
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (typeName.text.trim().isEmpty) {
+                          xSnack(context, 'اسم النوع مطلوب',
+                              error: true);
+                          return;
+                        }
+                        setEditSheet(() => saving = true);
+                        try {
+                          final body = <String, dynamic>{
+                            'typeName': typeName.text.trim(),
+                            'typeNameAr': typeNameAr.text.trim(),
+                            'isActive': isActive,
+                          };
+                          final result = existing == null
+                              ? await _miscService
+                                  .createComplaintType(body)
+                              : await _miscService.updateComplaintType(
+                                  xInt(existing['TypeID']),
+                                  body,
+                                );
+                          if (!context.mounted) return;
+                          Navigator.pop(context);
+                          xSnack(
+                            context,
+                            xStr(result['message'], 'تم الحفظ'),
+                          );
+                          loading = true;
+                          setSheet(() {});
+                          await loadTypes(setSheet);
+                          await _loadComplaints();
+                        } catch (e) {
+                          if (context.mounted) {
+                            xSnack(context, e.toString(),
+                                error: true);
+                          }
+                          setEditSheet(() => saving = false);
+                        }
+                      },
+              ),
+            ],
+          );
+        },
+      );
+    }
+
+    await xSheet<void>(
+      context,
+      title: 'إدارة أنواع الشكاوى',
+      body: (setSheet) {
+        if (loading && types.isEmpty && loadError == null) {
+          loadTypes(setSheet);
+        }
+        final isDark = ThemeService().isDarkMode;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: AppLoading(message: 'جارٍ تحميل الأنواع…'),
+              )
+            else if (loadError != null)
+              AppError(
+                message: loadError!,
+                onRetry: () {
+                  loading = true;
+                  setSheet(() {});
+                  loadTypes(setSheet);
+                },
+              )
+            else if (types.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: AppEmpty(
+                  message: 'لا توجد أنواع شكاوى',
+                  hint: 'أضف أول نوع من الزر بالأسفل',
+                  icon: Icons.category_rounded,
+                ),
+              )
+            else
+              for (final type in types) ...[
+                xCard(
+                  context,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              xStr(
+                                type['TypeNameAr'],
+                                xStr(type['TypeName'], 'نوع شكوى'),
+                              ),
+                              style: xStyle(
+                                size: 14.5,
+                                weight: FontWeight.w800,
+                                color: AppColors.classicText(isDark),
+                              ),
+                            ),
+                          ),
+                          StatusBadge(
+                            label:
+                                xBool(type['IsActive']) ? 'نشط' : 'معطل',
+                            color: xBool(type['IsActive'])
+                                ? AppColors.classicSuccess(isDark)
+                                : AppColors.classicError(isDark),
+                            small: true,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      xInfoLine(
+                        context,
+                        icon: Icons.label_rounded,
+                        label: 'اسم النوع',
+                        value: xStr(type['TypeName'], '—'),
+                      ),
+                      xInfoLine(
+                        context,
+                        icon: Icons.report_problem_rounded,
+                        label: 'شكاوى مرتبطة',
+                        value: '${xInt(type['ComplaintsCount'])} شكوى',
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: XActionButton(
+                              label: 'تعديل',
+                              icon: Icons.edit_rounded,
+                              color: AppColors.classicGold(isDark),
+                              busy: busy,
+                              onTap: () =>
+                                  editType(setSheet, existing: type),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: XActionButton(
+                              label: 'حذف',
+                              icon: Icons.delete_outline_rounded,
+                              color: AppColors.classicError(isDark),
+                              busy: busy,
+                              onTap: () async {
+                                final confirmed = await xConfirm(
+                                  context,
+                                  title: 'حذف نوع الشكوى',
+                                  message:
+                                      'سيُحذف «${xStr(type['TypeNameAr'], xStr(type['TypeName']))}». '
+                                      'إن ارتبط بشكاوى سيرفض الخادم الحذف.',
+                                  confirmLabel: 'حذف النوع',
+                                  danger: true,
+                                );
+                                if (!confirmed || !context.mounted) {
+                                  return;
+                                }
+                                busy = true;
+                                setSheet(() {});
+                                try {
+                                  final result = await _miscService
+                                      .deleteComplaintType(
+                                    xInt(type['TypeID']),
+                                  );
+                                  if (!context.mounted) return;
+                                  xSnack(
+                                    context,
+                                    xStr(result['message'], 'تم الحذف'),
+                                  );
+                                  loading = true;
+                                  setSheet(() {});
+                                  await loadTypes(setSheet);
+                                  await _loadComplaints();
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    xSnack(context, e.toString(),
+                                        error: true);
+                                  }
+                                } finally {
+                                  busy = false;
+                                  if (context.mounted) setSheet(() {});
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+            const SizedBox(height: 6),
+            GoldButton(
+              label: 'نوع شكوى جديد',
+              icon: Icons.add_rounded,
+              onPressed: busy ? null : () => editType(setSheet),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -298,6 +600,41 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
                           ],
                         ),
                       ),
+                      if (_permissions.canManageComplaintTypes)
+                        IconButton(
+                          tooltip: 'إدارة أنواع الشكاوى',
+                          icon: const Icon(
+                            Icons.category_rounded,
+                            color: AppColors.goldLight,
+                          ),
+                          onPressed: () {
+                            AppHaptics.tap();
+                            _manageComplaintTypes();
+                          },
+                        ),
+                      if (_permissions.canExportComplaints)
+                        IconButton(
+                          tooltip: 'تصدير الشكاوى CSV',
+                          icon: _exporting
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.goldLight,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.file_download_rounded,
+                                  color: AppColors.goldLight,
+                                ),
+                          onPressed: _exporting
+                              ? null
+                              : () {
+                                  AppHaptics.tap();
+                                  _exportComplaints();
+                                },
+                        ),
                       IconButton(
                         tooltip: 'تحديث',
                         icon: const Icon(
@@ -601,8 +938,10 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
 
           final visibleTypes = _types.where((t) {
             if (typeQuery.trim().isEmpty) return true;
-            final name = (t.typeNameAr ?? t.typeName ?? '').toLowerCase();
-            return name.contains(typeQuery.trim().toLowerCase());
+            return containsArabic(
+              t.typeNameAr ?? t.typeName ?? '',
+              typeQuery.trim(),
+            );
           }).toList();
 
           return Directionality(

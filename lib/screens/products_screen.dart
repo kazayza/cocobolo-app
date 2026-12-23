@@ -2694,6 +2694,29 @@ class _ProductsScreenState extends State<ProductsScreen> {
       },
     ];
 
+    // خارج قائمة سماح سعر البيع وبلا عرض تكلفة: سطر قفل صريح
+    // بدل صناديق بيع فارغة توهم بأن المنتج بلا سعر
+    if (!_displayCostPrices && !_permissions.canViewProductSalePrice) {
+      return Row(
+        children: <Widget>[
+          Icon(
+            Icons.lock_rounded,
+            size: 14,
+            color: _secondaryTextColor,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            'الأسعار مخفية لدورك',
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: _secondaryTextColor,
+                  fontSize: compact ? 10.5 : 9.5,
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+        ],
+      );
+    }
+
     // منتج بلا أي سعر معروض: سطر واحد صريح بدل ثلاثة صناديق فارغة
     final bool anyPriced = packages.any((Map<String, dynamic> p) =>
         _asDouble(_displayCostPrices ? p['cost'] : p['sale']) > 0);

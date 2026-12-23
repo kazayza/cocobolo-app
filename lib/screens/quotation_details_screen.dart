@@ -17,10 +17,12 @@ import '../constants.dart';
 import '../services/app_colors.dart';
 import '../services/app_text_styles.dart';
 import '../services/design_tokens.dart';
+import '../services/inventory_service.dart';
 import '../services/quotation_service.dart';
 import '../widgets/design_kit.dart';
 import '../services/theme_service.dart';
 import 'invoice/invoice_details_screen.dart';
+import 'payments_screen.dart';
 import 'quotation_form_screen.dart';
 import '../core/auth/session_service.dart';
 
@@ -1322,6 +1324,45 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
 
   Future<void> _convert() async {
     DateTime invoiceDate = DateUtils.dateOnly(DateTime.now());
+    DateTime? deliveryDate;
+    bool goToPayments = false;
+    int? warehouseId = _int(_quotation?['WarehouseID']) == 0
+        ? null
+        : _int(_quotation?['WarehouseID']);
+
+    // مخازن نشطة لمنتقي المخزن؛ عند فشل الجلب يبقى مخزن العرض
+    // الحالي هو الاختيار الوحيد المعروض دفاعيًا.
+    var warehouses = <Map<String, dynamic>>[];
+    try {
+      final raw = await InventoryService.getWarehouses();
+      warehouses = raw.map<Map<String, dynamic>>(_map).toList();
+    } catch (_) {
+      warehouses = <Map<String, dynamic>>[];
+    }
+    if (!mounted) return;
+    int warehouseIdOf(Map<String, dynamic> warehouse) => _int(
+          warehouse['WarehouseID'] ??
+              warehouse['WarehouseId'] ??
+              warehouse['warehouseId'] ??
+              warehouse['Id'] ??
+              warehouse['id'],
+        );
+    String warehouseNameOf(Map<String, dynamic> warehouse) {
+      final name = '${warehouse['WarehouseName'] ?? warehouse['WarehouseNameAr'] ?? warehouse['Name'] ?? warehouse['name'] ?? ''}'
+          .trim();
+      return name.isEmpty ? 'مخزن ${warehouseIdOf(warehouse)}' : name;
+    }
+    if (warehouseId != null &&
+        !warehouses.any((w) => warehouseIdOf(w) == warehouseId)) {
+      warehouses = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'WarehouseID': warehouseId,
+          'WarehouseName': 'مخزن عرض السعر الحالي',
+        },
+        ...warehouses,
+      ];
+    }
+
     final advances = ((_quotation?['advances'] as List?) ?? const <dynamic>[])
         .map<Map<String, dynamic>>(_map)
         .toList();
@@ -1352,23 +1393,24 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                   borderRadius: BorderRadius.circular(20)),
               title: Text(
                 'تحويل إلى فاتورة',
-                style: GoogleFonts.cairo(fontWeight: FontWeight.w800),
+                style: GoogleFonts.tajawal(fontWeight: FontWeight.w800),
               ),
               content: SizedBox(
                 width: 500,
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       Text(
                         'سيتم إنشاء فاتورة بيع وخصم رصيد منتجات المعرض، وإنشاء فاتورة شراء مرآة للأصناف المخصصة للعميل.',
-                        style: GoogleFonts.cairo(fontSize: 12, height: 1.5),
+                        style: GoogleFonts.tajawal(fontSize: 12, height: 1.5),
                       ),
                       const SizedBox(height: 12),
                       ListTile(
                         leading: const Icon(Icons.calendar_month_rounded),
-                        title:
-                            Text('تاريخ الفاتورة', style: GoogleFonts.cairo()),
+                        title: Text('تاريخ الفاتورة',
+                            style: GoogleFonts.tajawal()),
                         subtitle:
                             Text(DateFormat('yyyy/MM/dd').format(invoiceDate)),
                         onTap: () async {
@@ -1380,9 +1422,97 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                                 DateTime.now().add(const Duration(days: 365)),
                           );
                           if (selected != null) {
-                            setDialogState(() => invoiceDate = selected);
+                            setDialogState(() {
+                              invoiceDate = selected;
+                              if (deliveryDate != null &&
+                                  deliveryDate!.isBefore(invoiceDate)) {
+                                deliveryDate = invoiceDate;
+                              }
+                            });
                           }
                         },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.local_shipping_rounded),
+                        title: Text('تاريخ التسليم (اختياري)',
+                            style: GoogleFonts.tajawal()),
+                        subtitle: Text(
+                          deliveryDate == null
+                              ? 'بدون تاريخ تسليم محدد'
+                              : DateFormat('yyyy/MM/dd').format(deliveryDate!),
+                        ),
+                        trailing: deliveryDate == null
+                            ? null
+                            : IconButton(
+                                tooltip: 'مسح تاريخ التسليم',
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: () => setDialogState(
+                                    () => deliveryDate = null),
+                              ),
+                        onTap: () async {
+                          final selected = await showDatePicker(
+                            context: context,
+                            initialDate: deliveryDate ?? invoiceDate,
+                            firstDate: invoiceDate,
+                            lastDate: DateTime.now()
+                                .add(const Duration(days: 365 * 3)),
+                          );
+                          if (selected != null) {
+                            setDialogState(() => deliveryDate = selected);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'المخزن',
+                        style: GoogleFonts.tajawal(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      DropdownButtonFormField<int>(
+                        value: warehouses.any(
+                                (w) => warehouseIdOf(w) == warehouseId)
+                            ? warehouseId
+                            : null,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          hintText: 'اختر المخزن',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: <DropdownMenuItem<int>>[
+                          for (final warehouse in warehouses)
+                            DropdownMenuItem<int>(
+                              value: warehouseIdOf(warehouse),
+                              child: Text(
+                                warehouseNameOf(warehouse),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.tajawal(),
+                              ),
+                            ),
+                        ],
+                        onChanged: (int? value) =>
+                            setDialogState(() => warehouseId = value),
+                      ),
+                      SwitchListTile(
+                        value: goToPayments,
+                        onChanged: (bool value) =>
+                            setDialogState(() => goToPayments = value),
+                        contentPadding: EdgeInsets.zero,
+                        activeThumbColor: AppColors.gold,
+                        title: Text(
+                          'الذهاب إلى المدفوعات بعد التحويل',
+                          style: GoogleFonts.tajawal(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'تُفتح شاشة مدفوعات البيع فور نجاح التحويل.',
+                          style: GoogleFonts.tajawal(fontSize: 11.5),
+                        ),
                       ),
                       if (advances.isNotEmpty) ...<Widget>[
                         const Divider(),
@@ -1390,7 +1520,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                           alignment: Alignment.centerRight,
                           child: Text(
                             'الدفعات المقدمة المتاحة',
-                            style: GoogleFonts.cairo(
+                            style: GoogleFonts.tajawal(
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -1405,15 +1535,15 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                             contentPadding: EdgeInsets.zero,
                             title: Text(
                               '${advance['ChargeDescription'] ?? 'دفعة مقدمة'}',
-                              style: GoogleFonts.cairo(fontSize: 11),
+                              style: GoogleFonts.tajawal(fontSize: 11),
                             ),
                             subtitle: Text(
                               '${advance['ChargeType'] ?? ''}',
-                              style: GoogleFonts.cairo(fontSize: 9),
+                              style: GoogleFonts.tajawal(fontSize: 9),
                             ),
                             secondary: Text(
                               '${_money(advance['ChargeAmount'])} ج',
-                              style: GoogleFonts.cairo(
+                              style: GoogleFonts.tajawal(
                                 color: AppColors.success,
                                 fontWeight: FontWeight.w800,
                                 fontSize: 11,
@@ -1439,7 +1569,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                           ),
                           child: Text(
                             'إجمالي الدفعات المختارة: ${_money(selectedTotal)} ج.م',
-                            style: GoogleFonts.cairo(
+                            style: GoogleFonts.tajawal(
                               color: AppColors.success,
                               fontWeight: FontWeight.w800,
                               fontSize: 11,
@@ -1454,14 +1584,15 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
               actions: <Widget>[
                 TextButton(
                   onPressed: () => Navigator.pop(dialogContext, false),
-                  child: Text('إلغاء', style: GoogleFonts.cairo()),
+                  child: Text('إلغاء', style: GoogleFonts.tajawal()),
                 ),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
                       backgroundColor: AppColors.success),
                   onPressed: () => Navigator.pop(dialogContext, true),
                   icon: const Icon(Icons.assignment_turned_in_rounded),
-                  label: Text('تنفيذ التحويل', style: GoogleFonts.cairo()),
+                  label: Text('تنفيذ التحويل',
+                      style: GoogleFonts.tajawal()),
                 ),
               ],
             );
@@ -1469,19 +1600,36 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
         ),
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
+    var shouldGoToPayments = goToPayments;
     await _run(() async {
       final result = await _service.convertToInvoice(
         id: widget.quotationId,
         invoiceDate: invoiceDate,
-        warehouseId: _int(_quotation?['WarehouseID']) == 0
-            ? null
-            : _int(_quotation?['WarehouseID']),
+        warehouseId: warehouseId,
+        deliveryDate: deliveryDate,
+        goToPayments: goToPayments,
         selectedAdvanceChargeIds: selectedAdvanceIds.toList(),
       );
+      final data = _map(result['data']);
+      shouldGoToPayments = goToPayments ||
+          result['goToPayments'] == true ||
+          data['goToPayments'] == true;
       _message('${result['message'] ?? 'تم التحويل بنجاح'}');
       await _load();
     });
+    if (shouldGoToPayments && mounted) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PaymentsScreen(
+            userId: widget.userId,
+            username: widget.username,
+            initialType: 'Sale',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _delete() async {

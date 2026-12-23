@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../services/app_colors.dart';
-import '../../../../services/app_haptics.dart';
+import '../../../services/app_colors.dart';
+import '../../../services/app_haptics.dart';
 import '../providers/home_provider.dart';
 import 'staggered_reveal.dart';
 

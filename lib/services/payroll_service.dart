@@ -7,9 +7,11 @@ import '../core/auth/session_service.dart';
 class PayrollService {
   final ApiClient _api = ApiClient.instance;
 
-  Future<List<dynamic>> getByMonth(String? month) async {
+  Future<List<dynamic>> getByMonth(String? month, {int? branchId}) async {
     try {
-      final res = await _api.get('/api/payroll', query: month != null ? {'month': month} : null);
+      final res = await _api.get('/api/payroll',
+          query: {'month': month, 'branchId': branchId},
+          forceRefresh: true);
       if (res.statusCode == 200) {
         final data = _api.decode(res);
         if (data is List) return data;
@@ -19,7 +21,13 @@ class PayrollService {
       }
     } catch (_) {}
     try {
-      final url = month != null ? '$baseUrl/api/payroll?month=$month' : '$baseUrl/api/payroll';
+      final params = <String>[
+        if (month != null) 'month=$month',
+        if (branchId != null) 'branchId=$branchId',
+      ];
+      final url = params.isEmpty
+          ? '$baseUrl/api/payroll'
+          : '$baseUrl/api/payroll?${params.join('&')}';
       final res = await http.get(Uri.parse(url), headers: SessionService.instance.authHeaders);
       if (res.statusCode == 200) return jsonDecode(res.body) as List;
     } catch (_) {}
@@ -82,9 +90,11 @@ class PayrollService {
     return null;
   }
 
-  /// حساب جماعي لشهر بلا حفظ — POST /api/payroll/calculate
-  Future<List<dynamic>> calculate(String month) async {
-    final res = await _api.post('/api/payroll/calculate', body: {'month': month});
+  /// حساب جماعي لشهر وفرع بلا حفظ — POST /api/payroll/calculate
+  /// الفرع إلزامي في Module K وصفر هو «بدون فرع».
+  Future<List<dynamic>> calculate(String month, int branchId) async {
+    final res = await _api.post('/api/payroll/calculate',
+        body: {'month': month, 'branchId': branchId});
     if (res.statusCode == 200) {
       final data = _api.decode(res);
       if (data is Map && data['data'] is List) return data['data'];
@@ -93,9 +103,14 @@ class PayrollService {
     throw Exception('فشل حساب الرواتب (${res.statusCode})');
   }
 
-  /// حساب + حفظ تشغيل رواتب للمراجعة — POST /api/payroll/runs
-  Future<Map<String, dynamic>> createRun(String month) async {
-    final res = await _api.post('/api/payroll/runs', body: {'month': month});
+  /// حساب + حفظ كشف فرع واحد للمراجعة — POST /api/payroll/runs
+  Future<Map<String, dynamic>> createRun(String month, int branchId,
+      {List<Map<String, dynamic>>? items}) async {
+    final res = await _api.post('/api/payroll/runs', body: {
+      'month': month,
+      'branchId': branchId,
+      if (items != null) 'items': items,
+    });
     final data = _api.decode(res);
     if ((res.statusCode == 200 || res.statusCode == 201) && data is Map && data['success'] == true) {
       return Map<String, dynamic>.from(data['data'] as Map? ?? {});
@@ -134,9 +149,12 @@ class PayrollService {
     }
   }
 
-  Future<Map<String, dynamic>> getStats(String? month) async {
+  Future<Map<String, dynamic>> getStats(String? month,
+      {int? branchId}) async {
     try {
-      final res = await _api.get('/api/payroll/stats', query: month != null ? {'month': month} : null);
+      final res = await _api.get('/api/payroll/stats',
+          query: {'month': month, 'branchId': branchId},
+          forceRefresh: true);
       if (res.statusCode == 200) {
         final data = _api.decode(res);
         if (data is Map<String, dynamic>) return data;

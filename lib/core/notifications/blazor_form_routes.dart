@@ -38,13 +38,29 @@ class BlazorFormNames {
   static const salesDeliveryStatus = 'sales-delivery-status';
   static const productionJobOrders = 'production/job-orders';
 
-  // ── التصنيع وخامات المصنع وB2B (أنواع بلازور الجديدة) ─────
-  // لا شاشات موبايل لها بعد (مراحل لاحقة من خطة التوحيد)؛ الضغط يهبط
-  // مبدئيًا على قائمة إشعارات مفلترة بنوعها بدل القائمة العامة.
+  // ── التصنيع وخامات المصنع وB2B ────────────────────────────
+  // خطط الإنتاج ومتابعة المراحل وخامات المصنع لها شاشات حقيقية
+  // الآن؛ B2B وحدها تهبط على قائمة مفلترة بنوعها.
+  // تنبيه الرقم المرتبط: إشعارات الخطة في بلازور تحمل غالبًا رقم
+  // أمر التنفيذ (ExecutionOrders) أو رقم المرحلة (ProductionStages)،
+  // لا رقم الخطة — والمسار factory/production-plans/{id} رقمه أمر
+  // التنفيذ كذلك. لا يُعامل الرقم كرقم خطة إلا إذا قال الجدول ذلك.
   static const factoryProductionPlans = 'factory/production-plans';
+  // مسار خطة الصيانة رقمه رقم الخطة نفسه (لا أمر تنفيذ لها)
+  static const factoryMaintenancePlans = 'factory/maintenance-plans';
   static const factoryStageFollow = 'factory/stage-follow';
+  // أوامر الصيانة (Module H): إشعار الأمر يحمل رقم فاتورة البيع
+  // (Transactions) كما في بلازور، وإشعار الخطة يحمل رقم الخطة
+  // (ProductionPlans) أو رقم المرحلة (ProductionStages).
+  static const deliveryMaintenance = 'delivery-maintenance';
   static const factoryMaterialsPrefix = 'factory/material-';
+  static const factoryMaterialRequests = 'factory/material-purchase-requests';
+  static const factoryMaterialPurchases = 'factory/material-purchases';
+  static const factoryMaterialReceipts = 'factory/material-receipts';
+  static const factoryMaterialIssues = 'factory/material-issues';
   static const adminB2bRequests = 'admin/b2b/requests';
+  static const partyStatement = 'reports/party-statement';
+  static const marketingDashboard = 'reports/marketing-dashboard';
   static const factoryPurchases = 'factory/purchases';
   static const quotations = 'quotations';
   static const salesQuotations = 'sales/quotations';
@@ -147,9 +163,22 @@ enum MobileNotifTarget {
   executiveCockpit,
   productionPlans,
   stageFollow,
+  maintenanceOrders,
+  maintenancePlan,
   factoryMaterials,
+  maintenance,
+  partyStatement,
+  marketingDashboard,
+  factoryReports,
+  reports,
+  materialRequest,
+  materialInvoice,
+  materialReceipts,
   b2bRequests,
   jobSpec,
+  executionOrders,
+  executionOrderDetail,
+  jobOrderReview,
   notifications,
   home,
 }
@@ -160,11 +189,18 @@ class NotifRouteDecision {
   final String? relatedTable;
   final String? rawFormName;
 
+  /// Module C: رقم الفاتورة والعميل المستخرجان من مسار بلازور
+  /// (sales/invoices/{id}/execution وcustomers/{id}/job-spec?invoice=).
+  final int? invoiceId;
+  final int? partyId;
+
   const NotifRouteDecision({
     required this.target,
     this.relatedId,
     this.relatedTable,
     this.rawFormName,
+    this.invoiceId,
+    this.partyId,
   });
 }
 
@@ -192,13 +228,61 @@ class BlazorNotificationRouter {
 
     // المسارات المتخصصة أولاً؛ FormName يحدد سياق الـID أحياناً أدق من RelatedTable.
 
-    // التصنيع: خطط الإنتاج ومتابعة المراحل وخامات المصنع — بلا شاشات
-    // موبايل بعد، فتهبط على قائمة مفلترة بنوعها حتى تُبنى شاشاتها.
+    // الصيانة قبل احتياطي جداول الإنتاج: إشعارات خطتها تحمل
+    // ProductionPlans/ProductionStages نفسهما فلا تبتلعها خطط
+    // الإنتاج، وإشعار أمرها يحمل رقم فاتورة البيع لا رقم الأمر.
+    if (formLower.contains(BlazorFormNames.factoryMaintenancePlans)) {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.maintenancePlan,
+        relatedId: id,
+        relatedTable: relatedTable,
+        rawFormName: formName,
+      );
+    }
+    if (formLower.contains(BlazorFormNames.deliveryMaintenance) ||
+        table == 'deliverymaintenanceitems') {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.maintenanceOrders,
+        relatedId: id,
+        relatedTable: relatedTable,
+        rawFormName: formName,
+      );
+    }
+
+    // التصنيع: خطط الإنتاج ومتابعة المراحل تفتحان شاشتيهما
+    // الحقيقيتين. رقم المسار factory/production-plans/{id} هو رقم
+    // أمر التنفيذ في بلازور، فيُستخرج عند غياب الرقم المرتبط ويُوسم
+    // بجدوله حتى لا يُفتح كرقم خطة بالخطأ.
+    // خطة الصيانة أولًا: رقم مسارها رقم الخطة، فيُفتح مباشرة
+    // ويُوسم بجدوله ProductionPlans حتى لا يُطابَق بأمر تنفيذ.
+    final maintenancePathMatch = RegExp(
+      r'factory/maintenance-plans/(\d+)',
+      caseSensitive: false,
+    ).firstMatch(formLower);
+    if (formLower.contains(BlazorFormNames.factoryMaintenancePlans)) {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.productionPlans,
+        relatedId: id ??
+            (maintenancePathMatch == null
+                ? null
+                : int.tryParse(maintenancePathMatch.group(1)!)),
+        relatedTable: relatedTable ?? 'ProductionPlans',
+        rawFormName: formName,
+      );
+    }
+    final planPathMatch = RegExp(
+      r'factory/production-plans/(\d+)',
+      caseSensitive: false,
+    ).firstMatch(formLower);
     if (formLower.contains(BlazorFormNames.factoryProductionPlans)) {
       return NotifRouteDecision(
         target: MobileNotifTarget.productionPlans,
-        relatedId: id,
-        relatedTable: relatedTable,
+        relatedId: id ??
+            (planPathMatch == null
+                ? null
+                : int.tryParse(planPathMatch.group(1)!)),
+        relatedTable: relatedTable ??
+            (planPathMatch == null ? null : 'ExecutionOrders'),
         rawFormName: formName,
       );
     }
@@ -207,6 +291,33 @@ class BlazorNotificationRouter {
     if (formLower.contains(BlazorFormNames.factoryStageFollow)) {
       return NotifRouteDecision(
         target: MobileNotifTarget.stageFollow,
+        relatedId: id,
+        relatedTable: relatedTable,
+        rawFormName: formName,
+      );
+    }
+    // Module C: أمر تنفيذ فاتورة بعينها — قبل احتياطي الجدول،
+    // فإشعارات الاعتماد والعينة تحمل جدول ExecutionOrders أو
+    // Transactions ولا يجوز أن تبتلعها قائمة الخطط أو الفاتورة.
+    final executionPath = RegExp(
+      r'sales/invoices/(\d+)/execution',
+      caseSensitive: false,
+    ).firstMatch(formLower);
+    if (executionPath != null) {
+      final executionInvoiceId = int.tryParse(executionPath.group(1)!);
+      return NotifRouteDecision(
+        target: MobileNotifTarget.executionOrderDetail,
+        relatedId: executionInvoiceId,
+        relatedTable: relatedTable,
+        rawFormName: formName,
+        invoiceId: executionInvoiceId,
+      );
+    }
+    if (formLower == 'sales/execution-orders' ||
+        formLower == 'execution' ||
+        formLower.contains('/execution-orders')) {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.executionOrders,
         relatedId: id,
         relatedTable: relatedTable,
         rawFormName: formName,
@@ -222,7 +333,91 @@ class BlazorNotificationRouter {
         rawFormName: formName,
       );
     }
-    if (formLower.contains(BlazorFormNames.factoryMaterialsPrefix)) {
+    // كشف حساب العملاء والموردين لشاشته الحقيقية.
+    if (formLower.contains(BlazorFormNames.partyStatement) ||
+        formLower.contains('party-statement') ||
+        formLower.contains('party_statement') ||
+        table == 'partystatement') {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.partyStatement,
+        relatedId: id,
+        relatedTable: relatedTable,
+        rawFormName: formName,
+      );
+    }
+    // لوحة التسويق المستقلة.
+    if (formLower.contains(BlazorFormNames.marketingDashboard) ||
+        formLower.contains('marketing-dashboard') ||
+        formLower.contains('reports/marketing') ||
+        table == 'marketingdashboard') {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.marketingDashboard,
+        relatedId: id,
+        relatedTable: relatedTable,
+        rawFormName: formName,
+      );
+    }
+    // تقارير المصنع والتقارير العامة.
+    if (formLower.contains('factory/reports') ||
+        formLower.contains('factory-reports') ||
+        formLower.contains('frm_factoryreports') ||
+        table == 'factoryreports') {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.factoryReports,
+        relatedId: id,
+        relatedTable: relatedTable,
+        rawFormName: formName,
+      );
+    }
+    if (formLower == 'reports' ||
+        formLower.startsWith('reports/') ||
+        formLower.contains('financial-reports') ||
+        formLower.contains('frm_financialreports')) {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.reports,
+        relatedId: id,
+        relatedTable: relatedTable,
+        rawFormName: formName,
+      );
+    }
+    // خامات المصنع: طلب الشراء يفتح تفاصيله (رقمه في المسار أو
+    // الرقم المرتبط)، وفاتورة الشراء تفتح نموذجها، وإشعار
+    // الاستلام يفتح قائمة الاستلام. البوابات على الخادم والشاشة.
+    final materialRequestMatch = RegExp(
+      r'factory/material-purchase-requests/(\d+)',
+      caseSensitive: false,
+    ).firstMatch(formLower);
+    if (formLower.contains(BlazorFormNames.factoryMaterialRequests) ||
+        table == 'materialpurchaserequests') {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.materialRequest,
+        relatedId: id ??
+            (materialRequestMatch == null
+                ? null
+                : int.tryParse(materialRequestMatch.group(1)!)),
+        relatedTable: relatedTable,
+        rawFormName: formName,
+      );
+    }
+    if (formLower.contains(BlazorFormNames.factoryMaterialReceipts)) {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.materialReceipts,
+        relatedId: id,
+        relatedTable: relatedTable,
+        rawFormName: formName,
+      );
+    }
+    if (formLower.contains(BlazorFormNames.factoryMaterialPurchases) ||
+        table == 'materialpurchaseinvoices') {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.materialInvoice,
+        relatedId: id,
+        relatedTable: relatedTable,
+        rawFormName: formName,
+      );
+    }
+    if (formLower.contains(BlazorFormNames.factoryMaterialsPrefix) ||
+        formLower.contains('factory/materials')) {
       return NotifRouteDecision(
         target: MobileNotifTarget.factoryMaterials,
         relatedId: id,
@@ -230,33 +425,92 @@ class BlazorNotificationRouter {
         rawFormName: formName,
       );
     }
+    final b2bPathId = RegExp(
+      r'(?:admin/)?b2b/requests/(\d+)',
+      caseSensitive: false,
+    ).firstMatch(formLower);
     if (formLower.contains('b2b/requests') ||
-        formLower.contains('admin/b2b')) {
+        formLower.contains('admin/b2b') ||
+        table == 'b2brequests' ||
+        table == 'b2bportalusers') {
       return NotifRouteDecision(
         target: MobileNotifTarget.b2bRequests,
-        relatedId: id,
+        relatedId: id ??
+            (b2bPathId == null
+                ? null
+                : int.tryParse(b2bPathId.group(1)!)),
         relatedTable: relatedTable,
         rawFormName: formName,
       );
     }
 
-    // ملف العميل التشغيلي: customers/{partyId}/job-spec — أقرب شاشة
-    // قائمة هي بطاقة العميل نفسه حتى تُبنى شاشة JobSpec في مرحلتها.
+    // customers/{partyId}/job-spec?invoice={id} تفتح مراجعة
+    // الجوب أوردر لفاتورتها (Module C)، وبلا رقم فاتورة تفتح
+    // ملف JobSpec الحقيقي للعميل (وحدة JobSpec).
     final jobSpecPath =
         RegExp(r'customers/(\d+)/job-spec', caseSensitive: false)
             .firstMatch(formLower);
     if (jobSpecPath != null) {
+      final partyId = int.tryParse(jobSpecPath.group(1)!);
+      final invoiceMatch =
+          RegExp(r'[?&]invoice=(\d+)').firstMatch(formLower);
+      final reviewInvoiceId = invoiceMatch == null
+          ? null
+          : int.tryParse(invoiceMatch.group(1)!);
+      if (reviewInvoiceId != null && reviewInvoiceId > 0) {
+        return NotifRouteDecision(
+          target: MobileNotifTarget.jobOrderReview,
+          relatedId: reviewInvoiceId,
+          relatedTable: relatedTable,
+          rawFormName: formName,
+          invoiceId: reviewInvoiceId,
+          partyId: partyId,
+        );
+      }
       return NotifRouteDecision(
         target: MobileNotifTarget.jobSpec,
-        relatedId: int.tryParse(jobSpecPath.group(1)!),
+        relatedId: partyId,
+        relatedTable: relatedTable,
+        rawFormName: formName,
+        partyId: partyId,
+      );
+    }
+    if (formLower == 'job-spec' ||
+        formLower.contains('/job-spec') ||
+        formLower.contains('job-specs') ||
+        formLower.contains('jobspec') ||
+        table == 'jobspecs' ||
+        table == 'jobspec') {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.jobSpec,
+        relatedId: table == 'parties' || table == 'customers' ? id : null,
         relatedTable: relatedTable,
         rawFormName: formName,
       );
     }
-    if (formLower == 'job-spec' || formLower.contains('/job-spec')) {
+
+    // JobOrder: ورقة أمر التشغيل وأوامر التنفيذ. جدول أوامر
+    // التنفيذ عولج أعلاه لخطط الإنتاج، فلا يُبتلع هنا.
+    if (formLower.contains('job-order-sheet') ||
+        formLower.contains('jobordersheet') ||
+        formLower.contains('frm_jobordersheet') ||
+        table == 'joborders' ||
+        table == 'joborder') {
       return NotifRouteDecision(
-        target: MobileNotifTarget.jobSpec,
+        target: id != null && id > 0
+            ? MobileNotifTarget.jobOrderDetail
+            : MobileNotifTarget.jobOrders,
+        relatedId: id,
         relatedTable: relatedTable,
+        rawFormName: formName,
+      );
+    }
+    if (formLower.contains('execution-orders') ||
+        formLower.contains('executionorders')) {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.productionPlans,
+        relatedId: id,
+        relatedTable: relatedTable ?? 'ExecutionOrders',
         rawFormName: formName,
       );
     }

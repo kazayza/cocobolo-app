@@ -12,27 +12,53 @@ class PenaltyService {
 
   static const String basePath = '/api/employee-penalties';
 
+  /// الخادم يرسل صفوف SQL بأسماء PascalCase (EmployeeName, Status…)
+  /// والشاشات تقرأ camelCase — التطبيع هنا مرة واحدة حتى لا تظهر
+  /// صفوف فارغة. المفاتيح الأصلية تبقى كما هي أيضًا.
+  Map<String, dynamic> _normalize(Map raw) {
+    final row = Map<String, dynamic>.from(raw);
+    const aliases = {
+      'id': 'Id',
+      'employeeId': 'EmployeeID',
+      'employeeName': 'EmployeeName',
+      'employeeJobTitle': 'JobTitle',
+      'jobTitle': 'JobTitle',
+      'department': 'Department',
+      'penaltyType': 'PenaltyType',
+      'daysCount': 'DaysCount',
+      'fixedAmount': 'FixedAmount',
+      'computedAmount': 'ComputedAmount',
+      'targetMonth': 'TargetMonth',
+      'reason': 'Reason',
+      'status': 'Status',
+      'createdBy': 'CreatedBy',
+      'approvedBy': 'ApprovedBy',
+      'createdByName': 'CreatedByName',
+      'approvedByName': 'ApprovedByName',
+      'createdAt': 'CreatedAt',
+      'approvedAt': 'ApprovedAt',
+    };
+    aliases.forEach((camel, pascal) {
+      row[camel] ??= row[pascal];
+    });
+    return row;
+  }
+
   List<Map<String, dynamic>> _rows(dynamic data) {
     if (data is List) {
-      return data
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
+      return data.whereType<Map>().map(_normalize).toList();
     }
     if (data is Map && data['data'] is List) {
-      return (data['data'] as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
+      return (data['data'] as List).whereType<Map>().map(_normalize).toList();
     }
     return [];
   }
 
   Map<String, dynamic> _row(dynamic data) {
     if (data is Map && data['data'] is Map) {
-      return Map<String, dynamic>.from(data['data'] as Map);
+      return _normalize(data['data'] as Map);
     }
-    if (data is Map) return Map<String, dynamic>.from(data);
+    if (data is Map) return _normalize(data);
     return {};
   }
 

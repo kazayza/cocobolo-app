@@ -91,8 +91,12 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
 
   final _perms = PermissionService();
   bool get _isDark => ThemeService().isDarkMode;
-  bool get _canCreateGeneralTasks =>
-      _perms.isGeneralManager || _perms.isAccountManager || _perms.isAdmin;
+  // الإنشاء: الأدوار الثلاثة أو حامل frm_GeneralTasks:Add/Create.
+  bool get _canCreateGeneralTasks => _perms.canCreateGeneralTasks;
+
+  // إدارة/عرض كل التكليفات: الأدوار الثلاثة فقط، حتى لا يرى
+  // حامل مطالبة الإضافة كل التكليفات.
+  bool get _canManageAllGeneralTasks => _perms.canManageAllGeneralTasks;
   int? _currentEmployeeId;
 
   @override
@@ -220,7 +224,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
       _loadTaskTypes(),
       _loadCurrentEmployee(),
     ]);
-    if (_canCreateGeneralTasks) {
+    if (_canManageAllGeneralTasks) {
       _activeTab = 'all';
       _statusFilter = 'all';
     }
@@ -284,7 +288,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
         _currentEmployeeId = _gtAsInt(
           map['employeeID'] ?? map['employeeId'] ?? map['EmployeeID'],
         );
-        if (_currentEmployeeId == null && _canCreateGeneralTasks) {
+        if (_currentEmployeeId == null && _canManageAllGeneralTasks) {
           _activeTab = 'all';
         }
       }
@@ -344,7 +348,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
       if (error == null &&
           tasks != null &&
           tasks.isEmpty &&
-          _canCreateGeneralTasks) {
+          _canManageAllGeneralTasks) {
         final res2 = await http.get(
           Uri.parse('$baseUrl/api/tasks/general'),
           headers: SessionService.instance.authHeaders,
@@ -381,7 +385,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
       _statusFilter = saved;
     }
     for (final tab in const ['created', 'mine', 'all', 'completed']) {
-      if (tab == 'all' && !_canCreateGeneralTasks) continue;
+      if (tab == 'all' && !_canManageAllGeneralTasks) continue;
       final savedTab = _activeTab;
       final savedStatus = _statusFilter;
       _activeTab = tab;
@@ -436,7 +440,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
         query = _createdByMe;
         break;
       case 'all':
-        query = _canCreateGeneralTasks ? _allTasks : _assignedToMe;
+        query = _canManageAllGeneralTasks ? _allTasks : _assignedToMe;
         break;
       case 'mentions':
         query = List<dynamic>.from(_mentions);
@@ -500,7 +504,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
       _searchText = '';
       _searchCtrl.clear();
       _statusFilter = 'all';
-      if (_canCreateGeneralTasks) _activeTab = 'all';
+      if (_canManageAllGeneralTasks) _activeTab = 'all';
       _widenToVisibleTab();
     });
   }
@@ -720,7 +724,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
   // ── أدوار العارض على تكليف بعينه (مرآة بلازور) ──
   bool _isAssigneeOf(dynamic task) => _isAssignedToMe(task);
   bool _canAdminister(dynamic task) =>
-      _canCreateGeneralTasks || _isCreatedByMe(task);
+      _canManageAllGeneralTasks || _isCreatedByMe(task);
 
   String _linkTypeLabel(String? t) => switch (t) {
     'Invoice' => 'فاتورة',
@@ -2589,7 +2593,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
         _createdByMe.length,
         AppColors.goldLight,
       ),
-      if (_canCreateGeneralTasks)
+      if (_canManageAllGeneralTasks)
         (
           Icons.schedule_rounded,
           'متأخرة',
@@ -2699,7 +2703,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
         _completedUnion.length,
       ),
       ('mentions', 'إشاراتي', Icons.alternate_email_rounded, _mentions.length),
-      if (_canCreateGeneralTasks)
+      if (_canManageAllGeneralTasks)
         ('all', 'كل التكليفات', Icons.dashboard_rounded, _allTasks.length),
     ];
     return Padding(
