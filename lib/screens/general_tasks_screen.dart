@@ -15,7 +15,9 @@ import '../services/theme_service.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/app_snackbar.dart';
 import '../widgets/design_kit.dart';
+import '../services/manufacturing_service.dart';
 import 'client_card_screen.dart';
+import 'manufacturing/plan_detail_screen.dart';
 
 int? _gtAsInt(dynamic v) {
   if (v is int) return v;
@@ -828,6 +830,40 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
     );
   }
 
+  // تكليف النظام المرتبط بمرحلة إنتاج (تنبيه تأخر المرحلة):
+  // يفتح خطة المرحلة نفسها بمطابقة رقم المرحلة بصفوف المتابعة.
+  Future<void> _openLinkedStage(dynamic task) async {
+    final stageId = _gtAsInt(task['LinkedEntityId']);
+    if (stageId == null) return;
+    try {
+      final stages = await ManufacturingService().getStageFollow();
+      int? planId;
+      for (final stage in stages) {
+        if (_gtAsInt(stage['stageId']) == stageId) {
+          planId = _gtAsInt(stage['planId']);
+          break;
+        }
+      }
+      if (!mounted) return;
+      if (planId == null || planId <= 0) {
+        _toast('تعذر الوصول إلى خطة المرحلة', ok: false);
+        return;
+      }
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PlanDetailScreen(
+            planId: planId!,
+            userId: widget.userId,
+            username: widget.username,
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) _toast('تعذر الوصول إلى خطة المرحلة', ok: false);
+    }
+  }
+
   void _toast(String msg, {bool ok = true}) {
     AppSnackbar.show(
       context,
@@ -935,6 +971,7 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
     final s = (src ?? '').toLowerCase();
     if (s.contains('generalmanager') || s == 'gm') return 'المدير العام';
     if (s.contains('accountmanager')) return 'مدير الحسابات';
+    if (s == 'system') return 'النظام';
     if (s.contains('admin')) return 'الإدارة';
     return src ?? 'الإدارة';
   }
@@ -2027,6 +2064,16 @@ class _GeneralTasksScreenState extends State<GeneralTasksScreen> {
         ],
       ),
     );
+    if (isLinked && task['LinkedEntityType'] == 'ProductionStage') {
+      return InkWell(
+        onTap: () {
+          AppHaptics.tap();
+          _openLinkedStage(task);
+        },
+        borderRadius: AppRadius.all(AppRadius.sm),
+        child: content,
+      );
+    }
     if (isLinked && task['LinkedEntityType'] == 'Customer') {
       return InkWell(
         onTap: () {
