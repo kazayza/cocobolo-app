@@ -252,6 +252,10 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
     var loading = true;
     var busy = false;
     String? loadError;
+    // يُضبط عند إغلاق الورقة حتى لا يُستدعى setSheet بعد التخلص منها،
+    // ويضمن أن التحميل الأول يبدأ مرة واحدة خارج البناء.
+    var sheetOpen = true;
+    var loadStarted = false;
 
     Future<void> loadTypes(StateSetter setSheet) async {
       try {
@@ -261,7 +265,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
         loadError = e.toString();
       }
       loading = false;
-      setSheet(() {});
+      if (sheetOpen) setSheet(() {});
     }
 
     Future<void> editType(
@@ -341,7 +345,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
                             xStr(result['message'], 'تم الحفظ'),
                           );
                           loading = true;
-                          setSheet(() {});
+                          if (sheetOpen) setSheet(() {});
                           await loadTypes(setSheet);
                           await _loadComplaints();
                         } catch (e) {
@@ -357,14 +361,23 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
           );
         },
       );
+      // الورقة أُغلقت: تحرير كنترولرات الحقول بعد اكتمال الإغلاق.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        typeName.dispose();
+        typeNameAr.dispose();
+      });
     }
 
     await xSheet<void>(
       context,
       title: 'إدارة أنواع الشكاوى',
       body: (setSheet) {
-        if (loading && types.isEmpty && loadError == null) {
-          loadTypes(setSheet);
+        if (!loadStarted) {
+          loadStarted = true;
+          // بدء التحميل بعد أول إطار، لا أثناء البناء، ومرة واحدة.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (sheetOpen) loadTypes(setSheet);
+          });
         }
         final isDark = ThemeService().isDarkMode;
         return Column(
@@ -494,7 +507,9 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
                                   }
                                 } finally {
                                   busy = false;
-                                  if (context.mounted) setSheet(() {});
+                                  if (context.mounted && sheetOpen) {
+                                    setSheet(() {});
+                                  }
                                 }
                               },
                             ),
@@ -516,6 +531,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
         );
       },
     );
+    sheetOpen = false;
   }
 
   @override
@@ -600,40 +616,86 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
                           ],
                         ),
                       ),
-                      if (_permissions.canManageComplaintTypes)
-                        IconButton(
-                          tooltip: 'إدارة أنواع الشكاوى',
+                      if (_permissions.canManageComplaintTypes ||
+                          _permissions.canExportComplaints)
+                        PopupMenuButton<String>(
+                          tooltip: 'إجراءات إدارية',
                           icon: const Icon(
-                            Icons.category_rounded,
+                            Icons.more_vert_rounded,
                             color: AppColors.goldLight,
                           ),
-                          onPressed: () {
+                          color: AppColors.classicCard(isDark),
+                          onSelected: (value) {
                             AppHaptics.tap();
-                            _manageComplaintTypes();
+                            if (value == 'types') {
+                              _manageComplaintTypes();
+                            } else if (value == 'export') {
+                              _exportComplaints();
+                            }
                           },
-                        ),
-                      if (_permissions.canExportComplaints)
-                        IconButton(
-                          tooltip: 'تصدير الشكاوى CSV',
-                          icon: _exporting
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: AppColors.goldLight,
-                                  ),
-                                )
-                              : const Icon(
-                                  Icons.file_download_rounded,
-                                  color: AppColors.goldLight,
+                          itemBuilder: (menuContext) => [
+                            if (_permissions.canManageComplaintTypes)
+                              PopupMenuItem<String>(
+                                value: 'types',
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.category_rounded,
+                                      size: 19,
+                                      color: AppColors.classicGold(isDark),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      'إدارة أنواع الشكاوى',
+                                      style: TextStyle(
+                                        color:
+                                            AppColors.classicText(isDark),
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                          onPressed: _exporting
-                              ? null
-                              : () {
-                                  AppHaptics.tap();
-                                  _exportComplaints();
-                                },
+                              ),
+                            if (_permissions.canExportComplaints)
+                              PopupMenuItem<String>(
+                                value: 'export',
+                                enabled: !_exporting,
+                                child: Row(
+                                  children: [
+                                    if (_exporting)
+                                      SizedBox(
+                                        width: 19,
+                                        height: 19,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color:
+                                              AppColors.classicGold(isDark),
+                                        ),
+                                      )
+                                    else
+                                      Icon(
+                                        Icons.file_download_rounded,
+                                        size: 19,
+                                        color:
+                                            AppColors.classicGold(isDark),
+                                      ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      _exporting
+                                          ? 'جارٍ تصدير الشكاوى…'
+                                          : 'تصدير الشكاوى CSV',
+                                      style: TextStyle(
+                                        color:
+                                            AppColors.classicText(isDark),
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
                         ),
                       IconButton(
                         tooltip: 'تحديث',
