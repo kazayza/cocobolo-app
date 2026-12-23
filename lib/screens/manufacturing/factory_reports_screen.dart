@@ -498,14 +498,20 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                 ),
           ),
         ),
-        if (trailing != null)
-          Text(
-            trailing,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.classicText2(isDark),
-                  fontWeight: FontWeight.w700,
-                ),
+        if (trailing != null && trailing.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              trailing,
+              textAlign: TextAlign.end,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.classicText2(isDark),
+                    fontWeight: FontWeight.w700,
+                    height: 1.4,
+                  ),
+            ),
           ),
+        ],
       ],
     );
   }
@@ -521,6 +527,42 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
         border: Border.all(color: AppColors.classicBorder(isDark)),
       ),
       child: child,
+    );
+  }
+
+  /// كحلي مقروء فوق بطاقة الوضعين: كحلي الهوية نهارًا ودرجته
+  /// الفاتحة ليلًا (الكحلي الصرف يختفي فوق بطاقة الليل).
+  Color get _navyAccent =>
+      _isDark ? AppColors.infoLight : AppColors.navyLight;
+
+  double _textScale(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(14) / 14;
+
+  /// زوج عناصر متجاوب: جنبًا إلى جنب متى اتسع العرض، ومكدّسًا
+  /// بعرض كامل عند خط الإعدادات الكبير حتى لا يُقصّ أي نص.
+  /// الارتفاع دائمًا طبيعي من المحتوى — لا ارتفاع ثابت.
+  Widget _responsivePair(
+    BuildContext context,
+    Widget first,
+    Widget second,
+  ) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 340 || _textScale(context) > 1.3) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [first, const SizedBox(height: 10), second],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: first),
+            const SizedBox(width: 10),
+            Expanded(child: second),
+          ],
+        );
+      },
     );
   }
 
@@ -540,42 +582,32 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                 ('month', 'هذا الشهر', Icons.calendar_month_rounded),
                 ('custom', 'فترة مخصصة', Icons.tune_rounded),
               ])
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 190),
-                  child: MChip(
-                    label: option.$2,
-                    icon: option.$3,
-                    active: _preset == option.$1,
-                    onTap: () => _applyPreset(option.$1),
-                  ),
+                MChip(
+                  label: option.$2,
+                  icon: option.$3,
+                  active: _preset == option.$1,
+                  onTap: () => _applyPreset(option.$1),
                 ),
             ],
           ),
           if (_preset == 'custom') ...[
             const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: MDateField(
-                    label: 'من تاريخ',
-                    value: _from,
-                    onChanged: (d) {
-                      if (d != null) setState(() => _from = d);
-                    },
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: MDateField(
-                    label: 'إلى تاريخ',
-                    value: _to,
-                    onChanged: (d) {
-                      if (d != null) setState(() => _to = d);
-                    },
-                  ),
-                ),
-              ],
+            _responsivePair(
+              context,
+              MDateField(
+                label: 'من تاريخ',
+                value: _from,
+                onChanged: (d) {
+                  if (d != null) setState(() => _from = d);
+                },
+              ),
+              MDateField(
+                label: 'إلى تاريخ',
+                value: _to,
+                onChanged: (d) {
+                  if (d != null) setState(() => _to = d);
+                },
+              ),
             ),
             const SizedBox(height: 10),
             MActionButton(
@@ -603,16 +635,20 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
     return switch (tone) {
       'red' => AppColors.classicError(isDark),
       'warn' || 'orange' => AppColors.classicWarning(isDark),
-      'teal' => AppCharts.series(6, isDark: isDark),
-      'purple' => AppCharts.series(4, isDark: isDark),
-      'navy' => AppColors.navy,
+      // هوية الشاشة كحلي/عاجي/ذهبي محدود: درجات الخادم
+      // الفيروزية والبنفسجية تُقرأ كحليًا وذهبيًا، والحالات
+      // الدلالية (أحمر/تحذير) تبقى كما هي.
+      'teal' => _navyAccent,
+      'purple' => AppColors.classicGold(isDark),
+      'navy' => _navyAccent,
       'gold' => AppColors.classicGold(isDark),
       _ => AppColors.classicGold(isDark),
     };
   }
 
   Widget _kpiGrid(BuildContext context, Map<String, dynamic> center) {
-    final tiles = <(String, int, Map<String, dynamic>, IconData, Color, String, String?)>[
+    final tiles =
+        <(String, int, Map<String, dynamic>, IconData, Color, String, String?)>[
       (
         'خطط متأخرة عن التسليم',
         mInt(center['latePlans']),
@@ -636,7 +672,7 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
         mInt(center['deliveriesThisWeek']),
         mMap(center['deliveriesKpi']),
         Icons.local_shipping_rounded,
-        AppCharts.series(6, isDark: _isDark),
+        AppColors.classicGold(_isDark),
         'delays',
         'يستحق خلال أسبوع',
       ),
@@ -645,34 +681,65 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
         mInt(center['lateSamples']),
         mMap(center['samplesKpi']),
         Icons.science_rounded,
-        AppCharts.series(4, isDark: _isDark),
+        _navyAccent,
         'samples',
         null,
       ),
     ];
-    // ارتفاع الخلية يتناسب مع مقياس خط الإعدادات بدل نسبة ثابتة
-    // تقص المحتوى عند الخط الكبير: ثابت للحشوات والشريط المصغر،
-    // ومتناسب لأسطر النص الثلاثة.
-    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 10,
-      crossAxisSpacing: 10,
-      mainAxisExtent: 56 + 78 * textScale,
-      children: [
-        for (final tile in tiles)
-          _kpiTile(
-            context,
-            label: tile.$1,
-            count: tile.$2,
-            kpi: tile.$3,
-            icon: tile.$4,
-            color: tile.$5,
-            onTap: () => _openReportFiltered(tile.$6, tile.$7),
-          ),
-      ],
+    // إصلاح جذري لفيضان البطاقات العلوية: لا شبكة بارتفاع أو
+    // نسبة ثابتة إطلاقًا. كل صف يأخذ ارتفاع أطول بطاقة فيه
+    // بمحتواها الطبيعي عند مقياس خط الإعدادات مهما كبر،
+    // وبطاقتا الصف متساويتان دائمًا، والنصوص تلتف ولا تُقصّ.
+    // الأعمدة من العرض المتاح فقط: عمودان على الهاتف، وأربعة
+    // على العرض الواسع، وعمود واحد على العرض الضيق جدًا.
+    // تنبيه بنيوي: IntrinsicHeight هنا آمن لأن البطاقة نفسها
+    // بلا أي LayoutBuilder داخلها فارتفاعها الذاتي هو ارتفاع
+    // محتواها الحقيقي؛ لا تُدخل LayoutBuilder داخل البطاقة
+    // وإلا انهار الصف كما حدث سابقًا في شاشات أخرى. وبديل
+    // الجدول بخلايا fill مرفوض: كل الخلايا fill تنهار لصفر.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 620
+            ? 4
+            : constraints.maxWidth >= 280
+                ? 2
+                : 1;
+        final rows = (tiles.length / columns).ceil();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var row = 0; row < rows; row++) ...[
+              if (row > 0) const SizedBox(height: 10),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var col = 0; col < columns; col++) ...[
+                      if (col > 0) const SizedBox(width: 10),
+                      Expanded(
+                        child: row * columns + col < tiles.length
+                            ? _kpiTile(
+                                context,
+                                label: tiles[row * columns + col].$1,
+                                count: tiles[row * columns + col].$2,
+                                kpi: tiles[row * columns + col].$3,
+                                icon: tiles[row * columns + col].$4,
+                                color: tiles[row * columns + col].$5,
+                                onTap: () => _openReportFiltered(
+                                  tiles[row * columns + col].$6,
+                                  tiles[row * columns + col].$7,
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 
@@ -686,126 +753,165 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
     required VoidCallback onTap,
   }) {
     final isDark = _isDark;
+    final textTheme = Theme.of(context).textTheme;
+    final chip = mStr(kpi['chip']);
+    final sub = mStr(kpi['sub']);
     final spark = (kpi['spark'] is List ? kpi['spark'] as List : const [])
         .map(mInt)
         .toList();
     final maxSpark = spark.fold<int>(0, (a, b) => a > b ? a : b);
-    return Material(
-      color: AppColors.classicCard(isDark),
-      borderRadius: BorderRadius.circular(AppRadius.lg),
-      child: InkWell(
-        onTap: onTap,
+    return Semantics(
+      button: true,
+      label: '$label: $count',
+      child: Material(
+        color: AppColors.classicCard(isDark),
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            border: Border.all(color: AppColors.classicBorder(isDark)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(icon, size: 17, color: color),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        softWrap: false,
-                        style:
-                            Theme.of(context).textTheme.labelLarge?.copyWith(
-                                  color: AppColors.classicText2(isDark),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '$count',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          color: AppColors.classicText(isDark),
-                          fontWeight: FontWeight.w900,
-                          fontSize: 26,
-                          height: 1.1,
-                        ),
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              border: Border.all(color: AppColors.classicBorder(isDark)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
                       decoration: BoxDecoration(
                         color: color.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                        border: Border.all(
+                          color: color.withValues(alpha: 0.28),
+                        ),
                       ),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          mStr(kpi['chip']),
-                          maxLines: 1,
-                          softWrap: false,
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: color,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 11,
-                                  ),
+                      child: Icon(icon, size: 18, color: color),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: textTheme.labelLarge?.copyWith(
+                          color: AppColors.classicText2(isDark),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          height: 1.4,
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 3),
-              Text(
-                mStr(kpi['sub']),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.classicText2(isDark),
-                      fontSize: 11,
-                      height: 1.35,
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.chevron_left_rounded,
+                      size: 18,
+                      color: AppColors.classicHint(isDark),
                     ),
-              ),
-              const Spacer(),
-              SizedBox(
-                height: 22,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                  ],
+                ),
+                const SizedBox(height: 10),
+                // الرقم الكبير والشارة يلتفّان على سطرين عند الحاجة
+                // بدل تصغيرهما أو قصّهما داخل صف ضيق.
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    for (final value in spark)
-                      Expanded(
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 1),
-                          height: maxSpark == 0
-                              ? 3
-                              : 3 + (value / maxSpark) * 19,
-                          decoration: BoxDecoration(
-                            color: color.withValues(
-                              alpha: value == 0 ? 0.25 : 0.85,
-                            ),
-                            borderRadius: BorderRadius.circular(2),
+                    Text(
+                      '$count',
+                      style: textTheme.headlineMedium?.copyWith(
+                        color: isDark
+                            ? AppColors.classicText(true)
+                            : AppColors.navy,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 30,
+                        height: 1.05,
+                      ),
+                    ),
+                    if (chip.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.12),
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.pill),
+                          border: Border.all(
+                            color: color.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Text(
+                          chip,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: color,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 11.5,
+                            height: 1.35,
                           ),
                         ),
                       ),
                   ],
                 ),
-              ),
-            ],
+                if (sub.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    sub,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.classicText2(isDark),
+                      fontSize: 12,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+                // فاصل مرن يثبّت الشريط المصغر أسفل البطاقة؛ ارتفاع
+                // الصف نفسه من أطول محتوى طبيعي، فلا فيضان مهما
+                // التفّت النصوص عند خط الإعدادات الكبير.
+                const SizedBox(height: 12),
+                const Spacer(),
+                SizedBox(
+                  height: 26,
+                  child: spark.isEmpty
+                      ? Align(
+                          alignment: AlignmentDirectional.bottomStart,
+                          child: Container(
+                            height: 3,
+                            decoration: BoxDecoration(
+                              color: color.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        )
+                      : Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            for (final value in spark)
+                              Expanded(
+                                child: Container(
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 1,
+                                  ),
+                                  height: maxSpark == 0
+                                      ? 3
+                                      : 3 + (value / maxSpark) * 23,
+                                  decoration: BoxDecoration(
+                                    color: color.withValues(
+                                      alpha: value == 0 ? 0.25 : 0.85,
+                                    ),
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -827,10 +933,11 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
         children: [
           _sectionHead(context, 'نبض الإنتاج — آخر 14 يومًا', Icons.monitor_heart_rounded),
           const SizedBox(height: 6),
-          Row(
+          Wrap(
+            spacing: 14,
+            runSpacing: 4,
             children: [
-              _legendDot(context, AppCharts.series(6, isDark: isDark), 'بدأت'),
-              const SizedBox(width: 14),
+              _legendDot(context, _navyAccent, 'بدأت'),
               _legendDot(context, AppColors.classicGold(isDark), 'اكتملت'),
             ],
           ),
@@ -843,62 +950,60 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                   ),
             )
           else
-            SizedBox(
-              // الأعمدة ثابتة، وسطر اليوم/الرقم يتناسب مع مقياس الخط.
-              height: 68 + 24 * (MediaQuery.textScalerOf(context).scale(14) / 14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (final day in pulse)
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              _pulseBar(
-                                mInt(day['started']),
-                                maxValue,
-                                AppCharts.series(6, isDark: isDark),
-                                mBool(day['isToday']),
-                              ),
-                              const SizedBox(width: 2),
-                              _pulseBar(
-                                mInt(day['completed']),
-                                maxValue,
-                                AppColors.classicGold(isDark),
-                                mBool(day['isToday']),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              mBool(day['isToday'])
-                                  ? 'اليوم'
-                                  : '${mDateTime(day['date'])?.day ?? ''}',
-                              maxLines: 1,
-                              softWrap: false,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelSmall
-                                  ?.copyWith(
-                                    color: mBool(day['isToday'])
-                                        ? AppColors.classicGold(isDark)
-                                        : AppColors.classicHint(isDark),
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+            // لا ارتفاع مفروض: الأعمدة رسم ثابت، وسطر اليوم/الرقم
+            // يأخذ ارتفاعه الطبيعي عند مقياس خط الإعدادات.
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (final day in pulse)
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            _pulseBar(
+                              mInt(day['started']),
+                              maxValue,
+                              _navyAccent,
+                              mBool(day['isToday']),
                             ),
+                            const SizedBox(width: 2),
+                            _pulseBar(
+                              mInt(day['completed']),
+                              maxValue,
+                              AppColors.classicGold(isDark),
+                              mBool(day['isToday']),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            mBool(day['isToday'])
+                                ? 'اليوم'
+                                : '${mDateTime(day['date'])?.day ?? ''}',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  color: mBool(day['isToday'])
+                                      ? AppColors.classicGold(isDark)
+                                      : AppColors.classicHint(isDark),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
         ],
       ),
@@ -970,60 +1075,80 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                     color: AppColors.classicText2(isDark),
                   ),
             )
-          else ...[
-            Row(
-              children: [
-                const SizedBox(width: 86),
-                for (var w = 1; w <= 4; w++)
-                  Expanded(
-                    child: Text(
-                      'أسبوع $w',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: AppColors.classicHint(isDark),
-                            fontWeight: FontWeight.w700,
-                            fontSize: 11,
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                // عمود اسم القسم نسبة من العرض المتاح لا عرض ثابت،
+                // والاسم يلتف كاملًا بدل أن يُقصّ بنقاط.
+                final labelWidth =
+                    (constraints.maxWidth * 0.3).clamp(72.0, 130.0);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(width: labelWidth),
+                        for (var w = 1; w <= 4; w++)
+                          Expanded(
+                            child: Text(
+                              'أسبوع $w',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(
+                                    color: AppColors.classicHint(isDark),
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 11,
+                                    height: 1.35,
+                                  ),
+                            ),
                           ),
+                      ],
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            for (final row in heat) ...[
-              Row(
-                children: [
-                  SizedBox(
-                    width: 86,
-                    child: Text(
-                      mStr(row['dept']),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            color: AppColors.classicText(isDark),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
+                    const SizedBox(height: 6),
+                    for (final row in heat) ...[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          SizedBox(
+                            width: labelWidth,
+                            child: Text(
+                              mStr(row['dept']),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelLarge
+                                  ?.copyWith(
+                                    color: AppColors.classicText(isDark),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.4,
+                                  ),
+                            ),
                           ),
-                    ),
-                  ),
-                  for (var i = 0; i < 4; i++)
-                    Expanded(
-                      child: _heatCell(
-                        context,
-                        count: (row['counts'] is List &&
-                                (row['counts'] as List).length > i)
-                            ? mInt((row['counts'] as List)[i])
-                            : 0,
-                        percent: (row['percents'] is List &&
-                                (row['percents'] as List).length > i)
-                            ? mInt((row['percents'] as List)[i])
-                            : 0,
+                          for (var i = 0; i < 4; i++)
+                            Expanded(
+                              child: _heatCell(
+                                context,
+                                count: (row['counts'] is List &&
+                                        (row['counts'] as List).length > i)
+                                    ? mInt((row['counts'] as List)[i])
+                                    : 0,
+                                percent: (row['percents'] is List &&
+                                        (row['percents'] as List).length > i)
+                                    ? mInt((row['percents'] as List)[i])
+                                    : 0,
+                              ),
+                            ),
+                        ],
                       ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 6),
-            ],
-          ],
+                      const SizedBox(height: 6),
+                    ],
+                  ],
+                );
+              },
+            ),
         ],
       ),
     );
@@ -1037,7 +1162,7 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
             ? AppColors.classicWarning(isDark)
             : percent >= 30
                 ? AppColors.classicGold(isDark)
-                : AppCharts.series(6, isDark: isDark);
+                : _navyAccent;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 3),
       padding: const EdgeInsets.symmetric(vertical: 7),
@@ -1093,19 +1218,15 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
             children: [
               for (final day in weekDays)
                 Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      day,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      softWrap: false,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: AppColors.classicHint(isDark),
-                            fontWeight: FontWeight.w700,
-                            fontSize: 11,
-                          ),
-                    ),
+                  child: Text(
+                    day,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: AppColors.classicHint(isDark),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11,
+                          height: 1.35,
+                        ),
                   ),
                 ),
             ],
@@ -1132,12 +1253,12 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
+                              flex: 3,
                               child: Text(
                                 '${mStr(row['client'])} · ${mStr(row['orderCode'])}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context)
                                     .textTheme
                                     .labelLarge
@@ -1145,27 +1266,25 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                                       color: AppColors.classicText(isDark),
                                       fontSize: 12,
                                       fontWeight: FontWeight.w800,
+                                      height: 1.4,
                                     ),
                               ),
                             ),
                             const SizedBox(width: 8),
                             Flexible(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: AlignmentDirectional.centerEnd,
-                                child: Text(
-                                  mStr(row['label']),
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelSmall
-                                      ?.copyWith(
-                                        color: _toneColor(mStr(row['tone'])),
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 11,
-                                      ),
-                                ),
+                              flex: 2,
+                              child: Text(
+                                mStr(row['label']),
+                                textAlign: TextAlign.end,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(
+                                      color: _toneColor(mStr(row['tone'])),
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 11,
+                                      height: 1.4,
+                                    ),
                               ),
                             ),
                           ],
@@ -1316,15 +1435,21 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                                       height: 1.45,
                                     ),
                               ),
+                              if (mStr(decision['chip']).isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Align(
+                                  alignment:
+                                      AlignmentDirectional.centerStart,
+                                  child: StatusBadge(
+                                    label: mStr(decision['chip']),
+                                    color: _toneColor(mStr(decision['tone'])),
+                                    icon: Icons.flag_rounded,
+                                    small: true,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        StatusBadge(
-                          label: mStr(decision['chip']),
-                          color: _toneColor(mStr(decision['tone'])),
-                          icon: Icons.flag_rounded,
-                          small: true,
                         ),
                       ],
                     ),
@@ -1343,10 +1468,10 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
     return switch (key) {
       'stages' => (Icons.bar_chart_rounded, AppColors.classicGold(isDark)),
       'delays' => (Icons.schedule_rounded, AppColors.classicError(isDark)),
-      'load' => (Icons.layers_rounded, AppCharts.series(6, isDark: isDark)),
+      'load' => (Icons.layers_rounded, _navyAccent),
       'maintenance' => (Icons.build_rounded, AppColors.classicWarning(isDark)),
-      'materials' => (Icons.inventory_2_rounded, AppCharts.series(6, isDark: isDark)),
-      'samples' => (Icons.science_rounded, AppCharts.series(4, isDark: isDark)),
+      'materials' => (Icons.inventory_2_rounded, _navyAccent),
+      'samples' => (Icons.science_rounded, AppColors.classicGold(isDark)),
       'profit' => (Icons.payments_rounded, AppColors.classicGold(isDark)),
       _ => (Icons.assessment_rounded, AppColors.classicGold(isDark)),
     };
@@ -1416,16 +1541,21 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                                 height: 1.45,
                               ),
                         ),
+                        if (mBool(report['restricted'])) ...[
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: StatusBadge(
+                              label: 'مقيد الصلاحية',
+                              color: AppColors.classicWarning(isDark),
+                              icon: Icons.lock_rounded,
+                              small: true,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                  if (mBool(report['restricted']))
-                    StatusBadge(
-                      label: 'مقيد الصلاحية',
-                      color: AppColors.classicWarning(isDark),
-                      icon: Icons.lock_rounded,
-                      small: true,
-                    ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -1444,13 +1574,17 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    'فتح التقرير',
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: AppColors.classicGold(isDark),
-                          fontWeight: FontWeight.w900,
-                          fontSize: 12.5,
-                        ),
+                  Flexible(
+                    child: Text(
+                      'فتح التقرير',
+                      textAlign: TextAlign.end,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                            color: AppColors.classicGold(isDark),
+                            fontWeight: FontWeight.w900,
+                            fontSize: 12.5,
+                            height: 1.35,
+                          ),
+                    ),
                   ),
                   Icon(
                     Icons.chevron_left_rounded,
@@ -1476,48 +1610,52 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
           0,
           (a, b) => a > mNum(b['value']) ? a : mNum(b['value']),
         );
-        return Column(
-          children: [
-            for (final bar in bars.take(5)) ...[
-              Row(
-                children: [
-                  SizedBox(
-                    width: 104,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Text(
-                        mStr(bar['display'], mStr(bar['label'])),
-                        maxLines: 1,
-                        softWrap: false,
-                        style:
-                            Theme.of(context).textTheme.labelSmall?.copyWith(
-                                  color: AppColors.classicText2(isDark),
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 11,
-                                ),
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final labelWidth =
+                (constraints.maxWidth * 0.38).clamp(84.0, 150.0);
+            return Column(
+              children: [
+                for (final bar in bars.take(5)) ...[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: labelWidth,
+                        child: Text(
+                          mStr(bar['display'], mStr(bar['label'])),
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelSmall
+                              ?.copyWith(
+                                color: AppColors.classicText2(isDark),
+                                fontWeight: FontWeight.w700,
+                                fontSize: 11,
+                                height: 1.4,
+                              ),
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: maxValue == 0
-                            ? 0
-                            : (mNum(bar['value']) / maxValue).clamp(0, 1),
-                        minHeight: 9,
-                        color: _toneColor(mStr(bar['tone'])),
-                        backgroundColor: AppColors.classicInner(isDark),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: maxValue == 0
+                                ? 0
+                                : (mNum(bar['value']) / maxValue).clamp(0, 1),
+                            minHeight: 9,
+                            color: _toneColor(mStr(bar['tone'])),
+                            backgroundColor: AppColors.classicInner(isDark),
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
+                  const SizedBox(height: 6),
                 ],
-              ),
-              const SizedBox(height: 6),
-            ],
-          ],
+              ],
+            );
+          },
         );
       case 'stack':
         final segments = mList(report['segments']);
@@ -1577,18 +1715,28 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                       CircularProgressIndicator(
                         value: percent / 100,
                         strokeWidth: 6,
-                        color: AppCharts.series(4, isDark: isDark),
+                        color: AppColors.classicGold(isDark),
                         backgroundColor: AppColors.classicInner(isDark),
                       ),
                       Center(
-                        child: Text(
-                          '${percent.round()}%',
-                          style:
-                              Theme.of(context).textTheme.labelLarge?.copyWith(
+                        child: Padding(
+                          padding: const EdgeInsets.all(7),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${percent.round()}%',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelLarge
+                                  ?.copyWith(
                                     color: AppColors.classicText(isDark),
                                     fontWeight: FontWeight.w900,
                                     fontSize: 12,
                                   ),
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -1633,6 +1781,7 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: Text(
@@ -1643,14 +1792,19 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                   ),
             ),
           ),
-          Text(
-            mStr(stat['value'], '—'),
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: tone.isEmpty
-                      ? AppColors.classicText(isDark)
-                      : _toneColor(tone),
-                  fontWeight: FontWeight.w900,
-                ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              mStr(stat['value'], '—'),
+              textAlign: TextAlign.end,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: tone.isEmpty
+                        ? AppColors.classicText(isDark)
+                        : _toneColor(tone),
+                    fontWeight: FontWeight.w900,
+                    height: 1.4,
+                  ),
+            ),
           ),
         ],
       ),
@@ -1680,13 +1834,16 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                 size: 20,
               ),
               const SizedBox(width: 8),
-              Text(
-                'الصلاحيات محفوظة في كل رقم',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: AppColors.classicText(true),
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14.5,
-                    ),
+              Expanded(
+                child: Text(
+                  'الصلاحيات محفوظة في كل رقم',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: AppColors.classicText(true),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                        height: 1.4,
+                      ),
+                ),
               ),
             ],
           ),
@@ -1758,63 +1915,50 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                   ),
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: MActionButton(
-                    label: 'تصدير Excel',
-                    icon: Icons.table_view_rounded,
-                    color: AppColors.classicSuccess(isDark),
-                    busy: _exporting,
-                    onTap: () => _exportExcel(report),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: MActionButton(
-                    label: 'طباعة',
-                    icon: Icons.print_rounded,
-                    color: AppColors.classicGold(isDark),
-                    busy: _exporting,
-                    onTap: () => _printReport(report),
-                  ),
-                ),
-              ],
+            _responsivePair(
+              context,
+              MActionButton(
+                label: 'تصدير Excel',
+                icon: Icons.table_view_rounded,
+                color: AppColors.classicSuccess(isDark),
+                busy: _exporting,
+                onTap: () => _exportExcel(report),
+              ),
+              MActionButton(
+                label: 'طباعة',
+                icon: Icons.print_rounded,
+                color: AppColors.classicGold(isDark),
+                busy: _exporting,
+                onTap: () => _printReport(report),
+              ),
             ),
             const SizedBox(height: 14),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: MDateField(
-                    label: 'من تاريخ',
-                    value: _from,
-                    onChanged: (d) {
-                      if (d != null) {
-                        setState(() {
-                          _from = d;
-                          _preset = 'custom';
-                        });
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: MDateField(
-                    label: 'إلى تاريخ',
-                    value: _to,
-                    onChanged: (d) {
-                      if (d != null) {
-                        setState(() {
-                          _to = d;
-                          _preset = 'custom';
-                        });
-                      }
-                    },
-                  ),
-                ),
-              ],
+            _responsivePair(
+              context,
+              MDateField(
+                label: 'من تاريخ',
+                value: _from,
+                onChanged: (d) {
+                  if (d != null) {
+                    setState(() {
+                      _from = d;
+                      _preset = 'custom';
+                    });
+                  }
+                },
+              ),
+              MDateField(
+                label: 'إلى تاريخ',
+                value: _to,
+                onChanged: (d) {
+                  if (d != null) {
+                    setState(() {
+                      _to = d;
+                      _preset = 'custom';
+                    });
+                  }
+                },
+              ),
             ),
             const SizedBox(height: 12),
             MDropdown(
@@ -1848,26 +1992,20 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: MActionButton(
-                    label: 'تطبيق',
-                    icon: Icons.check_rounded,
-                    color: AppColors.classicGold(isDark),
-                    onTap: _load,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: MActionButton(
-                    label: 'مسح الكل',
-                    icon: Icons.clear_all_rounded,
-                    color: AppColors.classicText2(isDark),
-                    onTap: _clearFilters,
-                  ),
-                ),
-              ],
+            _responsivePair(
+              context,
+              MActionButton(
+                label: 'تطبيق',
+                icon: Icons.check_rounded,
+                color: AppColors.classicGold(isDark),
+                onTap: _load,
+              ),
+              MActionButton(
+                label: 'مسح الكل',
+                icon: Icons.clear_all_rounded,
+                color: AppColors.classicText2(isDark),
+                onTap: _clearFilters,
+              ),
             ),
             const SizedBox(height: 16),
             if (rows.isEmpty)
