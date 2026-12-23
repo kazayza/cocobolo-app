@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/app_snackbar.dart';
 
+import 'dart:async' show unawaited;
 import 'dart:ui' as ui;
 
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -67,6 +68,16 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
   String _source = 'all';
 
   int? _employeeId;
+
+  // ذاكرة عرض: الفلترة والتجميع يُحسبان مرة لكل بيانات/نطاق/
+  // أولوية، لا مع كل إعادة بناء (كل حرف بحث كان يعيد حسابهما
+  // وبناء كل البطاقات).
+  String _viewCacheKey = '';
+  List<dynamic>? _displayCache;
+  Map<String, List<Map<String, dynamic>>>? _groupedCache;
+  List<dynamic>? _priorityCacheSource;
+  bool _priorityCacheValue = false;
+
   List<dynamic> _employees = [];
   List<dynamic> _items = [];
   Map<String, dynamic> _summary = {};
@@ -100,23 +111,32 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
   }
 
   Future<void> _bootstrap() async {
-    await Future.wait([_loadEmployees(), _restorePrefs()]);
+    // قائمة الموظفين للفلتر فقط؛ لا تحجب تحميل المتابعات.
+    // كانت الشاشة تنتظرها كاملة قبل أول طلب بيانات.
+    unawaited(_loadEmployees().then((_) => _validateEmployeeFilter()));
+    await _restorePrefs();
     if (!_canFilterAllEmployees) {
       // فلتر موظف محفوظ من جلسة/دور سابق لا يجوز أن يخفي بيانات المستخدم
       // الحالي؛ غير المديرين يرون متابعاتهم هم فقط كما في مدخل الدرج.
       _employeeId = widget.employeeId ?? _perms.employeeId;
-    } else if (_employeeId != null &&
-        _employees.isNotEmpty &&
-        !_employees.any((e) {
-          if (e is! Map) return false;
-          final raw = e['EmployeeId'] ?? e['EmployeeID'];
-          final id = raw is int ? raw : int.tryParse('$raw');
-          return id == _employeeId;
-        })) {
-      // موظف محفوظ لم يعد موجودًا في القائمة: رجوع لكل الموظفين بدل فراغ صامت.
-      _employeeId = null;
     }
     await _load();
+  }
+
+  void _validateEmployeeFilter() {
+    if (!mounted || !_canFilterAllEmployees || _employeeId == null) return;
+    if (_employees.isEmpty) return;
+    final exists = _employees.any((e) {
+      if (e is! Map) return false;
+      final raw = e['EmployeeId'] ?? e['EmployeeID'];
+      final id = raw is int ? raw : int.tryParse('$raw');
+      return id == _employeeId;
+    });
+    if (!exists) {
+      // موظف محفوظ لم يعد موجودًا في القائمة: رجوع لكل الموظفين بدل فراغ صامت.
+      setState(() => _employeeId = null);
+      _load();
+    }
   }
 
   Future<void> _loadEmployees() async {
@@ -166,7 +186,7 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
         _loadError = null;
       });
     }
-    await _savePrefs();
+    unawaited(_savePrefs());
     final results = await Future.wait([
       FollowUpsService.getFollowUps(
         // المكتملة فلتر محلي؛ الخادم يُسأل دائمًا بنطاق موثّق.
@@ -362,29 +382,46 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
 
   /// العناصر المعروضة بعد الفلاتر المحلية (مكتملة/أولوية) فوق
   /// ما رجع من الخادم كما هو؛ بلا حذف لأي عنصر من البيانات.
-  List<dynamic> get _displayItems => _items.where((raw) {
-    if (raw is! Map) return _scope != 'completed' && _priority == 'all';
-    if (_scope == 'completed' && !FollowUpsService.isCompletedItem(raw)) {
-      return false;
-    }
-    if (_priority != 'all' &&
-        FollowUpsService.priorityOf(raw) != _priority) {
-      return false;
-    }
-    return true;
-  }).toList();
+  String get _viewKey => '${identityHashCode(_items)}|$_scope|$_priority';
 
-  bool get _hasPriorityData => _items.any(
-    (raw) => raw is Map && FollowUpsService.priorityOf(raw) != null,
-  );
+  List<dynamic> get _displayItems {
+    final key = _viewKey;
+    if (_displayCache != null && _viewCacheKey == key) return _displayCache!;
+    _viewCacheKey = key;
+    _groupedCache = null;
+    return _displayCache = _items.where((raw) {
+      if (raw is! Map) return _scope != 'completed' && _priority == 'all';
+      if (_scope == 'completed' && !FollowUpsService.isCompletedItem(raw)) {
+        return false;
+      }
+      if (_priority != 'all' &&
+          FollowUpsService.priorityOf(raw) != _priority) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  bool get _hasPriorityData {
+    if (identical(_priorityCacheSource, _items)) return _priorityCacheValue;
+    _priorityCacheSource = _items;
+    return _priorityCacheValue = _items.any(
+      (raw) => raw is Map && FollowUpsService.priorityOf(raw) != null,
+    );
+  }
 
   int get _completedCount => _completedCountCache;
 
   // Group items by date - مطابق بلازور mobile-agenda
   Map<String, List<Map<String, dynamic>>> _groupedByDate() {
+    // _displayItems يحدّث مفتاح الذاكرة ويصفّر التجميع عند تغيّره.
+    final display = _displayItems;
+    if (_groupedCache != null) return _groupedCache!;
     final Map<String, List<Map<String, dynamic>>> groups = {};
-    for (final raw in _displayItems) {
-      final item = raw is Map
+    for (final raw in display) {
+      final item = raw is Map<String, dynamic>
+          ? raw
+          : raw is Map
           ? Map<String, dynamic>.from(raw)
           : <String, dynamic>{};
       final followUpDate = item['followUpDate'] ?? item['FollowUpDate'];
@@ -414,7 +451,7 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
     for (final k in sortedKeys) {
       sorted[k] = groups[k]!;
     }
-    return sorted;
+    return _groupedCache = sorted;
   }
 
   @override
@@ -469,7 +506,7 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
                       ),
                     )
                   else
-                    SliverToBoxAdapter(child: _buildAgendaGrouped()),
+                    _buildAgendaSliver(),
                 ],
               ),
             ),
@@ -1181,115 +1218,99 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
     );
   }
 
-  // Agenda grouped by date — slim group headers, light two-line cards
-  Widget _buildAgendaGrouped() {
+  // Agenda grouped by date — قائمة كسولة: تُبنى البطاقات
+  // الظاهرة فقط. كانت كل البطاقات (حتى ٢٠٠) تُبنى دفعة واحدة
+  // داخل Column مع كل إعادة بناء، وهذا أثقل ما في الشاشة.
+  Widget _buildAgendaSliver() {
     final grouped = _groupedByDate();
-    return Padding(
+    final rows = <Object>[]; // (dateKey, count) للعناوين، وMap للبطاقات
+    for (final entry in grouped.entries) {
+      rows.add((entry.key, entry.value.length));
+      rows.addAll(entry.value);
+    }
+    return SliverPadding(
       padding: const EdgeInsetsDirectional.fromSTEB(18, 8, 18, 28),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var gi = 0; gi < grouped.keys.length; gi++) ...[
-            Builder(
-              builder: (_) {
-                final dateKey = grouped.keys.elementAt(gi);
-                final items = grouped[dateKey]!;
-                DateTime? date;
-                try {
-                  if (dateKey != 'بدون تاريخ') date = DateTime.parse(dateKey);
-                } catch (_) {}
-                final now = DateTime.now();
-                final isToday =
-                    date != null &&
-                    date.year == now.year &&
-                    date.month == now.month &&
-                    date.day == now.day;
-                final headerLabel = date == null
-                    ? dateKey
-                    : isToday
-                    ? 'اليوم'
-                    : DateFormat('EEEE d MMMM', 'ar').format(date);
-
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        2,
-                        10,
-                        2,
-                        10,
-                      ),
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              headerLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w900,
-                                color: _isDark ? Colors.white : AppColors.navy,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _isDark
-                                  ? AppColors.darkCard
-                                  : AppColors.lightInputFill,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              '${items.length}',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.textSecondary(_isDark),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    for (var ci = 0; ci < items.length; ci++)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _FollowUpCardPro(
-                          item: items[ci],
-                          isDark: _isDark,
-                          onOpen: () => _open(items[ci]),
-                          onCall: () => _call(
-                            '${items[ci]['phone'] ?? items[ci]['Phone'] ?? ''}',
-                          ),
-                          onWa: () => _wa(
-                            '${items[ci]['phone'] ?? items[ci]['Phone'] ?? ''}',
-                          ),
-                          onCompleteLead:
-                              (items[ci]['isLeadTask'] == true ||
-                                  '${items[ci]['itemType']}' == 'lead')
-                              ? () => _completeLead(items[ci])
-                              : null,
-                          // تسجيل التواصل للعميل/الفرصة فقط؛ الليد له
-                          // إنهاء المتابعة أعلاه.
-                          onAddInteraction:
-                              (items[ci]['isLeadTask'] == true ||
-                                  '${items[ci]['itemType']}' == 'lead')
-                              ? null
-                              : () => _openAddInteraction(items[ci]),
-                        ),
-                      ),
-                  ],
-                );
-              },
+      sliver: SliverList.builder(
+        itemCount: rows.length,
+        itemBuilder: (_, i) {
+          final row = rows[i];
+          if (row is (String, int)) return _agendaHeader(row.$1, row.$2);
+          final item = row as Map<String, dynamic>;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _FollowUpCardPro(
+              item: item,
+              isDark: _isDark,
+              onOpen: () => _open(item),
+              onCall: () => _call('${item['phone'] ?? item['Phone'] ?? ''}'),
+              onWa: () => _wa('${item['phone'] ?? item['Phone'] ?? ''}'),
+              onCompleteLead:
+                  (item['isLeadTask'] == true ||
+                      '${item['itemType']}' == 'lead')
+                  ? () => _completeLead(item)
+                  : null,
+              // تسجيل التواصل للعميل/الفرصة فقط؛ الليد له
+              // إنهاء المتابعة أعلاه.
+              onAddInteraction:
+                  (item['isLeadTask'] == true ||
+                      '${item['itemType']}' == 'lead')
+                  ? null
+                  : () => _openAddInteraction(item),
             ),
-          ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _agendaHeader(String dateKey, int count) {
+    DateTime? date;
+    try {
+      if (dateKey != 'بدون تاريخ') date = DateTime.parse(dateKey);
+    } catch (_) {}
+    final now = DateTime.now();
+    final isToday =
+        date != null &&
+        date.year == now.year &&
+        date.month == now.month &&
+        date.day == now.day;
+    final headerLabel = date == null
+        ? dateKey
+        : isToday
+        ? 'اليوم'
+        : DateFormat('EEEE d MMMM', 'ar').format(date);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(2, 10, 2, 10),
+      child: Row(
+        children: [
+          Flexible(
+            child: Text(
+              headerLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w900,
+                color: _isDark ? Colors.white : AppColors.navy,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: _isDark ? AppColors.darkCard : AppColors.lightInputFill,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              '$count',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textSecondary(_isDark),
+              ),
+            ),
+          ),
         ],
       ),
     );
