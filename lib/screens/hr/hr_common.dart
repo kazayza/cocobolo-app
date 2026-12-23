@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../../services/app_colors.dart';
@@ -10,19 +9,19 @@ import '../../widgets/design_kit.dart';
 
 /// مكوّنات وحدة الموارد البشرية المشتركة (Module K) — لغة
 /// الشاشات المعتمدة: مرساة كحلية بخط ذهبي شعري، بطاقات منظمة
-/// على كريمي، بلاطات حالات، وخط Tajawal في شاشات الوحدة كلها
-/// كما في الويب. كل سطح واعٍ بالوضعين عبر مساعدات AppColors.
+/// على كريمي، بلاطات حالات، وخط إعدادات المستخدم عبر الثيم
+/// في شاشات الوحدة كلها. كل سطح واعٍ بالوضعين عبر AppColors.
 
 bool hrIsDark() => ThemeService().isDarkMode;
 
-/// نمط نص Tajawal بمقاسات سلم AppType — خط شاشات الوحدة.
+/// نمط نص بمقاسات سلم AppType يرث عائلة خط الإعدادات من الثيم.
 TextStyle hrText(
   bool isDark, {
   double size = AppType.body,
   FontWeight weight = FontWeight.w500,
   Color? color,
 }) =>
-    GoogleFonts.tajawal(
+    TextStyle(
       fontSize: size,
       fontWeight: weight,
       color: color ?? AppColors.classicText(isDark),
@@ -85,7 +84,7 @@ PreferredSizeWidget hrAppBar(
         : const AppDrawerMenuButton(),
     title: Text(
       title,
-      style: GoogleFonts.tajawal(
+      style: TextStyle(
         fontSize: AppType.titleLg,
         fontWeight: FontWeight.w800,
         color: Colors.white,
@@ -139,7 +138,7 @@ Widget hrAnchor(
             children: [
               Text(
                 title,
-                style: GoogleFonts.tajawal(
+                style: TextStyle(
                   fontSize: AppType.titleLg,
                   fontWeight: FontWeight.w800,
                   color: Colors.white,
@@ -148,7 +147,7 @@ Widget hrAnchor(
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: GoogleFonts.tajawal(
+                style: TextStyle(
                   fontSize: AppType.caption,
                   fontWeight: FontWeight.w600,
                   color: Colors.white.withValues(alpha: 0.78),
@@ -280,7 +279,7 @@ Widget hrBranchChips(
       child: ChoiceChip(
         label: Text(
           label,
-          style: GoogleFonts.tajawal(
+          style: TextStyle(
             fontSize: AppType.caption,
             fontWeight: FontWeight.w700,
             color: isSelected
@@ -345,7 +344,7 @@ Widget hrPrimaryButton(
         : Icon(icon, size: 18),
     label: Text(
       label,
-      style: GoogleFonts.tajawal(
+      style: TextStyle(
         fontSize: AppType.body,
         fontWeight: FontWeight.w800,
       ),
@@ -376,7 +375,7 @@ Widget hrSecondaryButton(
     icon: Icon(icon, size: 18),
     label: Text(
       label,
-      style: GoogleFonts.tajawal(
+      style: TextStyle(
         fontSize: AppType.body,
         fontWeight: FontWeight.w700,
       ),
