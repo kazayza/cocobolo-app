@@ -76,6 +76,16 @@ class _StageManagementScreenState extends State<StageManagementScreen> {
       });
     } catch (e) {
       if (!mounted) return;
+      if (_catalog != null) {
+        // فشل تحديث مع بيانات سابقة: يبقى المحتوى ويُعلن عنه.
+        setState(() => _loading = false);
+        mSnack(
+          context,
+          'تعذر التحديث — تُعرض آخر بيانات محفوظة',
+          error: true,
+        );
+        return;
+      }
       setState(() {
         _error = e.toString();
         _loading = false;
