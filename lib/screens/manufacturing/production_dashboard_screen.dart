@@ -156,6 +156,16 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
       });
     } catch (e) {
       if (!mounted) return;
+      if (_dashboard != null) {
+        // فشل تحديث مع بيانات سابقة: يبقى المحتوى ويُعلن عنه.
+        setState(() => _loading = false);
+        mSnack(
+          context,
+          'تعذر التحديث — تُعرض آخر بيانات محفوظة',
+          error: true,
+        );
+        return;
+      }
       setState(() {
         _error = e.toString();
         _loading = false;
@@ -248,7 +258,9 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
         physics: const NeverScrollableScrollPhysics(),
         mainAxisSpacing: 8,
         crossAxisSpacing: 8,
-        childAspectRatio: 2.7,
+        // ارتفاع متناسب مع مقياس خط الإعدادات بدل نسبة ثابتة.
+        mainAxisExtent:
+            25 + 38 * (MediaQuery.textScalerOf(context).scale(14) / 14),
         children: [
           MStatTile(
               label: 'قيد التشغيل الآن',
@@ -797,27 +809,33 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
         ),
         child: Column(
           children: [
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: AppColors.classicText2(isDark),
-                    fontWeight: FontWeight.w700,
-                    fontSize: 10,
-                  ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: AppColors.classicText2(isDark),
+                      fontWeight: FontWeight.w700,
+                      fontSize: 11,
+                    ),
+              ),
             ),
             const SizedBox(height: 3),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: AppColors.classicText(isDark),
-                    fontWeight: FontWeight.w900,
-                    fontSize: 11.5,
-                  ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                maxLines: 1,
+                softWrap: false,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: AppColors.classicText(isDark),
+                      fontWeight: FontWeight.w900,
+                      fontSize: 11.5,
+                    ),
+              ),
             ),
           ],
         ),
@@ -827,8 +845,10 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
 
   Widget _stageNode(BuildContext context, Map<String, dynamic> bar) {
     final color = _barColor(mStr(bar['css']));
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     return Container(
-      width: 92,
+      // العرض يكبر مع مقياس الخط (الصف أفقي التمرير أصلًا).
+      width: 92 * textScale.clamp(1.0, 1.5),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
@@ -850,16 +870,19 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
             ),
           ),
           const SizedBox(height: 5),
-          Text(
-            mStr(bar['name']),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: AppColors.classicText(_isDark),
-                  fontWeight: FontWeight.w800,
-                  fontSize: 11.5,
-                ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              mStr(bar['name']),
+              maxLines: 1,
+              softWrap: false,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: AppColors.classicText(_isDark),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11.5,
+                  ),
+            ),
           ),
           Text(
             mStr(bar['stateText']),
@@ -869,7 +892,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: color,
                   fontWeight: FontWeight.w700,
-                  fontSize: 9.5,
+                  fontSize: 11,
                   height: 1.3,
                 ),
           ),
@@ -974,13 +997,20 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             for (final tick in ticks)
-              Text(
-                tick,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: AppColors.classicHint(isDark),
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w700,
-                    ),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    tick,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: AppColors.classicHint(isDark),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
               ),
           ],
         ),
@@ -1007,7 +1037,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 color: AppColors.classicText2(_isDark),
                 fontWeight: FontWeight.w700,
-                fontSize: 10.5,
+                fontSize: 11,
               ),
         ),
       ],
@@ -1076,16 +1106,19 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
             children: [
               for (final day in weekdays)
                 Expanded(
-                  child: Text(
-                    day,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: AppColors.classicHint(isDark),
-                          fontWeight: FontWeight.w800,
-                          fontSize: 10,
-                        ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      day,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: AppColors.classicHint(isDark),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 11,
+                          ),
+                    ),
                   ),
                 ),
             ],
@@ -1210,7 +1243,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           color: chip.$2,
                           fontWeight: FontWeight.w800,
-                          fontSize: 8.5,
+                          fontSize: 11,
                           height: 1.25,
                         ),
                   ),
@@ -1225,7 +1258,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: AppColors.classicText2(isDark),
                     fontWeight: FontWeight.w700,
-                    fontSize: 8.5,
+                    fontSize: 11,
                   ),
             ),
         ],
@@ -1263,12 +1296,18 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
                       fontSize: 14.5,
                     ),
               ),
-              Text(
-                '${mDate(mApiDate(_windowStart))} — ${mDate(mApiDate(end))}',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: AppColors.classicText2(isDark),
-                      fontWeight: FontWeight.w700,
-                    ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '${mDate(mApiDate(_windowStart))} — ${mDate(mApiDate(end))}',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: AppColors.classicText2(isDark),
+                        fontWeight: FontWeight.w700,
+                        fontSize: 11.5,
+                      ),
+                ),
               ),
             ],
           ),
@@ -1400,7 +1439,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
                                   .labelSmall
                                   ?.copyWith(
                                     color: AppColors.classicHint(isDark),
-                                    fontSize: 9.5,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                   ),
                             ),
@@ -1524,7 +1563,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: AppColors.classicText2(isDark),
                       fontWeight: FontWeight.w700,
-                      fontSize: 9.5,
+                      fontSize: 11,
                     ),
               ),
               for (final tag in tags)
@@ -1535,7 +1574,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           color: color,
                           fontWeight: FontWeight.w900,
-                          fontSize: 9,
+                          fontSize: 11,
                         ),
                   ),
                 ),
@@ -1602,7 +1641,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
                                   .labelSmall
                                   ?.copyWith(
                                     color: AppColors.classicHint(isDark),
-                                    fontSize: 8.5,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                   ),
                             ),
@@ -1653,7 +1692,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
                                         ?.copyWith(
                                           color: AppColors.classicText2(isDark),
                                           fontWeight: FontWeight.w700,
-                                          fontSize: 9.5,
+                                          fontSize: 11,
                                           height: 1.35,
                                         ),
                                   ),
@@ -1765,7 +1804,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: color,
                     fontWeight: FontWeight.w900,
-                    fontSize: 9,
+                    fontSize: 11,
                     height: 1.25,
                   ),
             ),
@@ -1791,7 +1830,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: AppColors.classicGold(isDark),
                     fontWeight: FontWeight.w900,
-                    fontSize: 9.5,
+                    fontSize: 11,
                   ),
             ),
           ),
