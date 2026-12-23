@@ -1389,11 +1389,17 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                       sum + _num(advance['ChargeAmount']),
                 );
             return AlertDialog(
+              backgroundColor: AppColors.classicCard(_isDark),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20)),
+                borderRadius: BorderRadius.circular(AppRadius.xl),
+                side: BorderSide(color: AppColors.classicBorder(_isDark)),
+              ),
               title: Text(
                 'تحويل إلى فاتورة',
-                style: GoogleFonts.tajawal(fontWeight: FontWeight.w800),
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.classicText(_isDark),
+                ),
               ),
               content: SizedBox(
                 width: 500,
@@ -1404,13 +1410,23 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                     children: <Widget>[
                       Text(
                         'سيتم إنشاء فاتورة بيع وخصم رصيد منتجات المعرض، وإنشاء فاتورة شراء مرآة للأصناف المخصصة للعميل.',
-                        style: GoogleFonts.tajawal(fontSize: 12, height: 1.5),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.5,
+                          color: AppColors.classicText2(_isDark),
+                        ),
                       ),
                       const SizedBox(height: 12),
                       ListTile(
+                        tileColor: AppColors.classicInner(_isDark),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                        ),
+                        iconColor: AppColors.classicGold(_isDark),
+                        textColor: AppColors.classicText(_isDark),
                         leading: const Icon(Icons.calendar_month_rounded),
                         title: Text('تاريخ الفاتورة',
-                            style: GoogleFonts.tajawal()),
+                            style: const TextStyle()),
                         subtitle:
                             Text(DateFormat('yyyy/MM/dd').format(invoiceDate)),
                         onTap: () async {
@@ -1433,9 +1449,15 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                         },
                       ),
                       ListTile(
+                        tileColor: AppColors.classicInner(_isDark),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                        ),
+                        iconColor: AppColors.classicGold(_isDark),
+                        textColor: AppColors.classicText(_isDark),
                         leading: const Icon(Icons.local_shipping_rounded),
                         title: Text('تاريخ التسليم (اختياري)',
-                            style: GoogleFonts.tajawal()),
+                            style: const TextStyle()),
                         subtitle: Text(
                           deliveryDate == null
                               ? 'بدون تاريخ تسليم محدد'
@@ -1465,9 +1487,10 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                       const SizedBox(height: 8),
                       Text(
                         'المخزن',
-                        style: GoogleFonts.tajawal(
+                        style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
+                          color: AppColors.classicText(_isDark),
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -1477,9 +1500,47 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                             ? warehouseId
                             : null,
                         isExpanded: true,
-                        decoration: const InputDecoration(
+                        dropdownColor: AppColors.classicCard(_isDark),
+                        style: TextStyle(
+                          color: AppColors.classicText(_isDark),
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        iconEnabledColor: AppColors.classicGold(_isDark),
+                        decoration: InputDecoration(
                           hintText: 'اختر المخزن',
-                          border: OutlineInputBorder(),
+                          hintStyle: TextStyle(
+                            color: AppColors.classicHint(_isDark),
+                            fontSize: 13.5,
+                          ),
+                          filled: true,
+                          fillColor: AppColors.classicInner(_isDark),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.sm),
+                            borderSide: BorderSide(
+                              color: AppColors.classicBorder(_isDark),
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.sm),
+                            borderSide: BorderSide(
+                              color: AppColors.classicBorder(_isDark),
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.sm),
+                            borderSide: BorderSide(
+                              color: AppColors.classicGold(_isDark),
+                              width: 1.4,
+                            ),
+                          ),
                         ),
                         items: <DropdownMenuItem<int>>[
                           for (final warehouse in warehouses)
@@ -1489,7 +1550,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                                 warehouseNameOf(warehouse),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.tajawal(),
+                                style: const TextStyle(),
                               ),
                             ),
                         ],
@@ -1501,17 +1562,21 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                         onChanged: (bool value) =>
                             setDialogState(() => goToPayments = value),
                         contentPadding: EdgeInsets.zero,
-                        activeThumbColor: AppColors.gold,
+                        activeThumbColor: AppColors.classicGold(_isDark),
                         title: Text(
                           'الذهاب إلى المدفوعات بعد التحويل',
-                          style: GoogleFonts.tajawal(
+                          style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w700,
+                            color: AppColors.classicText(_isDark),
                           ),
                         ),
                         subtitle: Text(
                           'تُفتح شاشة مدفوعات البيع فور نجاح التحويل.',
-                          style: GoogleFonts.tajawal(fontSize: 11.5),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.classicText2(_isDark),
+                          ),
                         ),
                       ),
                       if (advances.isNotEmpty) ...<Widget>[
@@ -1520,8 +1585,9 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                           alignment: Alignment.centerRight,
                           child: Text(
                             'الدفعات المقدمة المتاحة',
-                            style: GoogleFonts.tajawal(
+                            style: TextStyle(
                               fontWeight: FontWeight.w800,
+                              color: AppColors.classicText(_isDark),
                             ),
                           ),
                         ),
@@ -1533,20 +1599,32 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                             value: checked,
                             dense: true,
                             contentPadding: EdgeInsets.zero,
+                            activeColor: AppColors.classicGold(_isDark),
+                            checkColor: AppColors.navy,
                             title: Text(
                               '${advance['ChargeDescription'] ?? 'دفعة مقدمة'}',
-                              style: GoogleFonts.tajawal(fontSize: 11),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.classicText(_isDark),
+                              ),
                             ),
                             subtitle: Text(
                               '${advance['ChargeType'] ?? ''}',
-                              style: GoogleFonts.tajawal(fontSize: 9),
-                            ),
-                            secondary: Text(
-                              '${_money(advance['ChargeAmount'])} ج',
-                              style: GoogleFonts.tajawal(
-                                color: AppColors.success,
-                                fontWeight: FontWeight.w800,
+                              style: TextStyle(
                                 fontSize: 11,
+                                color: AppColors.classicText2(_isDark),
+                              ),
+                            ),
+                            secondary: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${_money(advance['ChargeAmount'])} ج',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  color: AppColors.classicSuccess(_isDark),
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
                             onChanged: (bool? value) {
@@ -1564,15 +1642,15 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: AppColors.success.withValues(alpha: 0.08),
+                            color: AppColors.classicSuccess(_isDark).withValues(alpha: 0.10),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
                             'إجمالي الدفعات المختارة: ${_money(selectedTotal)} ج.م',
-                            style: GoogleFonts.tajawal(
-                              color: AppColors.success,
+                            style: TextStyle(
+                              color: AppColors.classicSuccess(_isDark),
                               fontWeight: FontWeight.w800,
-                              fontSize: 11,
+                              fontSize: 12,
                             ),
                           ),
                         ),
@@ -1583,16 +1661,21 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
               ),
               actions: <Widget>[
                 TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.classicGold(_isDark),
+                  ),
                   onPressed: () => Navigator.pop(dialogContext, false),
-                  child: Text('إلغاء', style: GoogleFonts.tajawal()),
+                  child: Text('إلغاء', style: const TextStyle()),
                 ),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.success),
+                    backgroundColor: AppColors.classicSuccess(_isDark),
+                    foregroundColor: Colors.white,
+                  ),
                   onPressed: () => Navigator.pop(dialogContext, true),
                   icon: const Icon(Icons.assignment_turned_in_rounded),
                   label: Text('تنفيذ التحويل',
-                      style: GoogleFonts.tajawal()),
+                      style: const TextStyle()),
                 ),
               ],
             );
