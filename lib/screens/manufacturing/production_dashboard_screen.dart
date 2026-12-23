@@ -9,6 +9,160 @@ import '../../widgets/design_kit.dart';
 import 'manufacturing_common.dart';
 import 'plan_detail_screen.dart';
 
+/// بلاطة مؤشر علوية خاصة بهذه الشاشة: أيقونة الحالة في مربع
+/// ملوّن، وعنوان يلتف على سطرين، وعدد كبير واضح، وخط سفلي
+/// بلون الحالة (ذهبي للمختارة على كحلي). الارتفاع ذاتي
+/// بالكامل: لا ارتفاع ولا نسبة ثابتة، وسطرا العنوان وسطر
+/// العدد محجوزة بحد أدنى متناسب مع مقياس خط الإعدادات،
+/// فتتساوى المؤشرات الأربعة عرضًا وارتفاعًا عند أي مقياس
+/// ولا يفيض المحتوى ولا يُقص. لم تُمس البلاطة المشتركة
+/// لأن شاشات أخرى تضعها في صف تمرير أفقي وصف ثلاثي ضيق.
+class _DashStatTile extends StatelessWidget {
+  final String label;
+  final int count;
+  final IconData icon;
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _DashStatTile({
+    required this.label,
+    required this.count,
+    required this.icon,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final labelColor =
+        selected ? AppColors.classicText(true) : AppColors.classicText2(isDark);
+    final countColor =
+        selected ? AppColors.classicText(true) : AppColors.classicText(isDark);
+    final iconColor = selected ? AppColors.gold : color;
+    final scaler = MediaQuery.textScalerOf(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$label: $count',
+      child: ExcludeSemantics(
+        child: Material(
+          color: selected ? AppColors.navy : AppColors.classicCard(isDark),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                // عرض حد ثابت في الحالتين حتى لا يختلف ارتفاع
+                // المختارة عن غيرها بفارق عرض الحد.
+                border: Border.all(
+                  color: selected
+                      ? AppColors.gold.withValues(alpha: 0.65)
+                      : AppColors.classicBorder(isDark),
+                  width: 1.5,
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ConstrainedBox(
+                    // سطرا عنوان محجوزان بمقياس الخط (+هامش تقريب
+                    // مقاييس الخط) فلا تتفاوت البلاطات بين عنوان
+                    // من سطر وآخر من سطرين.
+                    constraints: BoxConstraints(
+                      minHeight: scaler.scale(12.5) * 1.35 * 2 + 4,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: iconColor.withValues(
+                              alpha: selected ? 0.18 : 0.13,
+                            ),
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                          ),
+                          child: Icon(icon, size: 17, color: iconColor),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            label,
+                            maxLines: 2,
+                            softWrap: true,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelLarge
+                                ?.copyWith(
+                                  color: labelColor,
+                                  fontSize: 12.5,
+                                  height: 1.35,
+                                  fontWeight: selected
+                                      ? FontWeight.w900
+                                      : FontWeight.w700,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  ConstrainedBox(
+                    // سطر العدد محجوز بمقياس الخط أيضًا، فلو صغّر
+                    // FittedBox عددًا ضخمًا ليلائم العرض لا ينكمش
+                    // ارتفاع البلاطة عن جاراتها.
+                    constraints: BoxConstraints(
+                      minHeight: scaler.scale(25) * 1.15,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        '$count',
+                        maxLines: 1,
+                        softWrap: false,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleLarge
+                            ?.copyWith(
+                              color: countColor,
+                              fontSize: 25,
+                              height: 1.15,
+                              fontWeight: FontWeight.w900,
+                            ),
+                      ),
+                    ),
+                  ),
+                  Container(
+                    width: 24,
+                    height: 3,
+                    margin: const EdgeInsets.only(top: 6),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? AppColors.gold
+                          : color.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// متابعة التصنيع — كل أمر تنفيذ وصيانة: مرحلته الحالية، وما
 /// اكتمل منها، وما تبقّى، والتأخير، بأوضاع العرض الأربعة كما
 /// في بلازور (بطاقات وتقويم وبورد وتايم لاين، والافتراضي
@@ -252,49 +406,46 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
             '${mDate(mApiDate(_today))}.',
       ),
       const SizedBox(height: 12),
-      GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        // ارتفاع متناسب مع مقياس خط الإعدادات بدل نسبة ثابتة.
-        mainAxisExtent:
-            25 + 38 * (MediaQuery.textScalerOf(context).scale(14) / 14),
-        children: [
-          MStatTile(
-              label: 'قيد التشغيل الآن',
-              count: mInt(counts['running']),
-              icon: Icons.play_circle_rounded,
-              color: AppColors.classicInfo(isDark),
-              selected: _filter == 'running',
-              onTap: () => setState(() => _filter = 'running'),
-            ),
-          MStatTile(
-              label: 'بانتظار الجودة',
-              count: mInt(counts['quality']),
-              icon: Icons.hourglass_top_rounded,
-              color: AppColors.classicWarning(isDark),
-              selected: _filter == 'quality',
-              onTap: () => setState(() => _filter = 'quality'),
-            ),
-          MStatTile(
-              label: 'متأخر',
-              count: mInt(counts['late']),
-              icon: Icons.warning_amber_rounded,
-              color: AppColors.classicError(isDark),
-              selected: _filter == 'late',
-              onTap: () => setState(() => _filter = 'late'),
-            ),
-          MStatTile(
-              label: 'الكل',
-              count: mInt(counts['all']),
-              icon: Icons.view_list_rounded,
-              color: AppColors.classicGold(isDark),
-              selected: _filter == 'all',
-              onTap: () => setState(() => _filter = 'all'),
-            ),
-        ],
+      // مؤشرات علوية بصفين ذاتيي الارتفاع: لا شبكة بارتفاع
+      // محسوب ولا نسبة ثابتة، فالبلاطة تكبر مع مقياس خط
+      // الإعدادات ولا يفيض محتواها أبدًا، والأربع متساوية
+      // العرض والارتفاع ببنية البلاطة نفسها.
+      _statRow(
+        _DashStatTile(
+          label: 'قيد التشغيل الآن',
+          count: mInt(counts['running']),
+          icon: Icons.play_circle_rounded,
+          color: AppColors.classicInfo(isDark),
+          selected: _filter == 'running',
+          onTap: () => setState(() => _filter = 'running'),
+        ),
+        _DashStatTile(
+          label: 'بانتظار الجودة',
+          count: mInt(counts['quality']),
+          icon: Icons.hourglass_top_rounded,
+          color: AppColors.classicWarning(isDark),
+          selected: _filter == 'quality',
+          onTap: () => setState(() => _filter = 'quality'),
+        ),
+      ),
+      const SizedBox(height: 8),
+      _statRow(
+        _DashStatTile(
+          label: 'متأخر',
+          count: mInt(counts['late']),
+          icon: Icons.warning_amber_rounded,
+          color: AppColors.classicError(isDark),
+          selected: _filter == 'late',
+          onTap: () => setState(() => _filter = 'late'),
+        ),
+        _DashStatTile(
+          label: 'الكل',
+          count: mInt(counts['all']),
+          icon: Icons.view_list_rounded,
+          color: AppColors.classicGold(isDark),
+          selected: _filter == 'all',
+          onTap: () => setState(() => _filter = 'all'),
+        ),
       ),
       const SizedBox(height: 12),
       MSegmented(
@@ -377,6 +528,16 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
       mStr(dashboard['bottleneck']).isNotEmpty ||
       mInt(dashboard['openExcuses']) > 0 ||
       mList(dashboard['loads']).isNotEmpty;
+
+  /// صف مؤشرين متساويي العرض بارتفاع ذاتي من محتوى البلاطتين.
+  Widget _statRow(Widget first, Widget second) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: first),
+          const SizedBox(width: 8),
+          Expanded(child: second),
+        ],
+      );
 
   Widget _legend(BuildContext context, int visibleCount) {
     final isDark = _isDark;
@@ -466,13 +627,15 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
                   size: 19,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  'تعذر مفتوح: ${mInt(dashboard['openExcuses'])}',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppColors.classicText(isDark),
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                      ),
+                Expanded(
+                  child: Text(
+                    'تعذر مفتوح: ${mInt(dashboard['openExcuses'])}',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: AppColors.classicText(isDark),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                        ),
+                  ),
                 ),
               ],
             ),
@@ -599,16 +762,23 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
                           backgroundColor: AppColors.classicInner(isDark),
                         ),
                         Center(
-                          child: Text(
-                            '${mInt(row['passed'])}/${mInt(row['stageCount'])}',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelLarge
-                                ?.copyWith(
-                                  color: AppColors.classicText(isDark),
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 12,
-                                ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 7),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${mInt(row['passed'])}/'
+                                '${mInt(row['stageCount'])}',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelLarge
+                                    ?.copyWith(
+                                    color: AppColors.classicText(isDark),
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 12,
+                                  ),
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -799,6 +969,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
 
   Widget _metric(BuildContext context, String label, String value) {
     final isDark = _isDark;
+    final scaler = MediaQuery.textScalerOf(context);
     return Expanded(
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 3),
@@ -809,32 +980,48 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
         ),
         child: Column(
           children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                label,
-                maxLines: 1,
-                softWrap: false,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: AppColors.classicText2(isDark),
-                      fontWeight: FontWeight.w700,
-                      fontSize: 11,
-                    ),
+            // سطرا عنوان وقيمة محجوزان بمقياس الخط: النص يلتف
+            // بدل أن يصغر حتى لا يُقرأ، والمربعات الأربعة
+            // متساوية الارتفاع عند أي مقياس.
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: scaler.scale(11) * 1.3 * 2 + 4,
+              ),
+              child: Center(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  softWrap: true,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: AppColors.classicText2(isDark),
+                        fontWeight: FontWeight.w700,
+                        fontSize: 11,
+                        height: 1.3,
+                      ),
+                ),
               ),
             ),
             const SizedBox(height: 3),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                value,
-                maxLines: 1,
-                softWrap: false,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: AppColors.classicText(isDark),
-                      fontWeight: FontWeight.w900,
-                      fontSize: 11.5,
-                    ),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: scaler.scale(11.5) * 1.3 * 2 + 4,
+              ),
+              child: Center(
+                child: Text(
+                  value,
+                  maxLines: 2,
+                  softWrap: true,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: AppColors.classicText(isDark),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 11.5,
+                        height: 1.3,
+                      ),
+                ),
               ),
             ),
           ],
@@ -860,13 +1047,20 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
           CircleAvatar(
             radius: 13,
             backgroundColor: color,
-            child: Text(
-              '${mInt(bar['index'])}',
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: AppColors.classicText(true),
-                    fontWeight: FontWeight.w900,
-                    fontSize: 11,
-                  ),
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '${mInt(bar['index'])}',
+                  style:
+                      Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: AppColors.classicText(true),
+                      fontWeight: FontWeight.w900,
+                      fontSize: 11,
+                    ),
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 5),
@@ -1170,7 +1364,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
       final due = mDateTime(row['dueDate']);
       if (due != null && _sameDay(due, day)) {
         chips.add((
-          '✦ تسليم · ${mStr(row['customerName'])}',
+          'تسليم · ${mStr(row['customerName'])}',
           AppColors.classicGold(isDark),
           row,
         ));
@@ -1350,8 +1544,12 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
         icon: Icons.view_column_rounded,
       );
     }
-    const dayWidth = 76.0;
-    const stageWidth = 132.0;
+    // الأعمدة تكبر مع مقياس الخط (الجدول أفقي التمرير أصلًا)
+    // حتى لا تُقص أسماء المراحل عند خط كبير.
+    final widthScale =
+        (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 1.4);
+    final dayWidth = 76.0 * widthScale;
+    final stageWidth = 132.0 * widthScale;
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
@@ -1371,7 +1569,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
               children: [
                 Row(
                   children: [
-                    const SizedBox(width: dayWidth),
+                    SizedBox(width: dayWidth),
                     for (var i = 0; i < columns.length; i++)
                       Container(
                         width: stageWidth,
@@ -1587,8 +1785,10 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
 
   Widget _timelineView(BuildContext context, List<Map<String, dynamic>> rows) {
     final isDark = _isDark;
-    const labelWidth = 150.0;
-    const dayWidth = 58.0;
+    final widthScale =
+        (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 1.35);
+    final labelWidth = 150.0 * widthScale;
+    final dayWidth = 58.0 * widthScale;
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
@@ -1608,7 +1808,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
               children: [
                 Row(
                   children: [
-                    const SizedBox(width: labelWidth),
+                    SizedBox(width: labelWidth),
                     for (final day in _windowDays)
                       Container(
                         width: dayWidth,
@@ -1825,7 +2025,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
               border: Border.all(color: AppColors.classicGold(isDark)),
             ),
             child: Text(
-              '✦ تسليم',
+              'تسليم',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: AppColors.classicGold(isDark),
