@@ -107,6 +107,9 @@ class _HomeViewState extends State<_HomeView>
     // تحميل الصورة الشخصية المحفوظة (حتى لو main.dart قديم في مشروعك)
     ProfileAvatarService().load();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // فحص التحديث مستقل عن تحميل الرئيسية: لا ينتظر بياناتها
+      // ولا يسقط إن تعثر تحميلها.
+      _checkForUpdatesThrottled();
       _initialize();
     });
   }
@@ -187,9 +190,6 @@ class _HomeViewState extends State<_HomeView>
 
     // ✅ بدء فحص الإشعارات الدوري (كل 30 ثانية)
     NotificationService().startPolling(username);
-
-    // ✅ فحص التحديثات تلقائيًا عند فتح الرئيسية
-    _checkForUpdatesThrottled();
 
     // ✅ تذكير صباحي ذكي — لو موظف ولم يبصم بعد قبل 10 ص
     _maybeShowAttendanceReminder();
