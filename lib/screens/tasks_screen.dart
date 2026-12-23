@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -24,6 +25,37 @@ import 'opportunity_details_screen.dart';
 ///
 /// نسخة بديلة مباشرة للشاشة الأصلية، مع الحفاظ على مصادر البيانات
 /// ومسارات التنقل الحالية وإضافة البحث والتصفية والترتيب محلياً.
+// فك رد المهام وتصنيفه — يعمل في عزلة عبر compute.
+Map<String, List<dynamic>> _parseTaskBuckets(String body) {
+  final dynamic decoded = jsonDecode(body);
+  if (decoded is! List) {
+    throw const FormatException('Tasks response is not a list');
+  }
+  final Map<String, List<dynamic>> buckets = <String, List<dynamic>>{
+    'overdue': <dynamic>[],
+    'today': <dynamic>[],
+    'tomorrow': <dynamic>[],
+    'upcoming': <dynamic>[],
+    'completed': <dynamic>[],
+  };
+  for (final dynamic task in decoded) {
+    final String dueStatus = (task['TaskDueStatus'] ?? '').toString();
+    final String taskStatus = (task['Status'] ?? '').toString();
+    if (taskStatus == 'Completed') {
+      buckets['completed']!.add(task);
+    } else if (dueStatus == 'Overdue') {
+      buckets['overdue']!.add(task);
+    } else if (dueStatus == 'Today') {
+      buckets['today']!.add(task);
+    } else if (dueStatus == 'Tomorrow') {
+      buckets['tomorrow']!.add(task);
+    } else {
+      buckets['upcoming']!.add(task);
+    }
+  }
+  return buckets;
+}
+
 class TasksScreen extends StatefulWidget {
   final int userId;
   final String username;
@@ -53,6 +85,10 @@ class _TasksScreenState extends State<TasksScreen> {
   String errorMessage = '';
   String searchQuery = '';
   DateTime? _lastSyncedAt;
+  int? _completedTotal;
+  int _dataVersion = 0;
+  String _filteredCacheKey = '';
+  List<List<dynamic>>? _filteredCache;
   static const List<String> _weekdays = <String>[
     'الاثنين',
     'الثلاثاء',
@@ -156,9 +192,12 @@ class _TasksScreenState extends State<TasksScreen> {
 
   Future<void> _fetchTasks() async {
     try {
-      String url = '$baseUrl/api/tasks';
+      // أداء: المفتوحة كلها + أحدث 300 مكتملة فقط؛ العدد الكلي للمكتملة
+      // يعود في ترويسة X-Completed-Total لعدّاد التبويب ونسبة الإنجاز.
+      // قبل ذلك كان تاريخ المكتملة كاملًا يُرسل ويُفك في كل فتح للشاشة.
+      String url = '$baseUrl/api/tasks?completedLimit=300';
       if (selectedEmployeeId != null) {
-        url += '?opportunityEmployeeId=$selectedEmployeeId';
+        url += '&opportunityEmployeeId=$selectedEmployeeId';
       }
       final http.Response response = await http
           .get(Uri.parse(url), headers: SessionService.instance.authHeaders)
@@ -166,37 +205,22 @@ class _TasksScreenState extends State<TasksScreen> {
       if (response.statusCode != 200) {
         throw Exception('Server returned ${response.statusCode}');
       }
-      final dynamic decoded = jsonDecode(response.body);
-      if (decoded is! List) {
-        throw const FormatException('Tasks response is not a list');
-      }
-      final List<dynamic> overdue = <dynamic>[];
-      final List<dynamic> today = <dynamic>[];
-      final List<dynamic> tomorrow = <dynamic>[];
-      final List<dynamic> upcoming = <dynamic>[];
-      final List<dynamic> completed = <dynamic>[];
-      for (final dynamic task in decoded) {
-        final String dueStatus = (task['TaskDueStatus'] ?? '').toString();
-        final String taskStatus = (task['Status'] ?? '').toString();
-        if (taskStatus == 'Completed') {
-          completed.add(task);
-        } else if (dueStatus == 'Overdue') {
-          overdue.add(task);
-        } else if (dueStatus == 'Today') {
-          today.add(task);
-        } else if (dueStatus == 'Tomorrow') {
-          tomorrow.add(task);
-        } else {
-          upcoming.add(task);
-        }
-      }
+      // فك JSON وتصنيفه خارج خيط الواجهة حتى لا تتجمد الشاشة.
+      final Map<String, List<dynamic>> buckets = await compute(
+        _parseTaskBuckets,
+        response.body,
+      );
       if (!mounted) return;
       setState(() {
-        overdueTasks = overdue;
-        todayTasks = today;
-        tomorrowTasks = tomorrow;
-        upcomingTasks = upcoming;
-        completedTasks = completed;
+        overdueTasks = buckets['overdue']!;
+        todayTasks = buckets['today']!;
+        tomorrowTasks = buckets['tomorrow']!;
+        upcomingTasks = buckets['upcoming']!;
+        completedTasks = buckets['completed']!;
+        _completedTotal =
+            int.tryParse(response.headers['x-completed-total'] ?? '') ??
+            completedTasks.length;
+        _dataVersion++;
       });
     } catch (error) {
       debugPrint('Tasks request error: $error');
@@ -275,20 +299,45 @@ class _TasksScreenState extends State<TasksScreen> {
     }
   }
 
-  List<List<dynamic>> get _allFilteredLists => <List<dynamic>>[
-    _filterTasks(overdueTasks),
-    _filterTasks(todayTasks),
-    _filterTasks(tomorrowTasks),
-    _filterTasks(upcomingTasks),
-    _filterTasks(completedTasks),
-  ];
-  List<List<dynamic>> get _dashboardLists => <List<dynamic>>[
-    _filterTasks(overdueTasks, includeSearch: false),
-    _filterTasks(todayTasks, includeSearch: false),
-    _filterTasks(tomorrowTasks, includeSearch: false),
-    _filterTasks(upcomingTasks, includeSearch: false),
-    _filterTasks(completedTasks, includeSearch: false),
-  ];
+  // النتائج المفلترة والمفرزة تُحسب مرة واحدة لكل تغير فعلي؛ قبل ذلك
+  // كانت تُعاد خمس مرات في كل بناء للشاشة (وخمسًا أخرى للوحة المؤشرات).
+  List<List<dynamic>> get _allFilteredLists {
+    final String key =
+        '$_dataVersion|$searchQuery|$_selectedPriority|${_sortMode.name}';
+    if (_filteredCache != null && _filteredCacheKey == key) {
+      return _filteredCache!;
+    }
+    _filteredCacheKey = key;
+    _filteredCache = <List<dynamic>>[
+      _filterTasks(overdueTasks),
+      _filterTasks(todayTasks),
+      _filterTasks(tomorrowTasks),
+      _filterTasks(upcomingTasks),
+      _filterTasks(completedTasks),
+    ];
+    return _filteredCache!;
+  }
+
+  // لوحة المؤشرات تحتاج العدّ فقط — بلا فرز ولا بحث.
+  List<int> get _dashboardCounts {
+    int countOf(List<dynamic> tasks) => tasks
+        .where(
+          (dynamic task) =>
+              _selectedPriority == 'All' ||
+              (task['Priority'] ?? '').toString().toLowerCase() ==
+                  _selectedPriority.toLowerCase(),
+        )
+        .length;
+    return <int>[
+      countOf(overdueTasks),
+      countOf(todayTasks),
+      countOf(tomorrowTasks),
+      countOf(upcomingTasks),
+      _selectedPriority == 'All' && _completedTotal != null
+          ? _completedTotal!
+          : countOf(completedTasks),
+    ];
+  }
   int get _activeFilterCount {
     int count = 0;
     if (selectedEmployeeId != null) count++;
@@ -784,10 +833,15 @@ class _TasksScreenState extends State<TasksScreen> {
                   isDark: isDark,
                   selectedIndex: _selectedTabIndex,
                   tabConfigs: _tabConfigs,
-                  counts: List<int>.generate(
-                    _tabConfigs.length,
-                    (int index) => filtered[index].length,
-                  ),
+                  counts: List<int>.generate(_tabConfigs.length, (int index) {
+                    if (index == 4 &&
+                        searchQuery.isEmpty &&
+                        _selectedPriority == 'All' &&
+                        _completedTotal != null) {
+                      return _completedTotal!;
+                    }
+                    return filtered[index].length;
+                  }),
                   onSelect: _selectTab,
                 ),
               ),
@@ -868,11 +922,11 @@ class _TasksScreenState extends State<TasksScreen> {
     final double fontScale = MediaQuery.textScalerOf(context)
         .scale(1)
         .clamp(1.0, 1.6);
-    final List<List<dynamic>> dashboard = _dashboardLists;
+    final List<int> dashboard = _dashboardCounts;
     final int totalActive = dashboard
         .take(4)
-        .fold<int>(0, (int total, List<dynamic> list) => total + list.length);
-    final int completed = dashboard[4].length;
+        .fold<int>(0, (int total, int count) => total + count);
+    final int completed = dashboard[4];
     final int total = totalActive + completed;
     final double completionRate = total == 0 ? 0 : completed / total;
     return ClipRRect(
@@ -953,7 +1007,7 @@ class _TasksScreenState extends State<TasksScreen> {
                               Expanded(
                                 child: _MiniMetricCard(
                                   label: 'متأخرة',
-                                  count: dashboard[0].length,
+                                  count: dashboard[0],
                                   color: AppStatus.overdue,
                                   icon: Icons.alarm_rounded,
                                   isSelected: _selectedTabIndex == 0,
@@ -964,7 +1018,7 @@ class _TasksScreenState extends State<TasksScreen> {
                               Expanded(
                                 child: _MiniMetricCard(
                                   label: 'مهام اليوم',
-                                  count: dashboard[1].length,
+                                  count: dashboard[1],
                                   color: AppColors.gold,
                                   icon: Icons.calendar_today_rounded,
                                   isSelected: _selectedTabIndex == 1,
