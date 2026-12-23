@@ -130,6 +130,16 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
       if (scrollToDetail) _scrollToDetail();
     } catch (e) {
       if (!mounted) return;
+      if (_center != null) {
+        // فشل تحديث مع بيانات سابقة: يبقى المحتوى ويُعلن عنه.
+        setState(() => _loading = false);
+        mSnack(
+          context,
+          'تعذر التحديث — تُعرض آخر بيانات محفوظة',
+          error: true,
+        );
+        return;
+      }
       setState(() {
         _error = e.toString();
         _loading = false;
@@ -640,13 +650,17 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
         null,
       ),
     ];
+    // ارتفاع الخلية يتناسب مع مقياس خط الإعدادات بدل نسبة ثابتة
+    // تقص المحتوى عند الخط الكبير: ثابت للحشوات والشريط المصغر،
+    // ومتناسب لأسطر النص الثلاثة.
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     return GridView.count(
       crossAxisCount: 2,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       mainAxisSpacing: 10,
       crossAxisSpacing: 10,
-      childAspectRatio: 1.28,
+      mainAxisExtent: 56 + 78 * textScale,
       children: [
         for (final tile in tiles)
           _kpiTile(
@@ -696,15 +710,20 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                   Icon(icon, size: 17, color: color),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            color: AppColors.classicText2(isDark),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        softWrap: false,
+                        style:
+                            Theme.of(context).textTheme.labelLarge?.copyWith(
+                                  color: AppColors.classicText2(isDark),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                      ),
                     ),
                   ),
                 ],
@@ -733,15 +752,19 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                         color: color.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(AppRadius.pill),
                       ),
-                      child: Text(
-                        mStr(kpi['chip']),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: color,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 10.5,
-                            ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          mStr(kpi['chip']),
+                          maxLines: 1,
+                          softWrap: false,
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: color,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 11,
+                                  ),
+                        ),
                       ),
                     ),
                   ),
@@ -821,7 +844,8 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
             )
           else
             SizedBox(
-              height: 92,
+              // الأعمدة ثابتة، وسطر اليوم/الرقم يتناسب مع مقياس الخط.
+              height: 68 + 24 * (MediaQuery.textScalerOf(context).scale(14) / 14),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -850,21 +874,25 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                             ],
                           ),
                           const SizedBox(height: 4),
-                          Text(
-                            mBool(day['isToday'])
-                                ? 'اليوم'
-                                : '${mDateTime(day['date'])?.day ?? ''}',
-                            maxLines: 1,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: mBool(day['isToday'])
-                                      ? AppColors.classicGold(isDark)
-                                      : AppColors.classicHint(isDark),
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              mBool(day['isToday'])
+                                  ? 'اليوم'
+                                  : '${mDateTime(day['date'])?.day ?? ''}',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(
+                                    color: mBool(day['isToday'])
+                                        ? AppColors.classicGold(isDark)
+                                        : AppColors.classicHint(isDark),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
                           ),
                         ],
                       ),
@@ -954,7 +982,7 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                             color: AppColors.classicHint(isDark),
                             fontWeight: FontWeight.w700,
-                            fontSize: 10.5,
+                            fontSize: 11,
                           ),
                     ),
                   ),
@@ -1033,7 +1061,7 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: color,
                   fontWeight: FontWeight.w700,
-                  fontSize: 9.5,
+                  fontSize: 11,
                 ),
           ),
         ],
@@ -1065,16 +1093,19 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
             children: [
               for (final day in weekDays)
                 Expanded(
-                  child: Text(
-                    day,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: AppColors.classicHint(isDark),
-                          fontWeight: FontWeight.w700,
-                          fontSize: 10,
-                        ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      day,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: AppColors.classicHint(isDark),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 11,
+                          ),
+                    ),
                   ),
                 ),
             ],
@@ -1119,18 +1150,22 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                             ),
                             const SizedBox(width: 8),
                             Flexible(
-                              child: Text(
-                                mStr(row['label']),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelSmall
-                                    ?.copyWith(
-                                      color: _toneColor(mStr(row['tone'])),
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 10.5,
-                                    ),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: Text(
+                                  mStr(row['label']),
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelSmall
+                                      ?.copyWith(
+                                        color: _toneColor(mStr(row['tone'])),
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 11,
+                                      ),
+                                ),
                               ),
                             ),
                           ],
@@ -1448,15 +1483,20 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                 children: [
                   SizedBox(
                     width: 104,
-                    child: Text(
-                      mStr(bar['display'], mStr(bar['label'])),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: AppColors.classicText2(isDark),
-                            fontWeight: FontWeight.w700,
-                            fontSize: 10.5,
-                          ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        mStr(bar['display'], mStr(bar['label'])),
+                        maxLines: 1,
+                        softWrap: false,
+                        style:
+                            Theme.of(context).textTheme.labelSmall?.copyWith(
+                                  color: AppColors.classicText2(isDark),
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 11,
+                                ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
