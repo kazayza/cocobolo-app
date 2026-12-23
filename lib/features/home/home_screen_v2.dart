@@ -90,8 +90,11 @@ class _HomeViewState extends State<_HomeView>
   int? _employeeId;
   bool _reminderShown = false;
 
-  /// فحص التحديثات: مرة واحدة لكل تشغيل للتطبيق
-  static bool _updateChecked = false;
+  /// فحص التحديثات: عند فتح الرئيسية، ثم إعادة فحص عند عودة
+  /// التطبيق للمقدمة بعد مرور ساعة على الأقل من آخر فحص.
+  /// (الفحص مرة واحدة طوال عمر العملية كان يخفي أي إصدار
+  /// يُنشر أثناء بقاء التطبيق مفتوحًا في الخلفية.)
+  static DateTime? _lastUpdateCheckAt;
 
   AuthProvider get _auth => AuthProvider();
 
@@ -145,6 +148,7 @@ class _HomeViewState extends State<_HomeView>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _syncUnreadCount();
+      _checkForUpdatesThrottled();
     }
   }
 
@@ -184,17 +188,24 @@ class _HomeViewState extends State<_HomeView>
     // ✅ بدء فحص الإشعارات الدوري (كل 30 ثانية)
     NotificationService().startPolling(username);
 
-    // ✅ فحص التحديثات تلقائيًا (مرة واحدة لكل تشغيل)
-    _checkForUpdatesOnce();
+    // ✅ فحص التحديثات تلقائيًا عند فتح الرئيسية
+    _checkForUpdatesThrottled();
 
     // ✅ تذكير صباحي ذكي — لو موظف ولم يبصم بعد قبل 10 ص
     _maybeShowAttendanceReminder();
   }
 
-  /// فحص التحديثات — يشتغل مرة واحدة بس لكل تشغيل تطبيق
-  void _checkForUpdatesOnce() {
-    if (_updateChecked || !mounted) return;
-    _updateChecked = true;
+  /// فحص التحديثات — أول مرة عند فتح الرئيسية، ثم عند كل عودة
+  /// للمقدمة بشرط مرور ساعة على آخر فحص حتى لا نثقل على GitHub
+  /// ولا نزعج المستخدم بحوار متكرر في الجلسة نفسها.
+  void _checkForUpdatesThrottled() {
+    if (!mounted) return;
+    final now = DateTime.now();
+    final last = _lastUpdateCheckAt;
+    if (last != null && now.difference(last) < const Duration(hours: 1)) {
+      return;
+    }
+    _lastUpdateCheckAt = now;
 
     // نأجل الفحص شوية عشان الشاشة تظهر الأول والديالوج يجي فوقها
     Future.delayed(const Duration(seconds: 3), () {
