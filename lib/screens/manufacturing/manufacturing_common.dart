@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../services/app_colors.dart';
 import '../../services/design_tokens.dart';
@@ -44,16 +43,39 @@ List<Map<String, dynamic>> mList(dynamic v) => v is List
 DateTime? mDateTime(dynamic v) =>
     v == null ? null : DateTime.tryParse(v.toString());
 
+/// أسماء الشهور العربية — عرض مركزي واحد لتواريخ التصنيع كلها
+/// (بلا اعتماد على تهيئة locale في intl).
+const List<String> _mArabicMonths = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+];
+
+/// تاريخ عربي مقروء في سطر واحد: «23 ديسمبر 2026».
+/// قيمة غير قابلة للتحليل تُعرض كما وصلت.
 String mDate(dynamic v) {
   final dt = mDateTime(v);
   if (dt == null) return mStr(v, '—');
-  return DateFormat('yyyy/MM/dd').format(dt);
+  return '${dt.day} ${_mArabicMonths[dt.month - 1]} ${dt.year}';
 }
 
+/// تاريخ ووقت عربي في سطر واحد: «23 ديسمبر 2026 • 1:49 ص».
 String mDateTimeText(dynamic v) {
   final dt = mDateTime(v);
   if (dt == null) return mStr(v, '—');
-  return DateFormat('yyyy/MM/dd HH:mm').format(dt);
+  final hour12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+  final minute = dt.minute.toString().padLeft(2, '0');
+  final period = dt.hour < 12 ? 'ص' : 'م';
+  return '${mDate(dt)} • $hour12:$minute $period';
 }
 
 /// تاريخ بصيغة الـAPI (yyyy-MM-dd) من منتقي التاريخ.
@@ -368,18 +390,23 @@ class MSegmented extends StatelessWidget {
                       ),
                       const SizedBox(width: 5),
                       Flexible(
-                        child: Text(
-                          option.$2,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.labelLarge?.copyWith(
-                                    color: value == option.$1
-                                        ? gold
-                                        : AppColors.classicText2(isDark),
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            option.$2,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelLarge
+                                ?.copyWith(
+                                  color: value == option.$1
+                                      ? gold
+                                      : AppColors.classicText2(isDark),
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
                         ),
                       ),
                     ],
@@ -516,29 +543,34 @@ class MStatTile extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration:
-                        BoxDecoration(color: color, shape: BoxShape.circle),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: labelColor,
-                          fontSize: 11.5,
-                          fontWeight:
-                              selected ? FontWeight.w900 : FontWeight.w600,
-                        ),
-                  ),
-                ],
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration:
+                          BoxDecoration(color: color, shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style:
+                          Theme.of(context).textTheme.labelLarge?.copyWith(
+                                color: labelColor,
+                                fontSize: 11.5,
+                                fontWeight: selected
+                                    ? FontWeight.w900
+                                    : FontWeight.w600,
+                              ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 2),
               FittedBox(
@@ -835,7 +867,8 @@ class MTextField extends StatelessWidget {
             if (requiredMark)
               Text(
                 ' *',
-                style: TextStyle(
+                // من نمط الثيم نفسه حتى ترث عائلة خط الإعدادات.
+                style: textTheme.bodyMedium?.copyWith(
                   color: AppColors.classicError(isDark),
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
@@ -953,16 +986,20 @@ class MDateField extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      value == null
-                          ? hint
-                          : DateFormat('yyyy/MM/dd').format(value!),
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: value == null
-                            ? AppColors.classicHint(isDark)
-                            : AppColors.classicText(isDark),
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        value == null ? hint : mDate(value),
+                        maxLines: 1,
+                        softWrap: false,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: value == null
+                              ? AppColors.classicHint(isDark)
+                              : AppColors.classicText(isDark),
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
