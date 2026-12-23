@@ -20,6 +20,7 @@ import '../core/auth/session_service.dart';
 import '../core/network/api_client.dart';
 import '../core/notifications/notification_navigator.dart';
 import '../core/navigation/app_navigator.dart';
+import '../widgets/app_snackbar.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -145,12 +146,15 @@ class _LoginScreenState extends State<LoginScreen> {
           await NotificationService().registerCurrentDeviceToken();
         }
 
-        _showSuccessDialog();
-
-        await Future.delayed(const Duration(milliseconds: 1200));
-
         if (!mounted) return;
-        Navigator.pop(context); // يقفل الـ Dialog
+        // رسالة نجاح عائمة موحدة بلغة التطبيق، بلا حوار يحجب الدخول.
+        AppSnackbar.show(
+          context,
+          'تم تسجيل الدخول بنجاح، مرحباً ${_username.text}',
+          type: AppSnackType.success,
+          backgroundColor: AppColors.navy,
+          duration: const Duration(seconds: 3),
+        );
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
@@ -173,138 +177,8 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _showSuccessDialog() {
-  final isDark = ThemeService().isDarkMode;
-  showDialog(
-    context: context,
-    barrierDismissible: false,
-    barrierColor: Colors.black.withOpacity(0.7),
-    builder: (context) => Center(
-      child: Container(
-        padding: const EdgeInsets.all(28),
-        margin: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: AppColors.surface(isDark),
-          borderRadius: BorderRadius.circular(AppRadius.xxxl),
-          border: Border.all(color: AppColors.gold.withOpacity(0.3)),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.gold.withOpacity(0.2),
-              blurRadius: 30,
-              spreadRadius: 0,
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // اللوجو
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.navy,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.gold.withOpacity(0.4),
-                    blurRadius: 20,
-                    spreadRadius: 2,
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                child: Image.asset(
-                  'assets/images/logo.png',
-                  width: 70,
-                  height: 70,
-                  fit: BoxFit.contain,
-                ),
-      ),
-    )
-        .animate()
-                .scale(duration: 500.ms, curve: Curves.elasticOut)
-                .then()
-                .shimmer(duration: 1200.ms, color: AppColors.gold.withOpacity(0.3)),
-
-            const SizedBox(height: 24),
-
-            // أيقونة النجاح
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppColors.success.withOpacity(0.15),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.check_rounded,
-                color: AppColors.success,
-                size: 28,
-              ),
-            ).animate().fadeIn(delay: 300.ms).scale(delay: 300.ms),
-
-            const SizedBox(height: 16),
-
-            // النص
-            Text(
-              'تم تسجيل الدخول بنجاح!',
-              style: GoogleFonts.cairo(
-                color: AppColors.text(isDark),
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ).animate().fadeIn(delay: 400.ms),
-
-            const SizedBox(height: 6),
-
-            Text(
-              'مرحباً ${_username.text}',
-              style: GoogleFonts.cairo(
-                color: AppColors.gold,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-              ),
-            ).animate().fadeIn(delay: 500.ms),
-
-            const SizedBox(height: 8),
-
-            // Loading indicator
-            SizedBox(
-              width: 100,
-              child: LinearProgressIndicator(
-                backgroundColor: AppColors.gold.withOpacity(0.2),
-                valueColor: const AlwaysStoppedAnimation<Color>(AppColors.gold),
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ).animate().fadeIn(delay: 600.ms),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
   void _showErrorSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.error_outline, color: Colors.white),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                message,
-                style: GoogleFonts.cairo(fontSize: 14),
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: AppColors.error,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-        margin: const EdgeInsets.all(20),
-      ),
-    );
+    AppSnackbar.show(context, message, type: AppSnackType.error);
   }
 
   @override
