@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -14,8 +13,8 @@ import '../../widgets/design_kit.dart';
 
 /// مكوّنات وحدة L المشتركة — لغة فرع المالك المعتمدة
 /// (design/tokens): ترويسة كحلية #102139 بخط ذهبي شعري،
-/// بطاقات منظمة على كريمي، ذهبي #C8A95E، خط Tajawal في
-/// كل نص جديد، وعربية فصحى. تحليل دفاعي لاستجابات الـAPI
+/// بطاقات منظمة على كريمي، ذهبي #C8A95E، وخط إعدادات
+/// المستخدم عبر الثيم في كل نص جديد، وعربية فصحى. تحليل دفاعي لاستجابات الـAPI
 /// حتى لا تُسقط قيمة فارغة أو رقم نصي أي شاشة.
 
 // ── تحليل دفاعي ─────────────────────────────────────────────
@@ -75,14 +74,15 @@ Color xColor(dynamic v, Color fallback) {
   return fallback;
 }
 
-// ── نصوص Tajawal ────────────────────────────────────────────
+// ── نصوص بخط إعدادات المستخدم (يرث عائلة الثيم) ─────────────
 TextStyle xStyle({
   double size = 14,
   FontWeight weight = FontWeight.w500,
   Color? color,
   double? height,
 }) =>
-    GoogleFonts.tajawal(
+    // بلا عائلة مفروضة: يرث خط إعدادات المستخدم من الثيم.
+    TextStyle(
       fontSize: size,
       fontWeight: weight,
       color: color,
@@ -455,7 +455,7 @@ class XStatTile extends StatelessWidget {
   }
 }
 
-/// حقل نصي بلغة الفرع وخط Tajawal.
+/// حقل نصي بلغة الفرع وخط إعدادات المستخدم.
 class XTextField extends StatelessWidget {
   final String label;
   final TextEditingController controller;
