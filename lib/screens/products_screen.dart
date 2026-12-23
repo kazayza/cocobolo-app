@@ -2705,13 +2705,20 @@ class _ProductsScreenState extends State<ProductsScreen> {
             color: _secondaryTextColor,
           ),
           const SizedBox(width: 5),
-          Text(
-            'الأسعار مخفية لدورك',
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: _secondaryTextColor,
-                  fontSize: compact ? 10.5 : 9.5,
-                  fontWeight: FontWeight.w700,
-                ),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                'الأسعار مخفية لدورك',
+                maxLines: 1,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: _secondaryTextColor,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ),
           ),
         ],
       );
