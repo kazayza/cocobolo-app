@@ -66,6 +66,7 @@ class JobOrderModuleService {
     String? sampleNote,
     String? sampleImagePath,
     int? executionEmployeeId,
+    String? executionAssignReason,
   }) async {
     final request = http.MultipartRequest(
       'POST',
@@ -81,6 +82,11 @@ class JobOrderModuleService {
     }
     if (executionEmployeeId != null) {
       request.fields['executionEmployeeId'] = '$executionEmployeeId';
+    }
+    if (executionAssignReason != null &&
+        executionAssignReason.trim().isNotEmpty) {
+      request.fields['executionAssignReason'] =
+          executionAssignReason.trim();
     }
     if (sampleImagePath != null && sampleImagePath.isNotEmpty) {
       request.files.add(
@@ -108,14 +114,17 @@ class JobOrderModuleService {
     return data;
   }
 
-  /// إسناد مهندس التنفيذ من صاحب مقعد التصميم.
+  /// تعيين/تغيير مهندس التنفيذ بسبب إلزامي. قبل اعتماد العميل
+  /// لمهندس التصميم صاحب المقعد، وبعده التغيير لمدير المصنع أو
+  /// الأدمن فقط (التعيين الأول يبقى ممكنًا) — الخادم يفرض ذلك.
   Future<Map<String, dynamic>> assignExecution(
     int invoiceId,
-    int employeeId,
-  ) async {
+    int employeeId, {
+    required String reason,
+  }) async {
     final res = await _api.post(
       '$_base/execution-orders/invoice/$invoiceId/assign-execution',
-      body: {'employeeId': employeeId},
+      body: {'employeeId': employeeId, 'reason': reason.trim()},
     );
     final data = _map(_api.decode(res), 'إسناد مهندس التنفيذ');
     await _invalidate();

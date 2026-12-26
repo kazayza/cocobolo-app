@@ -113,8 +113,13 @@ class _ExecutionOrderDetailScreenState
         longestPeriod: mInt(_invoice['longestPeriod']),
         reapprove: mBool(_data['changePending']),
         isDesignSeat: mBool(_permissions['isDesignSeat']),
+        canAssignExecution: mBool(_permissions['canAssignExecution']),
         engineerOptions: mList(_data['engineerOptions']),
         executionAssigned: _people['executionEmployeeId'] != null,
+        currentExecutionId: _people['executionEmployeeId'] == null
+            ? null
+            : mInt(_people['executionEmployeeId']),
+        currentExecutionName: mStr(_people['executionName']),
       ),
     );
     if (result == null || !mounted) return;
@@ -125,6 +130,7 @@ class _ExecutionOrderDetailScreenState
         sampleNote: result.sampleNote,
         sampleImagePath: result.sampleImagePath,
         executionEmployeeId: result.executionEmployeeId,
+        executionAssignReason: result.executionAssignReason,
       ),
     );
   }
@@ -145,12 +151,25 @@ class _ExecutionOrderDetailScreenState
 
   Future<void> _assignExecution() async {
     final options = mList(_data['engineerOptions']);
-    final employeeId = await showDialog<int>(
+    final choice = await showDialog<_AssignChoice>(
       context: context,
-      builder: (_) => _AssignDialog(options: options),
+      builder: (_) => _AssignDialog(
+        options: options,
+        partyName: mStr(_invoice['partyName']),
+        invoiceNumber: mStr(_invoice['invoiceNumber']),
+        currentExecutionId: _people['executionEmployeeId'] == null
+            ? null
+            : mInt(_people['executionEmployeeId']),
+        currentExecutionName: mStr(_people['executionName']),
+        clientApproved: mBool(_data['clientApproved']),
+      ),
     );
-    if (employeeId == null || !mounted) return;
-    await _run(() => _service.assignExecution(widget.invoiceId, employeeId));
+    if (choice == null || !mounted) return;
+    await _run(() => _service.assignExecution(
+          widget.invoiceId,
+          choice.employeeId,
+          reason: choice.reason,
+        ));
   }
 
   Widget _peopleCard(bool isDark) {
@@ -173,16 +192,100 @@ class _ExecutionOrderDetailScreenState
           if (mBool(_permissions['canAssignExecution'])) ...[
             const SizedBox(height: 10),
             MActionButton(
-              label: 'إسناد مهندس التنفيذ',
+              label: _people['executionEmployeeId'] == null
+                  ? 'تعيين مهندس التنفيذ'
+                  : 'تغيير مهندس التنفيذ',
               icon: Icons.engineering_rounded,
               color: AppColors.classicGold(isDark),
               busy: _busy,
               onTap: _assignExecution,
             ),
           ],
+          if (mStr(_permissions['assignExecutionNote']).isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              mStr(_permissions['assignExecutionNote']),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.classicWarning(isDark),
+                    fontWeight: FontWeight.w700,
+                    height: 1.6,
+                  ),
+            ),
+          ],
+          ..._assignHistoryWidgets(isDark),
         ],
       ),
     );
+  }
+
+  // سجل تعيين/تغيير مهندس التنفيذ من الخادم (Audit_Log): من/إلى
+  // والسبب وبواسطة والتاريخ — كل الداتا ظاهرة ونصوصها تلتف.
+  List<Widget> _assignHistoryWidgets(bool isDark) {
+    final history = mList(_data['executionAssignHistory']);
+    if (history.isEmpty) return const [];
+    final textTheme = Theme.of(context).textTheme;
+    return [
+      const SizedBox(height: 14),
+      Text(
+        'سجل تعيين مهندس التنفيذ',
+        style: textTheme.bodyMedium?.copyWith(
+          color: AppColors.classicText2(isDark),
+          fontWeight: FontWeight.w800,
+          fontSize: 13,
+        ),
+      ),
+      const SizedBox(height: 6),
+      for (final entry in history) ...[
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+          decoration: BoxDecoration(
+            color: AppColors.classicInner(isDark),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                mBool(entry['isChange'])
+                    ? 'تغيير: ${mStr(entry['oldName'], 'غير مسجّل')} ← '
+                        '${mStr(entry['newName'], 'غير مسجّل')}'
+                    : 'تعيين: ${mStr(entry['newName'], 'غير مسجّل')}',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: AppColors.classicText(isDark),
+                  fontWeight: FontWeight.w700,
+                  height: 1.6,
+                ),
+              ),
+              if (mStr(entry['reason']).isNotEmpty)
+                Text(
+                  'السبب: ${mStr(entry['reason'])}',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: AppColors.classicText2(isDark),
+                    height: 1.6,
+                  ),
+                ),
+              Text(
+                [
+                  if (mStr(entry['partyName']).isNotEmpty)
+                    'العميل: ${mStr(entry['partyName'])}',
+                  if (mStr(entry['invoiceNumber']).isNotEmpty)
+                    'فاتورة: ${mStr(entry['invoiceNumber'])}',
+                  if (mStr(entry['assignedBy']).isNotEmpty)
+                    'بواسطة: ${mStr(entry['assignedBy'])}',
+                  mDateTimeText(entry['assignedAt']),
+                ].join(' · '),
+                style: textTheme.bodySmall?.copyWith(
+                  color: AppColors.classicText2(isDark),
+                  height: 1.6,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+      ],
+    ];
   }
 
   Widget _orderCard(bool isDark) {
@@ -561,12 +664,14 @@ class _ApproveChoice {
   final String? sampleNote;
   final String? sampleImagePath;
   final int? executionEmployeeId;
+  final String? executionAssignReason;
 
   const _ApproveChoice({
     required this.sampleRequired,
     this.sampleNote,
     this.sampleImagePath,
     this.executionEmployeeId,
+    this.executionAssignReason,
   });
 }
 
@@ -578,8 +683,11 @@ class _ApproveDialog extends StatefulWidget {
   final int longestPeriod;
   final bool reapprove;
   final bool isDesignSeat;
+  final bool canAssignExecution;
   final List<Map<String, dynamic>> engineerOptions;
   final bool executionAssigned;
+  final int? currentExecutionId;
+  final String currentExecutionName;
 
   const _ApproveDialog({
     required this.invoiceNumber,
@@ -587,8 +695,11 @@ class _ApproveDialog extends StatefulWidget {
     required this.longestPeriod,
     required this.reapprove,
     required this.isDesignSeat,
+    required this.canAssignExecution,
     required this.engineerOptions,
     required this.executionAssigned,
+    required this.currentExecutionId,
+    required this.currentExecutionName,
   });
 
   @override
@@ -597,6 +708,7 @@ class _ApproveDialog extends StatefulWidget {
 
 class _ApproveDialogState extends State<_ApproveDialog> {
   final TextEditingController _noteController = TextEditingController();
+  final TextEditingController _reasonController = TextEditingController();
   bool _sampleRequired = false;
   String? _imagePath;
   int? _employeeId;
@@ -605,6 +717,7 @@ class _ApproveDialogState extends State<_ApproveDialog> {
   @override
   void dispose() {
     _noteController.dispose();
+    _reasonController.dispose();
     super.dispose();
   }
 
@@ -634,8 +747,16 @@ class _ApproveDialogState extends State<_ApproveDialog> {
         return;
       }
     }
-    if (widget.isDesignSeat && _employeeId == null) {
-      setState(() => _error = 'اختر مهندس التنفيذ. الإسناد إلزامي مع اعتمادك.');
+    if (widget.isDesignSeat &&
+        !widget.executionAssigned &&
+        _employeeId == null) {
+      setState(() => _error = 'اختر مهندس التنفيذ. التعيين إلزامي مع اعتمادك.');
+      return;
+    }
+    final execChange = _employeeId != null &&
+        _employeeId != widget.currentExecutionId;
+    if (execChange && _reasonController.text.trim().isEmpty) {
+      setState(() => _error = 'اكتب سبب تعيين مهندس التنفيذ.');
       return;
     }
     Navigator.pop(
@@ -645,6 +766,8 @@ class _ApproveDialogState extends State<_ApproveDialog> {
         sampleNote: _noteController.text.trim(),
         sampleImagePath: _imagePath,
         executionEmployeeId: _employeeId,
+        executionAssignReason:
+            execChange ? _reasonController.text.trim() : null,
       ),
     );
   }
@@ -747,34 +870,74 @@ class _ApproveDialogState extends State<_ApproveDialog> {
                 ),
               ],
             ],
-            if (widget.isDesignSeat) ...[
+            if (widget.isDesignSeat || widget.canAssignExecution) ...[
               const SizedBox(height: 14),
               Text(
-                'مهندس التنفيذ (إلزامي مع اعتمادك)',
+                widget.executionAssigned
+                    ? 'مهندس التنفيذ الحالي: '
+                        '${widget.currentExecutionName.isEmpty ? 'غير مسجّل' : widget.currentExecutionName}'
+                    : 'مهندس التنفيذ (إلزامي مع اعتمادك)',
                 style: textTheme.bodyMedium?.copyWith(
                   color: AppColors.classicText2(isDark),
                   fontWeight: FontWeight.w800,
                   fontSize: 13,
+                  height: 1.6,
                 ),
               ),
               const SizedBox(height: 8),
-              if (widget.engineerOptions.isEmpty)
+              if (!widget.canAssignExecution)
+                Text(
+                  'بعد اعتماد العميل، تغيير مهندس التنفيذ لمدير المصنع '
+                  'أو الأدمن فقط. الاعتماد هنا يبقي المهندس الحالي.',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: AppColors.classicWarning(isDark),
+                    height: 1.6,
+                  ),
+                )
+              else if (widget.engineerOptions.isEmpty)
                 Text(
                   'لا يوجد مهندسو تنفيذ مربوطون بموظفين.',
                   style: textTheme.bodySmall?.copyWith(
                     color: AppColors.classicError(isDark),
                   ),
                 )
-              else
+              else ...[
+                if (widget.executionAssigned)
+                  Text(
+                    'اترك الاختيار فارغًا لإبقاء المهندس الحالي، أو اختر '
+                    'مهندسًا آخر للتغيير بسبب إلزامي.',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.classicText2(isDark),
+                      height: 1.6,
+                    ),
+                  ),
                 for (final option in widget.engineerOptions)
                   RadioListTile<int>(
                     value: mInt(option['employeeId']),
                     groupValue: _employeeId,
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    title: Text(mStr(option['name'])),
-                    onChanged: (value) => setState(() => _employeeId = value),
+                    title: Text(
+                      mInt(option['employeeId']) ==
+                              widget.currentExecutionId
+                          ? '${mStr(option['name'])} (الحالي)'
+                          : mStr(option['name']),
+                    ),
+                    onChanged: (value) =>
+                        setState(() => _employeeId = value),
                   ),
+                if (_employeeId != null &&
+                    _employeeId != widget.currentExecutionId) ...[
+                  const SizedBox(height: 10),
+                  MTextField(
+                    label: 'سبب تعيين مهندس التنفيذ',
+                    controller: _reasonController,
+                    hint: 'اكتب سبب التعيين أو التغيير',
+                    maxLines: 2,
+                    requiredMark: true,
+                  ),
+                ],
+              ],
             ],
           ],
         ),
@@ -783,25 +946,81 @@ class _ApproveDialogState extends State<_ApproveDialog> {
   }
 }
 
+class _AssignChoice {
+  final int employeeId;
+  final String reason;
+
+  const _AssignChoice({required this.employeeId, required this.reason});
+}
+
+/// حوار تعيين/تغيير مهندس التنفيذ: اختيار المهندس وسبب إلزامي،
+/// مع اسم العميل ورقم الفاتورة والمهندس الحالي ظاهرين. الخادم
+/// يفرض من يحق له التعيين قبل اعتماد العميل وبعده.
 class _AssignDialog extends StatefulWidget {
   final List<Map<String, dynamic>> options;
+  final String partyName;
+  final String invoiceNumber;
+  final int? currentExecutionId;
+  final String currentExecutionName;
+  final bool clientApproved;
 
-  const _AssignDialog({required this.options});
+  const _AssignDialog({
+    required this.options,
+    required this.partyName,
+    required this.invoiceNumber,
+    required this.currentExecutionId,
+    required this.currentExecutionName,
+    required this.clientApproved,
+  });
 
   @override
   State<_AssignDialog> createState() => _AssignDialogState();
 }
 
 class _AssignDialogState extends State<_AssignDialog> {
+  final TextEditingController _reasonController = TextEditingController();
   int? _employeeId;
   String? _error;
 
   @override
+  void dispose() {
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  bool get _isChange => widget.currentExecutionId != null;
+
+  void _confirm() {
+    if (_employeeId == null) {
+      setState(() => _error = 'اختر مهندس التنفيذ.');
+      return;
+    }
+    if (_employeeId == widget.currentExecutionId) {
+      setState(() => _error =
+          'مهندس التنفيذ المختار هو المعيّن أصلًا. اختر مهندسًا آخر للتغيير.');
+      return;
+    }
+    if (_reasonController.text.trim().isEmpty) {
+      setState(() => _error = 'اكتب سبب تعيين مهندس التنفيذ.');
+      return;
+    }
+    Navigator.pop(
+      context,
+      _AssignChoice(
+        employeeId: _employeeId!,
+        reason: _reasonController.text.trim(),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textTheme = Theme.of(context).textTheme;
     return IdentityDialog(
       icon: Icons.engineering_rounded,
-      title: 'إسناد مهندس التنفيذ',
-      subtitle: 'يختاره مهندس التصميم صاحب المقعد',
+      title: _isChange ? 'تغيير مهندس التنفيذ' : 'تعيين مهندس التنفيذ',
+      subtitle: '${widget.invoiceNumber} · ${widget.partyName}',
       errorText: _error,
       actions: [
         IdentityDialogAction(
@@ -809,21 +1028,35 @@ class _AssignDialogState extends State<_AssignDialog> {
           onPressed: () => Navigator.pop(context),
         ),
         IdentityDialogAction(
-          label: 'حفظ الإسناد',
+          label: _isChange ? 'حفظ التغيير' : 'حفظ التعيين',
           filled: true,
-          onPressed: () {
-            if (_employeeId == null) {
-              setState(() => _error = 'اختر مهندس التنفيذ.');
-              return;
-            }
-            Navigator.pop(context, _employeeId);
-          },
+          onPressed: _confirm,
         ),
       ],
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Text(
+              _isChange
+                  ? 'المهندس الحالي: '
+                      '${widget.currentExecutionName.isEmpty ? 'غير مسجّل' : widget.currentExecutionName}'
+                  : 'لا يوجد مهندس تنفيذ معيّن لهذا العميل بعد.',
+              style: textTheme.bodyMedium?.copyWith(height: 1.6),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              widget.clientApproved
+                  ? 'العميل اعتمد أمر التشغيل. التعيين الأول ممكن، '
+                      'والتغيير بعد الاعتماد لمدير المصنع أو الأدمن فقط.'
+                  : 'قبل اعتماد العميل يختار مهندس التصميم صاحب المقعد '
+                      'مهندس التنفيذ أو يغيّره.',
+              style: textTheme.bodySmall?.copyWith(
+                color: AppColors.classicText2(isDark),
+                height: 1.6,
+              ),
+            ),
+            const SizedBox(height: 10),
             if (widget.options.isEmpty)
               const Text('لا يوجد مهندسو تنفيذ مربوطون بموظفين.')
             else
@@ -833,9 +1066,31 @@ class _AssignDialogState extends State<_AssignDialog> {
                   groupValue: _employeeId,
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: Text(mStr(option['name'])),
-                  onChanged: (value) => setState(() => _employeeId = value),
+                  title: Text(
+                    mInt(option['employeeId']) == widget.currentExecutionId
+                        ? '${mStr(option['name'])} (الحالي)'
+                        : mStr(option['name']),
+                  ),
+                  onChanged: (value) =>
+                      setState(() => _employeeId = value),
                 ),
+            const SizedBox(height: 12),
+            MTextField(
+              label: 'سبب تعيين مهندس التنفيذ',
+              controller: _reasonController,
+              hint: 'اكتب سبب التعيين أو التغيير',
+              maxLines: 3,
+              requiredMark: true,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'يُحفظ السبب في سجل التعيين، ويصل إشعار باسم العميل '
+              'إلى مهندس التنفيذ ومدير المصنع والأدمن.',
+              style: textTheme.bodySmall?.copyWith(
+                color: AppColors.classicText2(isDark),
+                height: 1.6,
+              ),
+            ),
           ],
         ),
       ),
