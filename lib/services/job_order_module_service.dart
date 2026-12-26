@@ -274,6 +274,118 @@ class JobOrderModuleService {
     return data;
   }
 
+
+  // ═══ معرض صور الجوب أوردر (بند بيومى 5) ═══
+
+  /// معرض فاتورة: منتجاتها ومكوناتها بصورها المعنونة
+  /// واقتراحات الكتالوج وعدّ الناقص وصلاحية التحرير من الخادم.
+  Future<Map<String, dynamic>> getGallery(int invoiceId) async {
+    final res = await _api.get(
+      '$_base/gallery/invoice/$invoiceId',
+      forceRefresh: true,
+      timeout: const Duration(seconds: 45),
+    );
+    final data = _map(_api.decode(res), 'معرض صور الجوب أوردر');
+    return data['gallery'] is Map
+        ? Map<String, dynamic>.from(data['gallery'] as Map)
+        : data;
+  }
+
+  /// رفع صورة معنونة لمنتج أو مكوّن بمقاساتها وملاحظاتها.
+  /// الخادم يفرض نوع الصورة لهدفها وصلاحية المهندس.
+  Future<Map<String, dynamic>> addGalleryImage(
+    int invoiceId, {
+    required int productId,
+    int? componentId,
+    required String kind,
+    required String filePath,
+    String? note,
+    String? dimensions,
+  }) async {
+    final request = http.MultipartRequest(
+      'POST',
+      _api.uri('$_base/gallery/invoice/$invoiceId/images'),
+    );
+    final token = SessionService.instance.accessToken;
+    if (token != null && token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    request.fields['productId'] = '$productId';
+    if (componentId != null) request.fields['componentId'] = '$componentId';
+    request.fields['kind'] = kind;
+    if (note != null && note.trim().isNotEmpty) {
+      request.fields['note'] = note.trim();
+    }
+    if (dimensions != null && dimensions.trim().isNotEmpty) {
+      request.fields['dimensions'] = dimensions.trim();
+    }
+    request.files.add(await http.MultipartFile.fromPath('image', filePath));
+    final streamed = await request.send().timeout(const Duration(seconds: 60));
+    final res = await http.Response.fromStream(streamed);
+    final data = _map(
+      _api.decode(res, allowEmpty: true) ?? const {},
+      'إضافة صورة المعرض',
+    );
+    await _invalidate();
+    return data;
+  }
+
+  /// اعتماد المهندس اقتراح كتالوج على هذا الجوب أوردر:
+  /// صورة منتج تصبح 3D المعتمدة، وصورة مكوّن تصبح نوعها.
+  Future<Map<String, dynamic>> approveCatalogImage(
+    int invoiceId, {
+    required int productId,
+    int? componentId,
+    int? catalogImageId,
+    int? componentImageId,
+    String? note,
+    String? dimensions,
+  }) async {
+    final res = await _api.post(
+      '$_base/gallery/invoice/$invoiceId/approve-catalog',
+      body: {
+        'productId': productId,
+        'componentId': componentId,
+        'catalogImageId': catalogImageId,
+        'componentImageId': componentImageId,
+        'note': note?.trim(),
+        'dimensions': dimensions?.trim(),
+      },
+    );
+    final data = _map(_api.decode(res), 'اعتماد اقتراح الكتالوج');
+    await _invalidate();
+    return data;
+  }
+
+  /// حذف صورة من المعرض (صف الاعتماد/الرفع فقط، لا الكتالوج).
+  Future<Map<String, dynamic>> deleteGalleryImage(
+    int invoiceId,
+    int galleryImageId,
+  ) async {
+    final res = await _api.delete(
+      '$_base/gallery/invoice/$invoiceId/images/$galleryImageId',
+    );
+    final data = _map(_api.decode(res), 'حذف صورة المعرض');
+    await _invalidate();
+    return data;
+  }
+
+  /// رابط محتوى صورة معرض مرفوعة بمعرفها.
+  static String galleryImageUrl(dynamic galleryImageId) {
+    final id = int.tryParse((galleryImageId ?? '').toString());
+    if (id == null || id <= 0) return '';
+    return '$baseUrl/api/job-order/gallery/images/$id/content';
+  }
+
+  /// رابط صورة 3D المعتمدة إن وُجدت (مرفوعة أو كتالوج معتمد)،
+  /// وإلا فارغ فتبقى صورة الكتالوج اقتراحًا معنونًا.
+  static String approvedThreeDUrl(dynamic approved) {
+    if (approved is! Map) return '';
+    final catalogId = approved['catalogImageId'];
+    if (catalogId != null) return productImageUrl(catalogId);
+    return galleryImageUrl(approved['galleryImageId']);
+  }
+
   /// رابط صورة من مسار مخزن أو معرف صورة منتج.
   static String imageUrl(dynamic url) {
     final raw = (url ?? '').toString().trim();

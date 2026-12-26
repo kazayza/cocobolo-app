@@ -473,10 +473,47 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
               ),
             ],
             const SizedBox(height: 12),
+            // صورة 3D المعتمدة على هذا الجوب أوردر أولًا،
+            // وصورة الكتالوج اقتراح معنون حتى يعتمدها المهندس.
             _imageBox(
-              JobOrderModuleService.productImageUrl(product['heroImageId']),
-              'لا توجد صورة للمنتج',
+              JobOrderModuleService.approvedThreeDUrl(
+                        product['approvedThreeD'],
+                      ).isNotEmpty
+                  ? JobOrderModuleService.approvedThreeDUrl(
+                      product['approvedThreeD'],
+                    )
+                  : JobOrderModuleService.productImageUrl(
+                      product['heroImageId'],
+                    ),
+              'لا توجد صورة 3D معتمدة للمنتج',
               height: 230,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                StatusBadge(
+                  label: JobOrderModuleService.approvedThreeDUrl(
+                            product['approvedThreeD'],
+                          ).isNotEmpty
+                      ? 'صورة 3D معتمدة'
+                      : product['heroImageId'] != null
+                          ? 'اقتراح كتالوج — بانتظار اعتماد المهندس'
+                          : 'صورة 3D ناقصة',
+                  color: JobOrderModuleService.approvedThreeDUrl(
+                            product['approvedThreeD'],
+                          ).isNotEmpty
+                      ? AppColors.classicSuccess(isDark)
+                      : AppColors.classicWarning(isDark),
+                  icon: JobOrderModuleService.approvedThreeDUrl(
+                            product['approvedThreeD'],
+                          ).isNotEmpty
+                      ? Icons.verified_rounded
+                      : Icons.warning_amber_rounded,
+                  small: true,
+                ),
+              ],
             ),
           ],
         ),

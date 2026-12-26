@@ -9,6 +9,7 @@ import '../../services/job_order_module_service.dart';
 import '../../widgets/design_kit.dart';
 import '../../widgets/identity_dialog.dart';
 import '../manufacturing/manufacturing_common.dart';
+import 'job_order_gallery_screen.dart';
 import 'job_order_review_screen.dart';
 import 'job_order_sheet_screen.dart';
 import 'sample_section.dart';
@@ -288,6 +289,16 @@ class _ExecutionOrderDetailScreenState
     ];
   }
 
+  String _galleryButtonLabel() {
+    final summary = mMap(_data['gallerySummary']);
+    if (summary.isEmpty) return 'معرض صور الجوب أوردر — إضافة صور';
+    final missing = mInt(summary['missingCount']);
+    final required = mInt(summary['requiredCount']);
+    return missing == 0
+        ? 'معرض صور الجوب أوردر — المطلوب مكتمل'
+        : 'معرض صور الجوب أوردر — ناقص $missing من $required';
+  }
+
   Widget _orderCard(bool isDark) {
     final order = _order;
     final finished = mBool(_data['finished']);
@@ -388,6 +399,24 @@ class _ExecutionOrderDetailScreenState
             ),
           ],
           const SizedBox(height: 10),
+          MActionButton(
+            label: _galleryButtonLabel(),
+            icon: Icons.photo_library_rounded,
+            color: AppColors.classicGold(isDark),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => JobOrderGalleryScreen(
+                  invoiceId: widget.invoiceId,
+                  userId: widget.userId,
+                  username: widget.username,
+                ),
+              ),
+            ).then((_) {
+              if (mounted && !_isDebug) _load();
+            }),
+          ),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
@@ -434,8 +463,13 @@ class _ExecutionOrderDetailScreenState
 
   Widget _lineCard(bool isDark, Map<String, dynamic> line) {
     final textTheme = Theme.of(context).textTheme;
-    final heroUrl =
-        JobOrderModuleService.productImageUrl(line['heroImageId']);
+    // صورة 3D المعتمدة على هذا الجوب أوردر أولًا، وصورة
+    // الكتالوج اقتراح معنون فقط حتى يعتمدها المهندس.
+    final approvedUrl =
+        JobOrderModuleService.approvedThreeDUrl(line['approvedThreeD']);
+    final heroUrl = approvedUrl.isNotEmpty
+        ? approvedUrl
+        : JobOrderModuleService.productImageUrl(line['heroImageId']);
     final specs = mStr(line['specSnapshot'])
         .split('|')
         .map((s) => s.trim())
@@ -464,7 +498,8 @@ class _ExecutionOrderDetailScreenState
                               size: 22,
                             ),
                             Text(
-                              'لا توجد صورة',
+                              'لا توجد صورة 3D',
+                              textAlign: TextAlign.center,
                               style: textTheme.bodySmall?.copyWith(
                                 color: AppColors.classicHint(isDark),
                                 fontSize: 10,
@@ -527,6 +562,20 @@ class _ExecutionOrderDetailScreenState
                             icon: Icons.lock_rounded,
                             small: true,
                           ),
+                        StatusBadge(
+                          label: approvedUrl.isNotEmpty
+                              ? 'صورة 3D معتمدة'
+                              : heroUrl.isNotEmpty
+                                  ? 'اقتراح كتالوج — بانتظار اعتماد المهندس'
+                                  : 'صورة 3D ناقصة',
+                          color: approvedUrl.isNotEmpty
+                              ? AppColors.classicSuccess(isDark)
+                              : AppColors.classicWarning(isDark),
+                          icon: approvedUrl.isNotEmpty
+                              ? Icons.verified_rounded
+                              : Icons.warning_amber_rounded,
+                          small: true,
+                        ),
                       ],
                     ),
                   ],

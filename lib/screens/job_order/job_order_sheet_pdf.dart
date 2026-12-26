@@ -460,8 +460,18 @@ class JobOrderSheetPdf {
       ),
       _image(
         images['hero:${mInt(product['productId'])}'],
-        'لا توجد صورة للمنتج',
+        'لا توجد صورة 3D معتمدة للمنتج',
         height: 220,
+      ),
+      pw.SizedBox(height: 6),
+      pw.Text(
+        JobOrderModuleService.approvedThreeDUrl(product['approvedThreeD'])
+                .isNotEmpty
+            ? 'صورة 3D معتمدة على هذا الجوب أوردر'
+            : product['heroImageId'] != null
+                ? 'اقتراح كتالوج — بانتظار اعتماد المهندس'
+                : 'صورة 3D ناقصة',
+        style: pw.TextStyle(color: _muted, fontSize: 11),
       ),
       pw.SizedBox(height: 10),
       _card([
@@ -763,7 +773,11 @@ class JobOrderSheetPdf {
   Future<Map<String, pw.MemoryImage>> _fetchImages() async {
     final urls = <String, String>{};
     for (final product in _products) {
-      final hero = JobOrderModuleService.productImageUrl(product['heroImageId']);
+      final approved =
+          JobOrderModuleService.approvedThreeDUrl(product['approvedThreeD']);
+      final hero = approved.isNotEmpty
+          ? approved
+          : JobOrderModuleService.productImageUrl(product['heroImageId']);
       if (hero.isNotEmpty) urls['hero:${mInt(product['productId'])}'] = hero;
       void addPath(dynamic path) {
         final raw = mStr(path);

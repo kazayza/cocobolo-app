@@ -818,6 +818,7 @@ String _sourceLabel(MyTaskItem item) {
   final byType = switch (_refKey(item.sourceType)) {
     'joborder' => 'Job Order',
     'productionstage' => 'مرحلة إنتاج',
+    'jobordergallery' => 'معرض صور Job Order',
     'stageimages' => 'صور مرحلة',
     'sample' => 'عينة',
     'planinvitation' => 'دعوة خطة',
