@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -74,6 +77,18 @@ class _CrmCalendarScreenState extends State<CrmCalendarScreen> {
       if (!mounted) return;
       setState(() {
         _error = e.message;
+        _loading = false;
+      });
+    } on TimeoutException {
+      if (!mounted) return;
+      setState(() {
+        _error = 'انتهت مهلة تحميل التقويم، جرّب إعادة المحاولة';
+        _loading = false;
+      });
+    } on SocketException {
+      if (!mounted) return;
+      setState(() {
+        _error = 'تعذر الاتصال بالخادم لتحميل التقويم، تحقق من الإنترنت';
         _loading = false;
       });
     } catch (_) {
@@ -229,9 +244,9 @@ class _CrmCalendarScreenState extends State<CrmCalendarScreen> {
                 '${mInt(counters['totalMonthTasks'])} مهمة في الشهر '
                 '(${mInt(counters['progressPercent'])}٪)',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.classicText2(isDark),
-                      fontSize: 12,
-                    ),
+                  color: AppColors.classicText2(isDark),
+                  fontSize: 12,
+                ),
               ),
               if (canPick) ...[
                 const SizedBox(height: 12),
@@ -260,8 +275,9 @@ class _CrmCalendarScreenState extends State<CrmCalendarScreen> {
                           (e) => mStr(e['name']) == value,
                           orElse: () => const {},
                         );
-                        _employeeId =
-                            mInt(match['id']) > 0 ? mInt(match['id']) : null;
+                        _employeeId = mInt(match['id']) > 0
+                            ? mInt(match['id'])
+                            : null;
                       }
                     });
                     _load();
@@ -296,7 +312,8 @@ class _CrmCalendarScreenState extends State<CrmCalendarScreen> {
     final parsed = DateTime.tryParse(date);
     if (parsed == null) return date;
     final today = DateTime.now();
-    final isToday = parsed.year == today.year &&
+    final isToday =
+        parsed.year == today.year &&
         parsed.month == today.month &&
         parsed.day == today.day;
     final label = DateFormat('EEEE d MMMM', 'ar').format(parsed);
@@ -307,114 +324,157 @@ class _CrmCalendarScreenState extends State<CrmCalendarScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textTheme = Theme.of(context).textTheme;
     final isLead = event['isLeadTask'] == true;
+    final accent = isLead
+        ? AppColors.classicInfo(isDark)
+        : AppColors.classicGold(isDark);
     final time = mStr(event['time']);
+    final cells = <(String, String, bool)>[
+      if (time.isNotEmpty)
+        ('الوقت', time.length >= 5 ? time.substring(0, 5) : time, true),
+      if (mStr(event['assignedToName']).isNotEmpty)
+        ('المسؤول', mStr(event['assignedToName']), false),
+      if (mStr(event['phone']).isNotEmpty)
+        ('الهاتف', mStr(event['phone']), true),
+      if (mStr(event['priority']).isNotEmpty)
+        ('الأولوية', _priorityLabel(mStr(event['priority'])), false),
+    ];
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: AppColors.classicCard(isDark),
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: AppColors.classicBorder(isDark)),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: AppColors.classicInner(isDark),
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-            ),
-            child: Icon(
-              isLead ? Icons.campaign_rounded : Icons.person_rounded,
-              color: isLead
-                  ? AppColors.classicInfo(isDark)
-                  : AppColors.classicGold(isDark),
-              size: 20,
-            ),
+          PositionedDirectional(
+            start: 0,
+            top: 0,
+            bottom: 0,
+            child: Container(width: 4, color: accent),
           ),
-          const SizedBox(width: 11),
-          Expanded(
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 13, 14, 13),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        mStr(event['title'], isLead ? 'متابعة عميل محتمل' : 'متابعة عميل'),
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: AppColors.classicText(isDark),
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13.5,
-                        ),
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: AppColors.classicInner(isDark),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                      child: Icon(
+                        isLead ? Icons.campaign_rounded : Icons.person_rounded,
+                        color: accent,
+                        size: 21,
                       ),
                     ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            mStr(
+                              event['title'],
+                              isLead ? 'متابعة عميل محتمل' : 'متابعة عميل',
+                            ),
+                            style: textTheme.titleSmall?.copyWith(
+                              color: AppColors.classicText(isDark),
+                              fontWeight: FontWeight.w800,
+                              height: 1.35,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            mStr(
+                              event['subtitle'],
+                              mStr(event['clientName'], '—'),
+                            ),
+                            style: textTheme.bodySmall?.copyWith(
+                              color: AppColors.classicText2(isDark),
+                              height: 1.45,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     StatusBadge(
                       label: isLead ? 'عميل محتمل' : 'عميل',
-                      color: isLead
-                          ? AppColors.classicInfo(isDark)
-                          : AppColors.classicGold(isDark),
+                      color: accent,
                       small: true,
                     ),
                   ],
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  mStr(event['subtitle'], mStr(event['clientName'], '—')),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.classicText2(isDark),
-                    fontSize: 12,
-                    height: 1.45,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Wrap(
-                  spacing: 10,
-                  children: [
-                    if (time.isNotEmpty)
-                      Text(
-                        time.length >= 5 ? time.substring(0, 5) : time,
-                        style: textTheme.bodySmall?.copyWith(
-                          color: AppColors.classicText2(isDark),
-                          fontSize: 11.5,
-                        ),
-                      ),
-                    if (mStr(event['assignedToName']).isNotEmpty)
-                      Text(
-                        mStr(event['assignedToName']),
-                        style: textTheme.bodySmall?.copyWith(
-                          color: AppColors.classicText2(isDark),
-                          fontSize: 11.5,
-                        ),
-                      ),
-                    if (mStr(event['phone']).isNotEmpty)
-                      Text(
-                        mStr(event['phone']),
-                        style: textTheme.bodySmall?.copyWith(
-                          color: AppColors.classicText2(isDark),
-                          fontSize: 11.5,
-                        ),
-                      ),
-                    if (mStr(event['priority']).isNotEmpty)
-                      Text(
-                        'الأولوية: ${_priorityLabel(mStr(event['priority']))}',
-                        style: textTheme.bodySmall?.copyWith(
-                          color: AppColors.classicText2(isDark),
-                          fontSize: 11.5,
-                        ),
-                      ),
-                  ],
-                ),
+                if (cells.isNotEmpty) ...[
+                  const SizedBox(height: 11),
+                  Divider(height: 1, color: AppColors.classicBorder(isDark)),
+                  const SizedBox(height: 10),
+                  _infoGrid(context, cells),
+                ],
               ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  /// شبكة معلومات بعمودين: كل خلية عنوان صغير وقيمة، والفارغ مخفي.
+  Widget _infoGrid(BuildContext context, List<(String, String, bool)> cells) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textTheme = Theme.of(context).textTheme;
+    final rows = <Widget>[];
+    for (var i = 0; i < cells.length; i += 2) {
+      final pair = cells.skip(i).take(2).toList();
+      rows.add(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var j = 0; j < 2; j++) ...[
+              if (j > 0) const SizedBox(width: 14),
+              Expanded(
+                child: j < pair.length
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            pair[j].$1,
+                            style: textTheme.labelSmall?.copyWith(
+                              color: AppColors.classicText2(isDark),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            pair[j].$2,
+                            textDirection: pair[j].$3
+                                ? TextDirection.ltr
+                                : null,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: AppColors.classicText(isDark),
+                              fontWeight: FontWeight.w700,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ],
+        ),
+      );
+      if (i + 2 < cells.length) rows.add(const SizedBox(height: 9));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows);
   }
 
   String _priorityLabel(String priority) {

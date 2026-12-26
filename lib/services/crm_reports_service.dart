@@ -55,6 +55,9 @@ class CrmReportsService {
       '$_base/calendar',
       query: {'month': month, 'employeeId': employeeId},
       forceRefresh: true,
+      // تجميع مهام شهر كامل أثقل من طلب عادي؛ مهلة أطول حتى لا
+      // يسقط الطلب بمهلة الـ15 ثانية العامة قبل رد الخادم.
+      timeout: const Duration(seconds: 45),
     );
     return _map(_api.decode(res), 'التقويم');
   }
@@ -97,8 +100,10 @@ class CrmReportsService {
 
   /// قوائم فلاتر سجل التواصلات (مصادر وحالات ومراحل وموظفون).
   Future<Map<String, dynamic>> getInteractionOptions() async {
-    final res =
-        await _api.get('$_base/interactions/log/options', forceRefresh: true);
+    final res = await _api.get(
+      '$_base/interactions/log/options',
+      forceRefresh: true,
+    );
     return _map(_api.decode(res), 'قوائم الفلاتر');
   }
 

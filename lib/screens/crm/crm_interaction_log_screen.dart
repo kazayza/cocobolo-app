@@ -174,18 +174,41 @@ class _CrmInteractionLogScreenState extends State<CrmInteractionLogScreen> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    _kpiTile(context, 'all', 'الكل',
-                        mInt(stats['totalInteractions']), Icons.forum_rounded),
-                    _kpiTile(context, 'today', 'اليوم',
-                        mInt(stats['todayCount']), Icons.today_rounded),
-                    _kpiTile(context, 'week', 'الأسبوع',
-                        mInt(stats['weekCount']),
-                        Icons.calendar_view_week_rounded),
-                    _kpiTile(context, 'stagechange', 'تغيير مرحلة',
-                        mInt(stats['stageChanges']), Icons.swap_horiz_rounded),
-                    _kpiTile(context, 'nofollowup', 'بدون متابعة',
-                        mInt(stats['noFollowUp']),
-                        Icons.event_busy_rounded),
+                    _kpiTile(
+                      context,
+                      'all',
+                      'الكل',
+                      mInt(stats['totalInteractions']),
+                      Icons.forum_rounded,
+                    ),
+                    _kpiTile(
+                      context,
+                      'today',
+                      'اليوم',
+                      mInt(stats['todayCount']),
+                      Icons.today_rounded,
+                    ),
+                    _kpiTile(
+                      context,
+                      'week',
+                      'الأسبوع',
+                      mInt(stats['weekCount']),
+                      Icons.calendar_view_week_rounded,
+                    ),
+                    _kpiTile(
+                      context,
+                      'stagechange',
+                      'تغيير مرحلة',
+                      mInt(stats['stageChanges']),
+                      Icons.swap_horiz_rounded,
+                    ),
+                    _kpiTile(
+                      context,
+                      'nofollowup',
+                      'بدون متابعة',
+                      mInt(stats['noFollowUp']),
+                      Icons.event_busy_rounded,
+                    ),
                   ],
                 ),
               ),
@@ -195,10 +218,10 @@ class _CrmInteractionLogScreenState extends State<CrmInteractionLogScreen> {
                   'تنبيه: ${mInt(stats['futureCount'])} تواصل مؤرخ في المستقبل '
                   'ويظهر موسومًا في آخر الترتيب لمراجعته وتصحيحه',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.classicWarning(isDark),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    color: AppColors.classicWarning(isDark),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
               const SizedBox(height: 14),
@@ -306,9 +329,9 @@ class _CrmInteractionLogScreenState extends State<CrmInteractionLogScreen> {
                     Text(
                       'صفحة $_page من $pages',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: AppColors.classicText(isDark),
-                            fontWeight: FontWeight.w700,
-                          ),
+                        color: AppColors.classicText(isDark),
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     IconButton(
                       tooltip: 'الصفحة التالية',
@@ -392,138 +415,198 @@ class _CrmInteractionLogScreenState extends State<CrmInteractionLogScreen> {
   Widget _interactionTile(BuildContext context, Map<String, dynamic> item) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textTheme = Theme.of(context).textTheme;
-    final stageBefore = mStr(item['stageBeforeNameAr'] ?? item['stageBeforeName']);
+    final stageBefore = mStr(
+      item['stageBeforeNameAr'] ?? item['stageBeforeName'],
+    );
     final stageAfter = mStr(item['stageAfterNameAr'] ?? item['stageAfterName']);
-    final stageChanged = stageBefore.isNotEmpty &&
+    final stageChanged =
+        stageBefore.isNotEmpty &&
         stageAfter.isNotEmpty &&
         stageBefore != stageAfter;
+    final clientName = mStr(item['clientName'], '—');
+    final cells = <(String, String)>[
+      if (mStr(item['statusNameAr'] ?? item['statusName']).isNotEmpty)
+        ('حالة التواصل', mStr(item['statusNameAr'] ?? item['statusName'])),
+      if (stageChanged)
+        ('تغيير المرحلة', '$stageBefore ← $stageAfter')
+      else if (stageAfter.isNotEmpty)
+        ('المرحلة', stageAfter),
+      if (mStr(item['sourceName']).isNotEmpty)
+        ('المصدر', mStr(item['sourceName'])),
+      if (mStr(item['employeeName']).isNotEmpty)
+        ('الموظف', mStr(item['employeeName'])),
+      (
+        'المتابعة القادمة',
+        item['nextFollowUpDate'] != null
+            ? mDate(item['nextFollowUpDate'])
+            : 'بدون متابعة قادمة',
+      ),
+    ];
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: AppColors.classicCard(isDark),
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: AppColors.classicBorder(isDark)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  mStr(item['clientName'], '—'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: AppColors.classicText(isDark),
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13.5,
-                  ),
-                ),
-              ),
-              if (item['isFuture'] == true)
-                StatusBadge(
-                  label: 'مؤرخ في المستقبل',
-                  color: AppColors.classicWarning(isDark),
-                  icon: Icons.schedule_rounded,
-                  small: true,
-                ),
-              const SizedBox(width: 6),
-              Text(
-                mDateTimeText(item['interactionDate']),
-                style: textTheme.bodySmall?.copyWith(
-                  color: AppColors.classicText2(isDark),
-                  fontSize: 11,
-                ),
-              ),
-            ],
+          PositionedDirectional(
+            start: 0,
+            top: 0,
+            bottom: 0,
+            child: Container(
+              width: 4,
+              color: item['isFuture'] == true
+                  ? AppColors.classicWarning(isDark)
+                  : AppColors.classicGold(isDark),
+            ),
           ),
-          if (mStr(item['summary']).isNotEmpty) ...[
-            const SizedBox(height: 5),
-            Text(
-              mStr(item['summary']),
-              style: textTheme.bodyMedium?.copyWith(
-                color: AppColors.classicText(isDark),
-                fontSize: 12.5,
-                height: 1.5,
-              ),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 13, 14, 13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.classicInner(isDark),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                      child: Text(
+                        clientName.characters.first,
+                        style: textTheme.titleMedium?.copyWith(
+                          color: AppColors.classicGold(isDark),
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            clientName,
+                            style: textTheme.titleSmall?.copyWith(
+                              color: AppColors.classicText(isDark),
+                              fontWeight: FontWeight.w800,
+                              height: 1.35,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            mDateTimeText(item['interactionDate']),
+                            style: textTheme.bodySmall?.copyWith(
+                              color: AppColors.classicText2(isDark),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (item['isFuture'] == true) ...[
+                      const SizedBox(width: 8),
+                      StatusBadge(
+                        label: 'مؤرخ في المستقبل',
+                        color: AppColors.classicWarning(isDark),
+                        icon: Icons.schedule_rounded,
+                        small: true,
+                      ),
+                    ],
+                  ],
+                ),
+                if (mStr(item['summary']).isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    mStr(item['summary']),
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: AppColors.classicText(isDark),
+                      height: 1.55,
+                    ),
+                  ),
+                ],
+                if (mStr(item['notes']).isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    mStr(item['notes']),
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.classicText2(isDark),
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 11),
+                Divider(height: 1, color: AppColors.classicBorder(isDark)),
+                const SizedBox(height: 10),
+                _infoGrid(
+                  context,
+                  cells,
+                  highlightLast: item['nextFollowUpDate'] != null,
+                ),
+              ],
             ),
-          ],
-          if (mStr(item['notes']).isNotEmpty) ...[
-            const SizedBox(height: 3),
-            Text(
-              mStr(item['notes']),
-              style: textTheme.bodySmall?.copyWith(
-                color: AppColors.classicText2(isDark),
-                fontSize: 12,
-                height: 1.45,
-              ),
-            ),
-          ],
-          const SizedBox(height: 7),
-          Wrap(
-            spacing: 8,
-            runSpacing: 5,
-            children: [
-              if (mStr(item['statusNameAr'] ?? item['statusName']).isNotEmpty)
-                StatusBadge(
-                  label: mStr(item['statusNameAr'] ?? item['statusName']),
-                  color: AppColors.classicGold(isDark),
-                  small: true,
-                ),
-              if (stageChanged)
-                StatusBadge(
-                  label: '$stageBefore ← $stageAfter',
-                  color: crmHexColor(item['stageAfterColor']) ??
-                      AppColors.classicInfo(isDark),
-                  icon: Icons.swap_horiz_rounded,
-                  small: true,
-                )
-              else if (stageAfter.isNotEmpty)
-                StatusBadge(
-                  label: stageAfter,
-                  color: crmHexColor(item['stageAfterColor']) ??
-                      AppColors.classicInfo(isDark),
-                  small: true,
-                ),
-              if (mStr(item['sourceName']).isNotEmpty)
-                Text(
-                  mStr(item['sourceName']),
-                  style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.classicText2(isDark),
-                    fontSize: 11.5,
-                  ),
-                ),
-              if (mStr(item['employeeName']).isNotEmpty)
-                Text(
-                  mStr(item['employeeName']),
-                  style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.classicText2(isDark),
-                    fontSize: 11.5,
-                  ),
-                ),
-              if (item['nextFollowUpDate'] != null)
-                Text(
-                  'المتابعة القادمة: ${mDate(item['nextFollowUpDate'])}',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.classicWarning(isDark),
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                )
-              else
-                Text(
-                  'بدون متابعة قادمة',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.classicText2(isDark),
-                    fontSize: 11.5,
-                  ),
-                ),
-            ],
           ),
         ],
       ),
     );
+  }
+
+  /// شبكة معلومات بعمودين: كل خلية عنوان صغير وقيمة، والفارغ مخفي.
+  Widget _infoGrid(
+    BuildContext context,
+    List<(String, String)> cells, {
+    bool highlightLast = false,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textTheme = Theme.of(context).textTheme;
+    final rows = <Widget>[];
+    for (var i = 0; i < cells.length; i += 2) {
+      final pair = cells.skip(i).take(2).toList();
+      rows.add(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var j = 0; j < 2; j++) ...[
+              if (j > 0) const SizedBox(width: 14),
+              Expanded(
+                child: j < pair.length
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            pair[j].$1,
+                            style: textTheme.labelSmall?.copyWith(
+                              color: AppColors.classicText2(isDark),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            pair[j].$2,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: highlightLast && i + j == cells.length - 1
+                                  ? AppColors.classicWarning(isDark)
+                                  : AppColors.classicText(isDark),
+                              fontWeight: FontWeight.w700,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ],
+        ),
+      );
+      if (i + 2 < cells.length) rows.add(const SizedBox(height: 9));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows);
   }
 }
