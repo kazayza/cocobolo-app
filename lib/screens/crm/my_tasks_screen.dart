@@ -26,9 +26,9 @@ import 'crm_common.dart';
 /// نفسه، فتبقى تفاصيله ومناقشته وبدؤه وإنهاؤه كما هي، والإنشاء
 /// منها بنفس صلاحيته الحالية.
 ///
-/// فلتر الفرع يظهر فقط لمن قال الخادم إنه يرى كل الفروع
-/// (`scope.canSeeAllBranches`) ويعرض الفروع الراجعة؛ غير ذلك لا
-/// فلتر، والعزل من الخادم.
+/// تبويبا «فريقي/فرعي» وفلتر الفرع يظهرون فقط ببوابات الخادم
+/// (`canTeam`/`canBranch`) وبفروع الفلتر الراجعة (كل الفروع
+/// للأدمن/المدير العام، والمدارة لمدير الفرع)؛ والعزل من الخادم.
 class MyTasksScreen extends StatefulWidget {
   final int userId;
   final String username;
@@ -105,10 +105,16 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
         _refreshing = false;
         // فلتر فرع مختار لم يعد ضمن فروع الخادم الراجعة (أو سقطت
         // صلاحية كل الفروع): يُلغى حتى لا يبقى فلتر خفي يفرّغ القائمة.
-        if (!result.scope.canSeeAllBranches ||
+        if (!(result.canBranch ?? result.scope.canBranch ?? false) ||
             (_branchId != null &&
                 !result.branches.any((b) => b.id == _branchId))) {
           _branchId = null;
+        }
+        if ((_tab == 'team' &&
+                !(result.canTeam ?? result.scope.canTeam ?? false)) ||
+            (_tab == 'branch' &&
+                !(result.canBranch ?? result.scope.canBranch ?? false))) {
+          _tab = 'all';
         }
       });
     } on MyTasksException catch (e) {
@@ -205,6 +211,24 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
   /// `Complaint` أو مسار بلازور) يمر على راوتر الإشعارات الحالي
   /// كما كان، مع مطابقة نوع المستند بجدوله المعروف عند الحاجة.
   Widget? _systemPage(MyTaskItem item) {
+    // مسار بلازور صريح من المصدر الأصلي يمر على راوتر الإشعارات
+    // الحالي ببوابات صلاحياته (Job Order/مراحل/خامات/صيانة...).
+    if ((item.route ?? '').contains('/')) {
+      final decision = BlazorNotificationRouter.resolve(
+        formName: item.route,
+        relatedTable: _tableForRefType(item.refType ?? item.linkedEntityType) ??
+            item.refType ??
+            item.linkedEntityType,
+        relatedId: item.refId ?? item.linkedEntityId,
+      );
+      if (!_isUnknown(decision)) {
+        return NotificationNavigator.buildPage(
+          decision,
+          userId: widget.userId,
+          username: widget.username,
+        );
+      }
+    }
     final (contractType, contractId) = _contractRef(item);
     if (contractType != null) {
       if (contractType == 'task') return null;
@@ -272,6 +296,10 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
       'product' || 'products' => 'Products',
       'expense' || 'expenses' => 'Expenses',
       'additionalcharge' || 'additionalcharges' => 'AdditionalCharges',
+      'productionstage' || 'stageimages' => 'ProductionStages',
+      'maintenance' => 'DeliveryMaintenanceItems',
+      'materialpurchase' => 'MaterialPurchaseRequests',
+      'sample' || 'planinvitation' => 'ExecutionOrders',
       _ => null,
     };
   }
@@ -373,7 +401,9 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
             onSearch: _onSearchSubmitted,
             onChanged: _onSearchChanged,
           ),
-          if (result != null && result.scope.canSeeAllBranches) ...[
+          if (result != null &&
+              (result.canBranch ?? result.scope.canBranch ?? false) &&
+              result.branches.isNotEmpty) ...[
             const SizedBox(height: 12),
             _buildBranchFilter(isDark, result),
           ],
@@ -440,11 +470,18 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
   }
 
   Widget _buildTabs(bool isDark, MyTasksResult? result) {
+    final canTeam = result?.canTeam ?? result?.scope.canTeam;
+    final canBranch = result?.canBranch ?? result?.scope.canBranch;
+    final visibleTabs = _tabs.where((tab) {
+      if (tab.$1 == 'team') return canTeam ?? true;
+      if (tab.$1 == 'branch') return canBranch ?? true;
+      return true;
+    });
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          for (final tab in _tabs) ...[
+          for (final tab in visibleTabs) ...[
             _tabChip(isDark, tab, result?.countOf(tab.$1)),
             const SizedBox(width: 8),
           ],
@@ -778,8 +815,37 @@ Color _priorityColor(bool isDark, String? priority) {
 
 String _sourceLabel(MyTaskItem item) {
   if (_isGeneralItem(item)) return 'تكليف عام';
+  final byType = switch (_refKey(item.sourceType)) {
+    'joborder' => 'Job Order',
+    'productionstage' => 'مرحلة إنتاج',
+    'stageimages' => 'صور مرحلة',
+    'sample' => 'عينة',
+    'planinvitation' => 'دعوة خطة',
+    'complaint' => 'شكوى',
+    'maintenance' => 'صيانة',
+    'delivery' => 'تسليم',
+    'materialpurchase' => 'شراء خامات',
+    'materialissue' => 'صرف خامات',
+    'leadinteraction' => 'متابعة عميل محتمل',
+    'opportunity' => 'فرصة',
+    'closureapproval' => 'اعتماد إغلاق',
+    _ => null,
+  };
+  if (byType != null) return byType;
   if (item.isSystem || _contractRef(item).$1 != null) return 'مهمة نظام';
   return item.source?.trim() ?? '';
+}
+
+String _relationLabel(MyTaskItem item) {
+  const labels = {
+    'assigned': 'مسند إليّ',
+    'created': 'أنشأته',
+    'mentioned': 'ذُكرت فيه',
+  };
+  return item.relation
+      .map((r) => labels[r] ?? r)
+      .where((r) => r.isNotEmpty)
+      .join('، ');
 }
 
 IconData _sourceIcon(MyTaskItem item) => _isGeneralItem(item)
@@ -913,6 +979,10 @@ List<_InfoCell> _infoCells(bool isDark, MyTaskItem item) {
   final linkedType = _refTypeLabel(item.linkedEntityType);
   final dueTime = _arabicTime(item.dueTime);
   return [
+    if (_relationLabel(item).isNotEmpty)
+      _InfoCell(Icons.link_rounded, 'علاقتي بالتكليف', _relationLabel(item)),
+    if (item.roleMine)
+      const _InfoCell(Icons.badge_rounded, 'نوع المهمة', 'مهمة دور/اعتماد'),
     if (item.clientName != null)
       _InfoCell(Icons.person_outline_rounded, 'العميل', item.clientName!),
     if (item.linkedEntityTitle != null &&

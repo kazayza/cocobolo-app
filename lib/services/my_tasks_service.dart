@@ -50,6 +50,10 @@ class MyTaskItem {
   /// `system` أو `general` كما يرسلها الخادم؛ أي قيمة أخرى تبقى كما
   /// هي ولا تُعامل كأحد المصدرين.
   final String? source;
+  final String? sourceType;
+  final String? itemKey;
+  final List<String> relation;
+  final bool roleMine;
   final String? title;
   final String? description;
   final String? status;
@@ -87,6 +91,10 @@ class MyTaskItem {
   const MyTaskItem({
     this.id,
     this.source,
+    this.sourceType,
+    this.itemKey,
+    this.relation = const [],
+    this.roleMine = false,
     this.title,
     this.description,
     this.status,
@@ -168,6 +176,10 @@ class MyTaskItem {
     return MyTaskItem(
       id: _asInt(_pick(json, const ['id', 'Id', 'ID', 'taskId', 'TaskID'])),
       source: _asText(_pick(json, const ['source', 'Source'])),
+      sourceType: _asText(_pick(json, const ['sourceType', 'SourceType'])),
+      itemKey: _asText(_pick(json, const ['itemKey', 'ItemKey'])),
+      relation: _asTextList(_pick(json, const ['relation', 'Relation'])),
+      roleMine: _asBool(_pick(json, const ['roleMine', 'RoleMine'])) ?? false,
       title: _asText(_pick(json, const ['title', 'Title'])),
       description: _asText(_pick(json, const ['description', 'Description'])),
       status: _asText(_pick(json, const ['status', 'Status'])),
@@ -236,6 +248,8 @@ class MyTasksScope {
   final bool? isBranchManager;
   final int? employeeId;
   final bool? canSeeSystemTasks;
+  final bool? canTeam;
+  final bool? canBranch;
 
   const MyTasksScope({
     this.canSeeAllBranches = false,
@@ -245,6 +259,8 @@ class MyTasksScope {
     this.isBranchManager,
     this.employeeId,
     this.canSeeSystemTasks,
+    this.canTeam,
+    this.canBranch,
   });
 
   factory MyTasksScope.fromJson(Map<String, dynamic> json) {
@@ -264,6 +280,8 @@ class MyTasksScope {
       canSeeSystemTasks: _asBool(
         _pick(json, const ['canSeeSystemTasks', 'CanSeeSystemTasks']),
       ),
+      canTeam: _asBool(_pick(json, const ['canTeam', 'CanTeam'])),
+      canBranch: _asBool(_pick(json, const ['canBranch', 'CanBranch'])),
     );
   }
 }
@@ -276,12 +294,18 @@ class MyTasksResult {
   final Map<String, int> counts;
   final List<MyTaskBranch> branches;
   final MyTasksScope scope;
+  final bool? canTeam;
+  final bool? canBranch;
+  final List<String> sourcesUnavailable;
 
   const MyTasksResult({
     this.items = const [],
     this.counts = const {},
     this.branches = const [],
     this.scope = const MyTasksScope(),
+    this.canTeam,
+    this.canBranch,
+    this.sourcesUnavailable = const [],
   });
 
   int? countOf(String tab) => counts[tab];
@@ -317,7 +341,7 @@ class MyTasksService {
         '/api/my-tasks',
         query: query,
         forceRefresh: true,
-        timeout: const Duration(seconds: 30),
+        timeout: const Duration(seconds: 45),
       );
       if (response.statusCode == 404) {
         throw const MyTasksException(
@@ -395,6 +419,11 @@ class MyTasksService {
       scope: rawScope is Map
           ? MyTasksScope.fromJson(Map<String, dynamic>.from(rawScope))
           : const MyTasksScope(),
+      canTeam: _asBool(_pick(data, const ['canTeam', 'CanTeam'])),
+      canBranch: _asBool(_pick(data, const ['canBranch', 'CanBranch'])),
+      sourcesUnavailable: _asTextList(
+        _pick(data, const ['sourcesUnavailable', 'SourcesUnavailable']),
+      ),
     );
   }
 
