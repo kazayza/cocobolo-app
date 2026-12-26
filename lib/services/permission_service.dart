@@ -1254,6 +1254,10 @@ class FormNames {
   // Module C: مفتاح أوامر التنفيذ مشتق لتمييز مدخل القائمة فقط
   // (صفحة بلازور بالأدوار بلا مطالبة)، والورقة بمطالبتها الحقيقية.
   static const String executionOrders = 'frm_JobOrders/execution';
+  // مركز مراجعة أوامر التشغيل (بند بيومى 6): مفتاح مدخل قائمة
+  // مشتق، وبوابته صلاحية مراجعة الجوب أوردر الحالية نفسها
+  // (canViewJobOrderReview) كما يفرضها الخادم.
+  static const String jobOrderReviewCenter = 'frm_JobOrders/review-center';
   static const String jobOrderSheet = 'frm_JobOrderSheet';
   // مفتاح مدخل طباعة الورقة مشتق لتمييز القائمة فقط، والبوابة
   // بالأدوار (مدير الحسابات والأدمن) لا بمطالبة قابلة للمنح.
@@ -1538,6 +1542,11 @@ class MenuStructure {
             'أوامر التنفيذ',
             FormNames.executionOrders,
             Icons.assignment_rounded,
+          ),
+          SubMenuItem(
+            'مركز مراجعة أوامر التشغيل',
+            FormNames.jobOrderReviewCenter,
+            Icons.rate_review_rounded,
           ),
           SubMenuItem(
             'طباعة الجوب أوردر',

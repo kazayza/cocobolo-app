@@ -31,6 +31,7 @@ import '../screens/crm/crm_interaction_log_screen.dart';
 import '../screens/crm/my_tasks_screen.dart';
 import '../screens/crm/crm_reports_screen.dart';
 import '../screens/job_order/execution_orders_screen.dart';
+import '../screens/job_order/job_order_review_center_screen.dart';
 import '../screens/job_order/job_order_sheet_picker_screen.dart';
 import '../screens/job_spec/job_spec_search_screen.dart';
 import '../screens/materials/material_catalog_screen.dart';
@@ -446,6 +447,11 @@ class _AppDrawerState extends State<AppDrawer> {
     }
     if (formName == FormNames.executionOrders) {
       return perms.canViewExecutionOrders;
+    }
+    // مركز مراجعة أوامر التشغيل: بوابة مراجعة الجوب أوردر
+    // الحالية نفسها، والخادم يفرضها على التجميع والإجراءات.
+    if (formName == FormNames.jobOrderReviewCenter) {
+      return perms.canViewJobOrderReview;
     }
     // طباعة الجوب أوردر باختيار المنتجات: مدير الحسابات
     // والأدمن فقط كما يفرض الخادم.
@@ -1898,6 +1904,12 @@ class _AppDrawerState extends State<AppDrawer> {
       case 'frm_JobOrders/execution':
       case 'sales/execution-orders':
         screen = ExecutionOrdersScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'frm_JobOrders/review-center':
+        screen = JobOrderReviewCenterScreen(
           userId: widget.userId,
           username: widget.username,
         );

@@ -168,6 +168,21 @@ class JobOrderModuleService {
     return data;
   }
 
+  /// مركز مراجعة أوامر التشغيل (بند بيومى 6): تجميع واحد
+  /// بالتبويبات الأربع (مراحل المراجعة الحقيقية وإغلاقها) وكل
+  /// أمر بمنتجاته ومكوناته وعدّ صوره الناقصة وأفعال المستخدم
+  /// الحالي عليه من الخادم. الإجراءات على مسارات المراجعة
+  /// الحالية نفسها.
+  Future<Map<String, dynamic>> getReviewCenter() async {
+    final res = await _api.get(
+      '$_base/review-center',
+      forceRefresh: true,
+      // تجميع أوامر ومنتجات وصور؛ مهلة أطول كقائمة أوامر التنفيذ.
+      timeout: const Duration(seconds: 45),
+    );
+    return _map(_api.decode(res), 'مركز مراجعة أوامر التشغيل');
+  }
+
   /// إعادة فتح المراجعة لمهندس التنفيذ من مرحلة المتابعة.
   Future<Map<String, dynamic>> reopenReview(int invoiceId) async {
     final res = await _api.post('$_base/review/invoice/$invoiceId/reopen');
