@@ -360,34 +360,112 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = _isDark;
+    final dashboard = _dashboard ?? const <String, dynamic>{};
+    final counts = mMap(dashboard['counts']);
     return Scaffold(
       drawer: buildAppDrawer(currentRoute: FormNames.productionDashboard),
       backgroundColor: AppColors.classicBg(isDark),
-      appBar: mAppBar(
-        context,
-        title: 'متابعة التصنيع',
-        drawer: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'تحديث',
-            onPressed: _load,
+      body: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              color: AppColors.navy,
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+            ),
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Builder(
+                          builder: (ctx) => IconButton(
+                            icon: Icon(
+                              Icons.menu_rounded,
+                              color: AppColors.classicGold(isDark),
+                              size: 26,
+                            ),
+                            onPressed: () => Scaffold.of(ctx).openDrawer(),
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: 'متابعة ',
+                                      style: TextStyle(
+                                        color: AppColors.classicGold(isDark),
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 20,
+                                      ),
+                                    ),
+                                    const TextSpan(
+                                      text: 'التصنيع',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 20,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${mInt(counts['all'])} أوامر نشطة • '
+                                '${mInt(counts['late'])} متأخر • '
+                                '${mDate(mApiDate(_today))}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.78),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(
+                            Icons.refresh_rounded,
+                            color: Colors.white,
+                          ),
+                          tooltip: 'تحديث',
+                          onPressed: _load,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: _loading && _dashboard == null
+                ? const AppLoading(message: 'جارٍ تحميل متابعة التصنيع…')
+                : _error != null && _dashboard == null
+                    ? AppError(message: _error!, onRetry: _load)
+                    : RefreshIndicator(
+                        color: AppColors.classicGold(isDark),
+                        onRefresh: _load,
+                        child: ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
+                          children: _content(context),
+                        ),
+                      ),
           ),
         ],
       ),
-      body: _loading && _dashboard == null
-          ? const AppLoading(message: 'جارٍ تحميل متابعة التصنيع…')
-          : _error != null && _dashboard == null
-              ? AppError(message: _error!, onRetry: _load)
-              : RefreshIndicator(
-                  color: AppColors.classicGold(isDark),
-                  onRefresh: _load,
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-                    children: _content(context),
-                  ),
-                ),
     );
   }
 
@@ -397,101 +475,128 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
     final counts = mMap(dashboard['counts']);
     final visible = _visible;
     return [
-      mAnchor(
-        context,
-        icon: Icons.dashboard_rounded,
-        title: 'متابعة التصنيع',
-        subtitle: 'كل أمر تنفيذ وصيانة: مرحلته الحالية، وما '
-            'اكتمل منها، وما تبقّى، والتأخير. اليوم '
-            '${mDate(mApiDate(_today))}.',
-      ),
-      const SizedBox(height: 12),
-      // مؤشرات علوية بصفين ذاتيي الارتفاع: لا شبكة بارتفاع
-      // محسوب ولا نسبة ثابتة، فالبلاطة تكبر مع مقياس خط
-      // الإعدادات ولا يفيض محتواها أبدًا، والأربع متساوية
-      // العرض والارتفاع ببنية البلاطة نفسها.
-      _statRow(
-        _DashStatTile(
-          label: 'قيد التشغيل الآن',
-          count: mInt(counts['running']),
-          icon: Icons.play_circle_rounded,
-          color: AppColors.classicInfo(isDark),
-          selected: _filter == 'running',
-          onTap: () => setState(() => _filter = 'running'),
-        ),
-        _DashStatTile(
-          label: 'بانتظار الجودة',
-          count: mInt(counts['quality']),
-          icon: Icons.hourglass_top_rounded,
-          color: AppColors.classicWarning(isDark),
-          selected: _filter == 'quality',
-          onTap: () => setState(() => _filter = 'quality'),
-        ),
-      ),
-      const SizedBox(height: 8),
-      _statRow(
-        _DashStatTile(
-          label: 'متأخر',
-          count: mInt(counts['late']),
-          icon: Icons.warning_amber_rounded,
-          color: AppColors.classicError(isDark),
-          selected: _filter == 'late',
-          onTap: () => setState(() => _filter = 'late'),
-        ),
-        _DashStatTile(
-          label: 'الكل',
-          count: mInt(counts['all']),
-          icon: Icons.view_list_rounded,
-          color: AppColors.classicGold(isDark),
-          selected: _filter == 'all',
-          onTap: () => setState(() => _filter = 'all'),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            _kpiPill(
+              context,
+              label: 'الكل',
+              count: mInt(counts['all']),
+              dotColor: AppColors.classicGold(isDark),
+              selected: _filter == 'all',
+              onTap: () => setState(() => _filter = 'all'),
+            ),
+            const SizedBox(width: 8),
+            _kpiPill(
+              context,
+              label: 'متأخر',
+              count: mInt(counts['late']),
+              dotColor: AppColors.classicError(isDark),
+              selected: _filter == 'late',
+              onTap: () => setState(() => _filter = 'late'),
+            ),
+            const SizedBox(width: 8),
+            _kpiPill(
+              context,
+              label: 'تشغيل',
+              count: mInt(counts['running']),
+              dotColor: AppColors.classicInfo(isDark),
+              selected: _filter == 'running',
+              onTap: () => setState(() => _filter = 'running'),
+            ),
+            const SizedBox(width: 8),
+            _kpiPill(
+              context,
+              label: 'جودة',
+              count: mInt(counts['quality']),
+              dotColor: AppColors.classicWarning(isDark),
+              selected: _filter == 'quality',
+              onTap: () => setState(() => _filter = 'quality'),
+            ),
+          ],
         ),
       ),
-      const SizedBox(height: 12),
-      MSegmented(
-        options: const [
-          ('cards', 'بطاقات', Icons.view_agenda_rounded),
-          ('calendar', 'تقويم', Icons.calendar_month_rounded),
-          ('board', 'البورد', Icons.view_column_rounded),
-          ('timeline', 'تايم لاين', Icons.view_timeline_rounded),
-        ],
-        value: _view,
-        onChanged: (v) => setState(() => _view = v),
-      ),
-      const SizedBox(height: 12),
-      MSearchBar(
-        controller: _search,
-        hint: 'بحث باسم العميل أو رقم الأمر أو المرحلة أو الموظف',
-        onSearch: () => setState(() {}),
-        onChanged: (_) => setState(() {}),
+      const SizedBox(height: 10),
+      Container(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: AppColors.classicBorder(isDark)),
+          ),
+        ),
+        child: Row(
+          children: [
+            for (final tab in const [
+              ('cards', 'بطاقات'),
+              ('calendar', 'تقويم'),
+              ('board', 'بورد'),
+              ('timeline', 'تايم لاين'),
+            ])
+              Expanded(
+                child: InkWell(
+                  onTap: () => setState(() => _view = tab.$1),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: _view == tab.$1
+                              ? AppColors.classicGold(isDark)
+                              : Colors.transparent,
+                          width: 2.5,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      tab.$2,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                            color: _view == tab.$1
+                                ? AppColors.classicText(isDark)
+                                : AppColors.classicText2(isDark),
+                            fontWeight: _view == tab.$1
+                                ? FontWeight.w900
+                                : FontWeight.w700,
+                            fontSize: 13.5,
+                          ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
       const SizedBox(height: 12),
       Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: MDropdown(
-              label: 'مسؤول الجودة',
-              value: _quality,
-              options: (dashboard['qualityOptions'] is List
-                      ? dashboard['qualityOptions'] as List
-                      : const [])
-                  .map((q) => mStr(q))
-                  .where((q) => q.isNotEmpty)
-                  .toList(),
-              hint: 'كل المسؤولين',
-              onChanged: (v) => setState(() => _quality = v),
+            child: MSearchBar(
+              controller: _search,
+              hint: 'بحث عن عميل أو رقم أمر...',
+              onSearch: () => setState(() {}),
+              onChanged: (_) => setState(() {}),
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 24),
-              child: MActionButton(
-                label: 'إعادة تعيين',
-                icon: Icons.restart_alt_rounded,
-                color: AppColors.classicText2(isDark),
-                onTap: _reset,
+          const SizedBox(width: 8),
+          Material(
+            color: _quality != null && _quality!.isNotEmpty
+                ? AppColors.navy
+                : AppColors.classicGold(isDark),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            child: InkWell(
+              onTap: () => _openFilterSheet(context, dashboard),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              child: Container(
+                width: 48,
+                height: 48,
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.tune_rounded,
+                  size: 22,
+                  color: _quality != null && _quality!.isNotEmpty
+                      ? AppColors.classicGold(isDark)
+                      : AppColors.navy,
+                ),
               ),
             ),
           ),
@@ -538,6 +643,145 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
           Expanded(child: second),
         ],
       );
+
+  Widget _kpiPill(
+    BuildContext context, {
+    required String label,
+    required int count,
+    required Color dotColor,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final isDark = _isDark;
+    final bg = selected
+        ? AppColors.navy
+        : dotColor.withValues(alpha: isDark ? 0.16 : 0.10);
+    final border = selected
+        ? AppColors.classicGold(isDark).withValues(alpha: 0.7)
+        : dotColor.withValues(alpha: 0.35);
+    final fg = selected
+        ? AppColors.classicGold(isDark)
+        : AppColors.classicText(isDark);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(color: border, width: selected ? 1.2 : 1),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 7),
+            Text(
+              '$label  $count',
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: fg,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12.5,
+                  ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openFilterSheet(
+    BuildContext context,
+    Map<String, dynamic> dashboard,
+  ) {
+    final isDark = _isDark;
+    final options = (dashboard['qualityOptions'] is List
+            ? dashboard['qualityOptions'] as List
+            : const [])
+        .map((q) => mStr(q))
+        .where((q) => q.isNotEmpty)
+        .toList();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.classicCard(isDark),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.classicBorder(isDark),
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'تصفية أوامر التصنيع',
+                  style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                        color: AppColors.classicText(isDark),
+                        fontWeight: FontWeight.w900,
+                      ),
+                ),
+                const SizedBox(height: 14),
+                MDropdown(
+                  label: 'مسؤول الجودة',
+                  value: _quality,
+                  options: options,
+                  hint: 'كل المسؤولين',
+                  onChanged: (v) {
+                    setState(() => _quality = v);
+                    setSheetState(() {});
+                  },
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: MActionButton(
+                        label: 'إعادة تعيين',
+                        icon: Icons.restart_alt_rounded,
+                        color: AppColors.classicText2(isDark),
+                        onTap: () {
+                          _reset();
+                          Navigator.pop(sheetContext);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: MActionButton(
+                        label: 'تطبيق',
+                        icon: Icons.check_rounded,
+                        color: AppColors.classicGold(isDark),
+                        onTap: () => Navigator.pop(sheetContext),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _legend(BuildContext context, int visibleCount) {
     final isDark = _isDark;
@@ -607,7 +851,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'عنق الزجاجة: ${mStr(dashboard['bottleneck'])}',
+                    'تركّز التأخير: ${mStr(dashboard['bottleneck'])}',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: AppColors.classicText(isDark),
                           fontWeight: FontWeight.w800,
@@ -733,34 +977,53 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
       child: InkWell(
         onTap: () => _openRow(row),
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            border: Border.all(
-              color: mBool(row['late'])
-                  ? AppColors.classicError(isDark).withValues(alpha: 0.45)
-                  : AppColors.classicBorder(isDark),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(
+                  color: mBool(row['late'])
+                      ? AppColors.classicError(isDark).withValues(alpha: 0.35)
+                      : AppColors.classicBorder(isDark),
+                ),
+                bottom: BorderSide(
+                  color: mBool(row['late'])
+                      ? AppColors.classicError(isDark).withValues(alpha: 0.35)
+                      : AppColors.classicBorder(isDark),
+                ),
+                left: BorderSide(
+                  color: mBool(row['late'])
+                      ? AppColors.classicError(isDark).withValues(alpha: 0.35)
+                      : AppColors.classicBorder(isDark),
+                ),
+                right: BorderSide(
+                  color: verdictColor,
+                  width: 4.5,
+                ),
+              ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 54,
-                    height: 54,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        CircularProgressIndicator(
-                          value: (mNum(row['ring']) / 100).clamp(0, 1),
-                          strokeWidth: 6,
-                          color: AppColors.classicGold(isDark),
-                          backgroundColor: AppColors.classicInner(isDark),
-                        ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 54,
+                      height: 54,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          CircularProgressIndicator(
+                            value: (mNum(row['ring']) / 100).clamp(0, 1),
+                            strokeWidth: 6,
+                            color: mBool(row['late']) || complete
+                                ? verdictColor
+                                : AppColors.classicGold(isDark),
+                            backgroundColor: AppColors.classicInner(isDark),
+                          ),
                         Center(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 7),
@@ -962,6 +1225,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
               ],
             ],
           ),
+        ),
         ),
       ),
     );
@@ -1387,75 +1651,191 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
         }
       }
     }
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 2),
-      constraints: const BoxConstraints(minHeight: 86),
-      padding: const EdgeInsets.all(5),
-      decoration: BoxDecoration(
-        color: isToday
-            ? AppColors.classicGold(isDark).withValues(alpha: 0.12)
-            : AppColors.classicInner(isDark)
-                .withValues(alpha: inMonth ? 1 : 0.45),
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(
+    return InkWell(
+      onTap: chips.isEmpty
+          ? null
+          : () => _openDayAgendaSheet(context, day, chips),
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 2),
+        constraints: const BoxConstraints(minHeight: 62),
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
           color: isToday
-              ? AppColors.classicGold(isDark)
-              : AppColors.classicBorder(isDark),
-          style: isFriday ? BorderStyle.solid : BorderStyle.solid,
+              ? AppColors.classicGold(isDark).withValues(alpha: 0.16)
+              : AppColors.classicInner(isDark)
+                  .withValues(alpha: inMonth ? 1 : 0.45),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          border: Border.all(
+            color: isToday
+                ? AppColors.classicGold(isDark)
+                : isFriday
+                    ? AppColors.classicBorder(isDark).withValues(alpha: 0.45)
+                    : AppColors.classicBorder(isDark),
+            width: isToday ? 1.5 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: isToday
+                  ? BoxDecoration(
+                      color: AppColors.navy,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    )
+                  : null,
+              child: Text(
+                '${day.day}',
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: isToday
+                          ? AppColors.classicGold(isDark)
+                          : inMonth
+                              ? AppColors.classicText(isDark)
+                              : AppColors.classicHint(isDark),
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12,
+                    ),
+              ),
+            ),
+            if (chips.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 3,
+                runSpacing: 3,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final chip in chips.take(6))
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: chip.$2,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                ],
+              ),
+              if (chips.length > 1) ...[
+                const SizedBox(height: 3),
+                Text(
+                  '${chips.length}',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: AppColors.classicText2(isDark),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 10,
+                      ),
+                ),
+              ],
+            ],
+          ],
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            '${day.day}',
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: inMonth
-                      ? AppColors.classicText(isDark)
-                      : AppColors.classicHint(isDark),
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                ),
-          ),
-          const SizedBox(height: 4),
-          for (final chip in chips.take(5)) ...[
-            Material(
-              color: chip.$2.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(5),
-              child: InkWell(
-                onTap: () => _openRow(chip.$3),
-                borderRadius: BorderRadius.circular(5),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 3,
-                  ),
-                  child: Text(
-                    chip.$1,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: chip.$2,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 11,
-                          height: 1.25,
-                        ),
+    );
+  }
+
+  void _openDayAgendaSheet(
+    BuildContext context,
+    DateTime day,
+    List<(String, Color, Map<String, dynamic>)> chips,
+  ) {
+    final isDark = _isDark;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.classicCard(isDark),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.classicBorder(isDark),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 3),
-          ],
-          if (chips.length > 5)
-            Text(
-              '+${chips.length - 5} حركات أخرى',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: AppColors.classicText2(isDark),
-                    fontWeight: FontWeight.w700,
-                    fontSize: 11,
-                  ),
-            ),
-        ],
+              const SizedBox(height: 14),
+              Text(
+                'أعمال يوم ${mDate(mApiDate(day))} (${chips.length})',
+                style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                      color: AppColors.classicText(isDark),
+                      fontWeight: FontWeight.w900,
+                    ),
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: chips.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (_, i) {
+                    final chip = chips[i];
+                    return InkWell(
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        _openRow(chip.$3);
+                      },
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 11,
+                        ),
+                        decoration: BoxDecoration(
+                          color: chip.$2.withValues(alpha: isDark ? 0.16 : 0.10),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          border: Border.all(
+                            color: chip.$2.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 9,
+                              height: 9,
+                              decoration: BoxDecoration(
+                                color: chip.$2,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                chip.$1,
+                                style: Theme.of(sheetContext)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(
+                                      color: AppColors.classicText(isDark),
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                              ),
+                            ),
+                            Icon(
+                              Icons.chevron_left_rounded,
+                              color: AppColors.classicText2(isDark),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1728,55 +2108,73 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
     final isDark = _isDark;
     final color = _barColor(mStr(bar['css']));
     return Material(
-      color: color.withValues(alpha: 0.1),
+      color: AppColors.classicCard(isDark),
       borderRadius: BorderRadius.circular(AppRadius.sm),
       child: InkWell(
         onTap: () => _openRow(row),
         borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            border: Border.all(color: color.withValues(alpha: 0.45)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                mStr(row['customerName']),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: AppColors.classicText(isDark),
-                      fontWeight: FontWeight.w900,
-                      fontSize: 11.5,
-                      height: 1.3,
-                    ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(8, 8, 9, 8),
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(color: AppColors.classicBorder(isDark)),
+                bottom: BorderSide(color: AppColors.classicBorder(isDark)),
+                left: BorderSide(color: AppColors.classicBorder(isDark)),
+                right: BorderSide(color: color, width: 3.5),
               ),
-              Text(
-                '${mStr(row['number'])} · ${mStr(bar['worker'])}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: AppColors.classicText2(isDark),
-                      fontWeight: FontWeight.w700,
-                      fontSize: 11,
-                    ),
-              ),
-              for (final tag in tags)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    tag,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: color,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 11,
-                        ),
-                  ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  mStr(row['customerName']),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: AppColors.classicText(isDark),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 11.5,
+                        height: 1.3,
+                      ),
                 ),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  '${mStr(row['number'])} · ${mStr(bar['worker'])}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: AppColors.classicText2(isDark),
+                        fontWeight: FontWeight.w700,
+                        fontSize: 10.5,
+                      ),
+                ),
+                for (final tag in tags)
+                  Container(
+                    margin: const EdgeInsets.only(top: 5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: isDark ? 0.2 : 0.12),
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
+                    child: Text(
+                      tag,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: color,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 10,
+                          ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1981,31 +2379,40 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> {
           !day.isAfter(_today);
       final future = day.isAfter(_today);
       final color = _barColor(mStr(bar['css']));
+      final isStart = _sameDay(day, startDay);
+      final isEnd = _sameDay(day, endDay);
+      final isToday = _sameDay(day, _today);
       segments.add(
         Tooltip(
           message: '${mStr(bar['name'])}: ${mStr(bar['stateText'])}',
           child: Container(
             width: double.infinity,
+            height: 24,
             margin: const EdgeInsets.only(bottom: 5),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: future ? 0.08 : 0.2),
-              borderRadius: BorderRadius.circular(6),
+              color: color.withValues(alpha: future ? 0.14 : 0.28),
+              borderRadius: BorderRadius.horizontal(
+                right: Radius.circular(isStart ? 6 : 2),
+                left: Radius.circular(isEnd ? 6 : 2),
+              ),
               border: Border.all(
-                color: color.withValues(alpha: behind ? 0.9 : 0.45),
-                width: behind ? 1.4 : 1,
+                color: isToday
+                    ? AppColors.classicGold(isDark)
+                    : color.withValues(alpha: behind ? 0.95 : 0.55),
+                width: isToday || behind ? 1.6 : 1,
               ),
             ),
             child: Text(
-              _sameDay(day, startDay) ? mStr(bar['name']) : '·',
-              maxLines: 2,
+              isStart || isToday ? mStr(bar['name']) : '',
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: color,
                     fontWeight: FontWeight.w900,
-                    fontSize: 11,
-                    height: 1.25,
+                    fontSize: 10.5,
                   ),
             ),
           ),
