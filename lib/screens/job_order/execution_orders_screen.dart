@@ -248,8 +248,8 @@ class _ExecutionOrdersScreenState extends State<ExecutionOrdersScreen> {
         title: 'أوامر التنفيذ',
         drawer: widget.partyId == null,
         actions: [
-          // اختيار منتجات الورقة وطباعتها لمدير الحسابات
-          // والأدمن فقط (الخادم يفرضها أيضًا).
+          // اختيار منتجات الورقة وطباعتها ببوابة الورقة نفسها
+          // (الخادم يفرضها ويحصر البائع في عملائه).
           if (PermissionService().canPrintJobOrderSheetSelection)
             IconButton(
               icon: const Icon(Icons.print_rounded),

@@ -894,6 +894,7 @@ class PermissionService {
       isAccountManagerExact ||
       isProductionManager ||
       isFactoryManager ||
+      isFactory ||
       isProductionOfficer ||
       isDesignEngineer ||
       isExecutionEngineer ||
@@ -901,10 +902,11 @@ class PermissionService {
       canView(FormNames.jobOrderSheet);
 
   /// اختيار منتجات ورقة الجوب أوردر وطباعتها بلا ربط إلزامي
-  /// بفاتورة: مدير الحسابات والأدمن فقط، والخادم يفرضها قبل
-  /// أي بحث أو بناء ورقة — هذه لإظهار المدخل فقط.
-  bool get canPrintJobOrderSheetSelection =>
-      isAdmin || isAccountManagerExact;
+  /// بفاتورة (بند بيومى 3): نفس بوابة الورقة — أصحاب صلاحيتها
+  /// وطاقم الإنتاج والمصنع ومهندسا التصميم والتنفيذ ومدير
+  /// الحسابات والأدمن، وموظف المبيعات محصورًا في عملائه فقط
+  /// على الخادم بحثًا واختيارًا وطباعة. هذه لإظهار المدخل فقط.
+  bool get canPrintJobOrderSheetSelection => canViewJobOrderSheet;
 
   /// كشف حساب العملاء والموردين (قرار المالك 2026-12-22،
   /// AppAuthorization.CanViewPartyStatement حرفيًا): الأدمن ومدير

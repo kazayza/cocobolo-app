@@ -453,8 +453,8 @@ class _AppDrawerState extends State<AppDrawer> {
     if (formName == FormNames.jobOrderReviewCenter) {
       return perms.canViewJobOrderReview;
     }
-    // طباعة الجوب أوردر باختيار المنتجات: مدير الحسابات
-    // والأدمن فقط كما يفرض الخادم.
+    // طباعة الجوب أوردر باختيار المنتجات: بوابة الورقة نفسها
+    // كما يفرض الخادم، والبائع محصور في عملائه.
     if (formName == FormNames.jobOrderSheetPrint) {
       return perms.canPrintJobOrderSheetSelection;
     }
