@@ -840,7 +840,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   const Text(
-                    'سعر كل منتج = تكلفة باقته + النسبة، مقربًا لأقرب 100. النسبة للأدمن ومدير الحسابات فقط ولا تظهر للمبيعات ولا في الطباعة.',
+                    'سعر كل منتج = تكلفة باقته + النسبة، مقربًا لأقرب 100، والإجمالي مقرب لأقرب 100 مع بيان فرق التقريب والخصم المتفق عليه ثابت. النسبة للأدمن ومدير الحسابات فقط ولا تظهر للمبيعات ولا في الطباعة.',
                     style: TextStyle(fontSize: 12),
                   ),
                   const SizedBox(height: 12),
@@ -868,7 +868,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                       FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                     ],
                     decoration: _modernInputDecoration(
-                      'نسبة يدوية حتى 35%',
+                      'نسبة يدوية حتى 999.99%',
                       Icons.percent_rounded,
                     ),
                   ),
@@ -886,11 +886,11 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                   ),
                   onPressed: () {
                     final value = double.tryParse(
-                      controller.text.replaceAll(',', ''),
+                      controller.text.replaceAll(',', '.'),
                     );
-                    if (value == null || value <= 0 || value > 35) {
+                    if (value == null || value <= 0 || value > 999.99) {
                       _message(
-                        'نسبة التسعير التجاري أكبر من صفر وحتى 35%',
+                        'نسبة التسعير التجاري أكبر من صفر وحتى 999.99% (الجاهزة حتى 35%)',
                         error: true,
                       );
                       return;
