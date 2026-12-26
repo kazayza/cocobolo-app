@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+
 import 'dart:ui' as ui;
-import 'package:google_fonts/google_fonts.dart';
+
 import 'package:flutter_animate/flutter_animate.dart';
+
 import '../services/app_colors.dart';
+import '../services/design_tokens.dart';
 import '../widgets/design_kit.dart';
 import '../services/theme_service.dart';
 import '../services/permission_service.dart';
@@ -27,161 +30,161 @@ class CrmSettingsScreen extends StatelessWidget {
 
     // تعريف الأقسام والعناصر
     final sections = <_SettingsSection>[
-  // 📢 قسم التسويق
-  _SettingsSection(
-    title: 'التسويق',
-    icon: Icons.campaign_rounded,
-    color: AppPalette.pink500,
-    items: [
-      if (permissions.canView(FormNames.adCampaigns))
-        _SettingsItem(
-          title: 'الحملات الإعلانية',
-          subtitle: 'إدارة أنواع الإعلانات والحملات',
-          icon: Icons.campaign_rounded,
-          color: AppPalette.pink500,
-          formName: FormNames.adCampaigns,
-          lookupConfig: LookupConfig(
-            title: 'الحملات الإعلانية',
-            apiPath: 'ad-types',
-            icon: Icons.campaign_rounded,
-            color: AppPalette.pink500,
-            formName: FormNames.adCampaigns,
-            hasIcon: false,
-            hasColor: false,
-          ),
-        ),
-    ],
-  ),
+      // 📢 قسم التسويق
+      _SettingsSection(
+        title: 'التسويق',
+        icon: Icons.campaign_rounded,
+        color: AppColors.gold,
+        items: [
+          if (permissions.canView(FormNames.adCampaigns))
+            _SettingsItem(
+              title: 'الحملات الإعلانية',
+              subtitle: 'إدارة أنواع الإعلانات والحملات',
+              icon: Icons.campaign_rounded,
+              color: AppColors.gold,
+              formName: FormNames.adCampaigns,
+              lookupConfig: LookupConfig(
+                title: 'الحملات الإعلانية',
+                apiPath: 'ad-types',
+                icon: Icons.campaign_rounded,
+                color: AppColors.gold,
+                formName: FormNames.adCampaigns,
+                hasIcon: false,
+                hasColor: false,
+              ),
+            ),
+        ],
+      ),
 
-  // 📞 قسم التواصل
-  _SettingsSection(
-    title: 'المصادر',
-    icon: Icons.phone_in_talk_rounded,
-    color: AppColors.info,
-    items: [
-      if (permissions.canView(FormNames.contactSources))
-        _SettingsItem(
-          title: 'مصادر العملاء',
-          subtitle: 'إدارة مصادر العملاء',
-          icon: Icons.source_rounded,
-          color: AppColors.info,
-          formName: FormNames.contactSources,
-          lookupConfig: LookupConfig(
-            title: 'مصادر العملاء',
-            apiPath: 'sources',
-            icon: Icons.source_rounded,
-            color: AppColors.info,
-            formName: FormNames.contactSources,
-            hasIcon: true,
-            hasColor: false,
-          ),
-        ),
-      if (permissions.canView(FormNames.contactStatuses))
-        _SettingsItem(
-          title: 'حالات التواصل',
-          subtitle: 'إدارة حالات التواصل مع العملاء',
-          icon: Icons.info_outline_rounded,
-          color: AppPalette.cyan500,
-          formName: FormNames.contactStatuses,
-          lookupConfig: LookupConfig(
-            title: 'حالات التواصل',
-            apiPath: 'statuses',
-            icon: Icons.info_outline_rounded,
-            color: AppPalette.cyan500,
-            formName: FormNames.contactStatuses,
-            hasIcon: false,
-            hasColor: false,
-          ),
-        ),
-    ],
-  ),
+      // 📞 قسم التواصل
+      _SettingsSection(
+        title: 'المصادر',
+        icon: Icons.phone_in_talk_rounded,
+        color: AppColors.gold,
+        items: [
+          if (permissions.canView(FormNames.contactSources))
+            _SettingsItem(
+              title: 'مصادر العملاء',
+              subtitle: 'إدارة مصادر العملاء',
+              icon: Icons.source_rounded,
+              color: AppColors.gold,
+              formName: FormNames.contactSources,
+              lookupConfig: LookupConfig(
+                title: 'مصادر العملاء',
+                apiPath: 'sources',
+                icon: Icons.source_rounded,
+                color: AppColors.gold,
+                formName: FormNames.contactSources,
+                hasIcon: true,
+                hasColor: false,
+              ),
+            ),
+          if (permissions.canView(FormNames.contactStatuses))
+            _SettingsItem(
+              title: 'حالات التواصل',
+              subtitle: 'إدارة حالات التواصل مع العملاء',
+              icon: Icons.info_outline_rounded,
+              color: AppColors.gold,
+              formName: FormNames.contactStatuses,
+              lookupConfig: LookupConfig(
+                title: 'حالات التواصل',
+                apiPath: 'statuses',
+                icon: Icons.info_outline_rounded,
+                color: AppColors.gold,
+                formName: FormNames.contactStatuses,
+                hasIcon: false,
+                hasColor: false,
+              ),
+            ),
+        ],
+      ),
 
-  // 📊 قسم البيع
-  _SettingsSection(
-    title: 'البيع',
-    icon: Icons.trending_up_rounded,
-    color: AppPalette.green500,
-    items: [
-      if (permissions.canView(FormNames.salesStages))
-        _SettingsItem(
-          title: 'مراحل البيع',
-          subtitle: 'إدارة مراحل عملية البيع',
-          icon: Icons.stairs_rounded,
-          color: AppPalette.green500,
-          formName: FormNames.salesStages,
-          lookupConfig: LookupConfig(
-            title: 'مراحل البيع',
-            apiPath: 'stages',
-            icon: Icons.stairs_rounded,
-            color: AppPalette.green500,
-            formName: FormNames.salesStages,
-            hasIcon: false,
-            hasColor: true,
-          ),
-        ),
-      if (permissions.canView(FormNames.interestCategories))
-        _SettingsItem(
-          title: 'فئات الاهتمام',
-          subtitle: 'إدارة فئات اهتمام العملاء',
-          icon: Icons.category_rounded,
-          color: AppColors.warning,
-          formName: FormNames.interestCategories,
-          lookupConfig: LookupConfig(
-            title: 'فئات الاهتمام',
-            apiPath: 'categories',
-            icon: Icons.category_rounded,
-            color: AppColors.warning,
-            formName: FormNames.interestCategories,
-            hasIcon: false,
-            hasColor: false,
-          ),
-        ),
-      if (permissions.canView(FormNames.lostReasons))
-        _SettingsItem(
-          title: 'أسباب الخسارة',
-          subtitle: 'إدارة أسباب خسارة الفرص',
-          icon: Icons.thumb_down_rounded,
-          color: AppPalette.red500,
-          formName: FormNames.lostReasons,
-          lookupConfig: LookupConfig(
-            title: 'أسباب الخسارة',
-            apiPath: 'lost-reasons',
-            icon: Icons.thumb_down_rounded,
-            color: AppPalette.red500,
-            formName: FormNames.lostReasons,
-            hasIcon: false,
-            hasColor: false,
-          ),
-        ),
-    ],
-  ),
+      // 📊 قسم البيع
+      _SettingsSection(
+        title: 'البيع',
+        icon: Icons.trending_up_rounded,
+        color: AppColors.gold,
+        items: [
+          if (permissions.canView(FormNames.salesStages))
+            _SettingsItem(
+              title: 'مراحل البيع',
+              subtitle: 'إدارة مراحل عملية البيع',
+              icon: Icons.stairs_rounded,
+              color: AppColors.gold,
+              formName: FormNames.salesStages,
+              lookupConfig: LookupConfig(
+                title: 'مراحل البيع',
+                apiPath: 'stages',
+                icon: Icons.stairs_rounded,
+                color: AppColors.gold,
+                formName: FormNames.salesStages,
+                hasIcon: false,
+                hasColor: true,
+              ),
+            ),
+          if (permissions.canView(FormNames.interestCategories))
+            _SettingsItem(
+              title: 'فئات الاهتمام',
+              subtitle: 'إدارة فئات اهتمام العملاء',
+              icon: Icons.category_rounded,
+              color: AppColors.gold,
+              formName: FormNames.interestCategories,
+              lookupConfig: LookupConfig(
+                title: 'فئات الاهتمام',
+                apiPath: 'categories',
+                icon: Icons.category_rounded,
+                color: AppColors.gold,
+                formName: FormNames.interestCategories,
+                hasIcon: false,
+                hasColor: false,
+              ),
+            ),
+          if (permissions.canView(FormNames.lostReasons))
+            _SettingsItem(
+              title: 'أسباب الخسارة',
+              subtitle: 'إدارة أسباب خسارة الفرص',
+              icon: Icons.thumb_down_rounded,
+              color: AppColors.gold,
+              formName: FormNames.lostReasons,
+              lookupConfig: LookupConfig(
+                title: 'أسباب الخسارة',
+                apiPath: 'lost-reasons',
+                icon: Icons.thumb_down_rounded,
+                color: AppColors.gold,
+                formName: FormNames.lostReasons,
+                hasIcon: false,
+                hasColor: false,
+              ),
+            ),
+        ],
+      ),
 
-  // ✅ قسم المهام
-  _SettingsSection(
-    title: 'المهام',
-    icon: Icons.task_alt_rounded,
-    color: AppPalette.purple500,
-    items: [
-      if (permissions.canView(FormNames.taskTypes))
-        _SettingsItem(
-          title: 'أنواع المهام',
-          subtitle: 'إدارة أنواع المهام والمتابعات',
-          icon: Icons.checklist_rounded,
-          color: AppPalette.purple500,
-          formName: FormNames.taskTypes,
-          lookupConfig: LookupConfig(
-            title: 'أنواع المهام',
-            apiPath: 'task-types',
-            icon: Icons.checklist_rounded,
-            color: AppPalette.purple500,
-            formName: FormNames.taskTypes,
-            hasIcon: false,
-            hasColor: false,
-          ),
-        ),
-    ],
-  ),
-];
+      // ✅ قسم المهام
+      _SettingsSection(
+        title: 'المهام',
+        icon: Icons.task_alt_rounded,
+        color: AppColors.gold,
+        items: [
+          if (permissions.canView(FormNames.taskTypes))
+            _SettingsItem(
+              title: 'أنواع المهام',
+              subtitle: 'إدارة أنواع المهام والمتابعات',
+              icon: Icons.checklist_rounded,
+              color: AppColors.gold,
+              formName: FormNames.taskTypes,
+              lookupConfig: LookupConfig(
+                title: 'أنواع المهام',
+                apiPath: 'task-types',
+                icon: Icons.checklist_rounded,
+                color: AppColors.gold,
+                formName: FormNames.taskTypes,
+                hasIcon: false,
+                hasColor: false,
+              ),
+            ),
+        ],
+      ),
+    ];
 
     // فلترة الأقسام الفارغة
     final visibleSections = sections.where((s) => s.items.isNotEmpty).toList();
@@ -190,7 +193,7 @@ class CrmSettingsScreen extends StatelessWidget {
       textDirection: ui.TextDirection.rtl,
       child: Scaffold(
         drawer: buildAppDrawer(currentRoute: 'frmAdCampain'),
-        backgroundColor: AppColors.background(_isDark),
+        backgroundColor: AppColors.classicBg(_isDark),
         appBar: _buildAppBar(context),
         body: visibleSections.isEmpty
             ? _buildNoPermissionView()
@@ -214,9 +217,7 @@ class CrmSettingsScreen extends StatelessWidget {
       elevation: 0,
       centerTitle: true,
       leading: const AppDrawerMenuButton(),
-      iconTheme: const IconThemeData(
-        color: Colors.white,
-      ),
+      iconTheme: const IconThemeData(color: Colors.white),
       title: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -224,18 +225,19 @@ class CrmSettingsScreen extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             'إعدادات CRM',
-            style: GoogleFonts.cairo(
-              fontWeight: FontWeight.bold,
-              fontSize: 20,
-              color: Colors.white,
-            ),
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w800, color: Colors.white),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildSection(BuildContext context, _SettingsSection section, int sectionIndex) {
+  Widget _buildSection(
+    BuildContext context,
+    _SettingsSection section,
+    int sectionIndex,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -247,26 +249,29 @@ class CrmSettingsScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: section.color.withValues(alpha: _isDark ? 0.2 : 0.1),
-                  borderRadius: BorderRadius.circular(10),
+                  color: AppColors.classicInner(_isDark),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
-                child: Icon(section.icon, color: section.color, size: 20),
+                child: Icon(
+                  section.icon,
+                  color: AppColors.classicGold(_isDark),
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 10),
               Text(
                 section.title,
-                style: GoogleFonts.cairo(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.text(_isDark),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.classicText(_isDark),
                 ),
               ),
             ],
           ),
         ).animate().fadeIn(
-              duration: 300.ms,
-              delay: Duration(milliseconds: sectionIndex * 100),
-            ),
+          duration: 300.ms,
+          delay: Duration(milliseconds: sectionIndex * 100),
+        ),
 
         // العناصر
         ...List.generate(section.items.length, (index) {
@@ -288,97 +293,110 @@ class CrmSettingsScreen extends StatelessWidget {
     final permissions = PermissionService();
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: AppColors.card(_isDark),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => LookupManageScreen(
-                  userId: userId,
-                  username: username,
-                  config: item.lookupConfig,
-                ),
-              ),
-            );
-          },
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: item.color.withValues(alpha: _isDark ? 0.3 : 0.1),
-              ),
-            ),
-            child: Row(
-              children: [
-                // الأيقونة
-                Container(
-                  width: 50,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    color: item.color.withValues(alpha: _isDark ? 0.2 : 0.1),
-                    borderRadius: BorderRadius.circular(14),
+          margin: const EdgeInsets.only(bottom: 10),
+          child: Material(
+            color: AppColors.classicCard(_isDark),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => LookupManageScreen(
+                      userId: userId,
+                      username: username,
+                      config: item.lookupConfig,
+                    ),
                   ),
-                  child: Icon(item.icon, color: item.color, size: 24),
+                );
+              },
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                  border: Border.all(color: AppColors.classicBorder(_isDark)),
                 ),
-                const SizedBox(width: 14),
-
-                // النص
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.title,
-                        style: GoogleFonts.cairo(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.text(_isDark),
-                        ),
-                      ),
-                      Text(
-                        item.subtitle,
-                        style: GoogleFonts.cairo(
-                          fontSize: 12,
-                          color: AppColors.textSecondary(_isDark),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // شارات الصلاحيات
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Row(
                   children: [
-                    if (permissions.canAdd(item.formName))
-                      _buildPermBadge('إضافة', AppColors.success),
-                    if (permissions.canEdit(item.formName))
-                      _buildPermBadge('تعديل', AppColors.info),
-                    if (permissions.canDelete(item.formName))
-                      _buildPermBadge('حذف', AppColors.error),
+                    // الأيقونة
+                    Container(
+                      width: 50,
+                      height: 50,
+                      decoration: BoxDecoration(
+                        color: AppColors.classicInner(_isDark),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                      child: Icon(
+                        item.icon,
+                        color: AppColors.classicGold(_isDark),
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+
+                    // النص
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.title,
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.classicText(_isDark),
+                                  height: 1.35,
+                                ),
+                          ),
+                          Text(
+                            item.subtitle,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: AppColors.classicText2(_isDark),
+                                  height: 1.4,
+                                ),
+                          ),
+                          if (permissions.canAdd(item.formName) ||
+                              permissions.canEdit(item.formName) ||
+                              permissions.canDelete(item.formName)) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 4,
+                              runSpacing: 4,
+                              children: [
+                                if (permissions.canAdd(item.formName))
+                                  _buildPermBadge('إضافة', AppColors.success),
+                                if (permissions.canEdit(item.formName))
+                                  _buildPermBadge('تعديل', AppColors.info),
+                                if (permissions.canDelete(item.formName))
+                                  _buildPermBadge('حذف', AppColors.error),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.chevron_left_rounded,
+                      color: AppColors.classicHint(_isDark),
+                    ),
                   ],
                 ),
-
-                const SizedBox(width: 8),
-                Icon(
-                  Icons.chevron_left_rounded,
-                  color: AppColors.textHint(_isDark),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
-    ).animate().fadeIn(
+        )
+        .animate()
+        .fadeIn(
           duration: 300.ms,
-          delay: Duration(milliseconds: (sectionIndex * 100) + (itemIndex * 50)),
-        ).slideX(begin: 0.1, end: 0);
+          delay: Duration(
+            milliseconds: (sectionIndex * 100) + (itemIndex * 50),
+          ),
+        )
+        .slideX(begin: 0.1, end: 0);
   }
 
   Widget _buildPermBadge(String label, Color color) {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../../core/network/api_client.dart';
 import '../../services/app_colors.dart';
@@ -432,7 +433,7 @@ class _CrmInteractionLogScreenState extends State<CrmInteractionLogScreen> {
       else if (stageAfter.isNotEmpty)
         ('المرحلة', stageAfter),
       if (mStr(item['sourceName']).isNotEmpty)
-        ('المصدر', mStr(item['sourceName'])),
+        ('المصدر', _platformOf(mStr(item['sourceName'])).label),
       if (mStr(item['employeeName']).isNotEmpty)
         ('الموظف', mStr(item['employeeName'])),
       (
@@ -557,6 +558,163 @@ class _CrmInteractionLogScreenState extends State<CrmInteractionLogScreen> {
     );
   }
 
+  ({FaIconData? fa, IconData icon, String label, Color color}) _platformOf(
+    String raw,
+  ) {
+    var v = raw.trim().toLowerCase();
+    v = v.replaceAll(RegExp(r'[\s\-_./]+'), '');
+    v = v
+        .replaceAll('إ', 'ا')
+        .replaceAll('أ', 'ا')
+        .replaceAll('آ', 'ا')
+        .replaceAll('ى', 'ي')
+        .replaceAll('ة', 'ه');
+    bool isAny(List<String> ks) => ks.contains(v);
+    bool has(List<String> ks) => ks.any(v.contains);
+    if (isAny(['fb']) || has(['facebook', 'فيسبوك', 'meta', 'ميتا']))
+      return (
+        fa: FontAwesomeIcons.facebookF,
+        icon: Icons.facebook,
+        label: 'فيسبوك',
+        color: const Color(0xFF1877F2),
+      );
+    if (isAny(['ig']) || has(['instagram', 'insta', 'انستجرام', 'انستا']))
+      return (
+        fa: FontAwesomeIcons.instagram,
+        icon: Icons.camera_alt_rounded,
+        label: 'إنستجرام',
+        color: const Color(0xFFE1306C),
+      );
+    if (isAny(['wa']) || has(['whatsapp', 'واتساب', 'واتس']))
+      return (
+        fa: FontAwesomeIcons.whatsapp,
+        icon: Icons.chat_rounded,
+        label: 'واتساب',
+        color: const Color(0xFF25D366),
+      );
+    if (isAny(['tt']) || has(['tiktok', 'تيكتوك']))
+      return (
+        fa: FontAwesomeIcons.tiktok,
+        icon: Icons.music_note_rounded,
+        label: 'تيك توك',
+        color: const Color(0xFF111111),
+      );
+    if (has(['google', 'جوجل', 'قوقل']))
+      return (
+        fa: FontAwesomeIcons.google,
+        icon: Icons.search_rounded,
+        label: 'جوجل',
+        color: const Color(0xFF4285F4),
+      );
+    if (has(['snapchat', 'snap', 'سناب']))
+      return (
+        fa: FontAwesomeIcons.snapchat,
+        icon: Icons.camera_rounded,
+        label: 'سناب شات',
+        color: const Color(0xFFB7A600),
+      );
+    if (isAny(['tg']) || has(['telegram', 'تليجرام', 'تلغرام', 'تليغرام']))
+      return (
+        fa: FontAwesomeIcons.telegram,
+        icon: Icons.send_rounded,
+        label: 'تليجرام',
+        color: const Color(0xFF229ED9),
+      );
+    if (isAny(['yt']) || has(['youtube', 'يوتيوب']))
+      return (
+        fa: FontAwesomeIcons.youtube,
+        icon: Icons.play_circle_rounded,
+        label: 'يوتيوب',
+        color: const Color(0xFFFF0000),
+      );
+    if (isAny(['x', 'xcom']) || has(['twitter', 'تويتر']))
+      return (
+        fa: FontAwesomeIcons.xTwitter,
+        icon: Icons.alternate_email_rounded,
+        label: 'إكس',
+        color: const Color(0xFF111111),
+      );
+    if (isAny(['web']) || has(['website', 'موقع']))
+      return (
+        fa: FontAwesomeIcons.globe,
+        icon: Icons.language_rounded,
+        label: 'الموقع الإلكتروني',
+        color: AppColors.navy,
+      );
+    if (has(['manual', 'يدوي']))
+      return (
+        fa: null,
+        icon: Icons.edit_note_rounded,
+        label: 'إدخال يدوي',
+        color: AppColors.navy,
+      );
+    if (has(['phone', 'call', 'اتصال', 'هاتف', 'مكالمه']))
+      return (
+        fa: null,
+        icon: Icons.call_rounded,
+        label: 'اتصال هاتفي',
+        color: AppColors.navy,
+      );
+    return (
+      fa: null,
+      icon: Icons.public_rounded,
+      label: raw.trim(),
+      color: AppColors.navy,
+    );
+  }
+
+  // لون المنصة مع مراعاة التباين: الأسود/الكحلي يتحول لعاجي في الداكن
+  Color _platformColor(
+    ({FaIconData? fa, IconData icon, String label, Color color}) pl,
+    bool isDark,
+  ) {
+    if (!isDark) return pl.color;
+    final lum = pl.color.computeLuminance();
+    if (lum < 0.08) return const Color(0xFFF7F1E5);
+    // ألوان متوسطة العتمة (ذهبي غامق/أزرق) تُفتَّح تدريجيًا داكنًا
+    if (lum < 0.18) return Color.lerp(pl.color, Colors.white, 0.35)!;
+    return pl.color;
+  }
+
+  /// حبر دلالي بدرجته الليلية على الأسطح الداكنة؛ الفاتح كما هو
+  /// (عدا الذهبي الصريح يُعمَّق نهارًا ليُقرأ على العاجي).
+  Color _leadInk(Color color, bool isDark) {
+    if (color == AppColors.gold) return AppColors.classicGold(isDark);
+    if (!isDark) return color;
+    if (color == AppColors.info) return AppColors.classicInfo(true);
+    if (color == AppColors.warning || color == AppStatus.overdue) {
+      return AppColors.classicWarning(true);
+    }
+    if (color == AppColors.success || color == AppStatus.profit) {
+      return AppColors.classicSuccess(true);
+    }
+    if (color == AppColors.error) return AppColors.classicError(true);
+    if (color == AppColors.neutral) return AppColors.classicText2(true);
+    if (color == AppStatus.editPending) return AppPalette.purple200;
+    if (color == AppColors.navy || color == AppColors.goldDark) {
+      return AppColors.goldLight;
+    }
+    return color;
+  }
+
+  // أيقونة المنصة داخل مربع ثابت العرض حتى تصطف مع بقية أيقونات الخلايا
+  Widget _platformIcon(
+    ({FaIconData? fa, IconData icon, String label, Color color}) pl,
+    double size,
+    bool isDark,
+  ) {
+    final c = _platformColor(pl, isDark);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Center(
+        child: pl.fa != null
+            ? FaIcon(pl.fa, size: size * 0.92, color: c)
+            : Icon(pl.icon, size: size, color: c),
+      ),
+    );
+  }
+
   /// شبكة معلومات بعمودين: كل خلية عنوان صغير وقيمة، والفارغ مخفي.
   Widget _infoGrid(
     BuildContext context,
@@ -587,15 +745,32 @@ class _CrmInteractionLogScreenState extends State<CrmInteractionLogScreen> {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            pair[j].$2,
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: highlightLast && i + j == cells.length - 1
-                                  ? AppColors.classicWarning(isDark)
-                                  : AppColors.classicText(isDark),
-                              fontWeight: FontWeight.w700,
-                              height: 1.35,
-                            ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              if (pair[j].$1 == 'المصدر') ...[
+                                _platformIcon(
+                                  _platformOf(pair[j].$2),
+                                  18,
+                                  isDark,
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              Expanded(
+                                child: Text(
+                                  pair[j].$2,
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    color:
+                                        highlightLast &&
+                                            i + j == cells.length - 1
+                                        ? AppColors.classicWarning(isDark)
+                                        : AppColors.classicText(isDark),
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       )

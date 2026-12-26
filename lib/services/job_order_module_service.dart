@@ -41,6 +41,10 @@ class JobOrderModuleService {
       '$_base/execution-orders',
       query: {'slice': slice, 'search': search, 'partyId': partyId},
       forceRefresh: true,
+      // قائمة أوامر التنفيذ تجمّع فواتير البيع وعدّاداتها؛ المهلة
+      // العامة 15 ثانية كانت تسقط الطلب فيرجع الكاش القديم (فارغًا
+      // غالبًا) بصمت فتبدو الشاشة بلا بيانات. مهلة أطول كالتقويم.
+      timeout: const Duration(seconds: 45),
     );
     return _map(_api.decode(res), 'أوامر التنفيذ');
   }
@@ -83,12 +87,12 @@ class JobOrderModuleService {
         await http.MultipartFile.fromPath('sampleImage', sampleImagePath),
       );
     }
-    final streamed = await request.send().timeout(
-          const Duration(seconds: 60),
-        );
+    final streamed = await request.send().timeout(const Duration(seconds: 60));
     final res = await http.Response.fromStream(streamed);
-    final data =
-        _map(_api.decode(res, allowEmpty: true) ?? const {}, 'اعتماد أمر التنفيذ');
+    final data = _map(
+      _api.decode(res, allowEmpty: true) ?? const {},
+      'اعتماد أمر التنفيذ',
+    );
     await _invalidate();
     return data;
   }
@@ -208,16 +212,14 @@ class JobOrderModuleService {
     if (token != null && token.isNotEmpty) {
       request.headers['Authorization'] = 'Bearer $token';
     }
-    request.files.add(
-      await http.MultipartFile.fromPath('veneer', veneerPath),
-    );
+    request.files.add(await http.MultipartFile.fromPath('veneer', veneerPath));
     request.files.add(await http.MultipartFile.fromPath('paint', paintPath));
-    final streamed = await request.send().timeout(
-          const Duration(seconds: 60),
-        );
+    final streamed = await request.send().timeout(const Duration(seconds: 60));
     final res = await http.Response.fromStream(streamed);
-    final data =
-        _map(_api.decode(res, allowEmpty: true) ?? const {}, 'إرسال العينتين');
+    final data = _map(
+      _api.decode(res, allowEmpty: true) ?? const {},
+      'إرسال العينتين',
+    );
     await _invalidate();
     return data;
   }
