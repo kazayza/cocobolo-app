@@ -1,17 +1,17 @@
 import 'dart:async';
+
 import '../widgets/app_snackbar.dart';
+
 import 'dart:io';
 
 import 'package:excel/excel.dart' as excel;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../services/app_colors.dart';
-import '../services/app_text_styles.dart';
 import '../services/design_tokens.dart';
 import '../services/quotation_service.dart';
 import '../widgets/design_kit.dart';
@@ -20,6 +20,7 @@ import 'quotation_details_screen.dart';
 import 'quotation_form_screen.dart';
 
 import '../widgets/app_drawer.dart';
+
 class QuotationsScreen extends StatefulWidget {
   final int userId;
   final String username;
@@ -192,10 +193,11 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
       'converted' => _converted == true,
       'pending' => _pendingOnly == true,
       'expired' => _expired == true,
-      _ => _status == null &&
-          _converted == null &&
-          _pendingOnly == null &&
-          _expired == null,
+      _ =>
+        _status == null &&
+            _converted == null &&
+            _pendingOnly == null &&
+            _expired == null,
     };
   }
 
@@ -219,15 +221,15 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bgColor =
-        AppColors.background(_isDark);
+    final bgColor = AppColors.background(_isDark);
 
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         drawer: buildAppDrawer(currentRoute: 'frmQuotationsList'),
         backgroundColor: bgColor,
-        appBar: AppBar( leading: const AppDrawerMenuButton(),
+        appBar: AppBar(
+          leading: const AppDrawerMenuButton(),
           backgroundColor: AppColors.navy,
           foregroundColor: Colors.white,
           elevation: 0,
@@ -247,26 +249,29 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                 ),
               ),
               const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    'إدارة عروض الأسعار',
-                    style: GoogleFonts.cairo(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 15,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'إدارة عروض الأسعار',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
+                      ),
                     ),
-                  ),
-                  Text(
-                    _can('isCostOnlyViewer')
-                        ? 'مراجعة التكاليف الفنية للأصناف'
-                        : 'متابعة العروض والتحويل للفواتير',
-                    style: GoogleFonts.cairo(
-                      fontSize: 10,
-                      color: Colors.white70,
+                    Text(
+                      _can('isCostOnlyViewer')
+                          ? 'مراجعة التكاليف الفنية للأصناف'
+                          : 'متابعة العروض والتحويل للفواتير',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, color: Colors.white70),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
@@ -304,47 +309,47 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
         body: NestedScrollView(
           headerSliverBuilder:
               (BuildContext context, bool innerBoxIsScrolled) => <Widget>[
-            SliverToBoxAdapter(child: _buildExecutiveHeaderAndKpis()),
-            SliverToBoxAdapter(child: _buildModernControls()),
-          ],
+                SliverToBoxAdapter(child: _buildExecutiveHeaderAndKpis()),
+                SliverToBoxAdapter(child: _buildModernControls()),
+              ],
           body: _body(),
         ),
         floatingActionButton: _can('canAdd')
             ? FloatingActionButton.extended(
-                backgroundColor: AppColors.gold,
-                foregroundColor: AppColors.navy,
-                elevation: 6,
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppRadius.all(AppRadius.lg),
-                  side: BorderSide(
-                    color: AppColors.gold.withValues(alpha: 0.6),
-                    width: 1.2,
-                  ),
-                ),
-                onPressed: _openNew,
-                icon: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: AppColors.navy.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(
-                    Icons.post_add_rounded,
-                    color: AppColors.navy,
-                    size: 20,
-                  ),
-                ),
-                label: Text(
-                  'إنشاء عرض سعر',
-                  style: GoogleFonts.cairo(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 13.5,
-                  ),
-                ),
-              )
-                .animate()
-                .fadeIn(delay: 200.ms)
-                .scale(begin: const Offset(0.92, 0.92))
+                    backgroundColor: AppColors.gold,
+                    foregroundColor: AppColors.navy,
+                    elevation: 6,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: AppRadius.all(AppRadius.lg),
+                      side: BorderSide(
+                        color: AppColors.gold.withValues(alpha: 0.6),
+                        width: 1.2,
+                      ),
+                    ),
+                    onPressed: _openNew,
+                    icon: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: AppColors.navy.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(
+                        Icons.post_add_rounded,
+                        color: AppColors.navy,
+                        size: 20,
+                      ),
+                    ),
+                    label: Text(
+                      'إنشاء عرض سعر',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  )
+                  .animate()
+                  .fadeIn(delay: 200.ms)
+                  .scale(begin: const Offset(0.92, 0.92))
             : null,
       ),
     );
@@ -370,7 +375,7 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
             _KpiSpec(
               icon: Icons.edit_note_rounded,
               label: 'قيد المسودة',
-              color: AppColors.warning,
+              color: AppColors.classicWarning(_isDark),
             ),
           ]
         : <_KpiSpec>[
@@ -382,17 +387,17 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
             _KpiSpec(
               icon: Icons.groups_2_rounded,
               label: 'العملاء',
-              color: AppColors.info,
+              color: AppColors.classicInfo(_isDark),
             ),
             _KpiSpec(
               icon: Icons.auto_graph_rounded,
               label: 'معدل التحويل',
-              color: AppColors.success,
+              color: AppColors.classicSuccess(_isDark),
             ),
             _KpiSpec(
               icon: Icons.layers_rounded,
               label: 'إجمالي العروض',
-              color: AppColors.neutral,
+              color: _isDark ? AppColors.neutralLight : AppColors.neutral,
             ),
           ];
 
@@ -409,7 +414,12 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
           ];
 
     return Container(
-      margin: EdgeInsets.fromLTRB(AppSpacing.page, AppSpacing.md, AppSpacing.page, AppSpacing.xs),
+      margin: EdgeInsets.fromLTRB(
+        AppSpacing.page,
+        AppSpacing.md,
+        AppSpacing.page,
+        AppSpacing.xs,
+      ),
       padding: EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -452,174 +462,182 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
         'الكل',
         _int(_stats['TotalCount']),
         Icons.grid_view_rounded,
-        AppColors.navy
+        AppColors.navy,
       ),
       (
         'accepted',
         'مقبول',
         _int(_stats['AcceptedCount']),
         Icons.verified_rounded,
-        AppColors.success
+        AppColors.classicSuccess(_isDark),
       ),
       (
         'converted',
         'محوّل لفاتورة',
         _int(_stats['ConvertedCount']),
         Icons.price_check_rounded,
-        AppStatus.profit
+        AppColors.classicGold(_isDark),
       ),
       (
         'pending',
         'قيد الانتظار',
         _int(_stats['DraftCount']) + _int(_stats['SentCount']),
         Icons.pending_actions_rounded,
-        AppColors.warning
+        AppColors.classicWarning(_isDark),
       ),
       (
         'rejected',
         'مرفوض',
         _int(_stats['RejectedCount']),
         Icons.do_not_disturb_on_rounded,
-        AppColors.error
+        AppColors.classicError(_isDark),
       ),
       (
         'expired',
         'منتهي الصلاحية',
         _int(_stats['ExpiredCount']),
         Icons.history_toggle_off_rounded,
-        AppStatus.overdue
+        AppColors.errorLight,
       ),
     ];
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(AppSpacing.page, AppSpacing.sm, AppSpacing.page, AppSpacing.sm),
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.page,
+        AppSpacing.sm,
+        AppSpacing.page,
+        AppSpacing.sm,
+      ),
       child: AppCard(
         padding: EdgeInsets.all(AppSpacing.md),
         radius: AppRadius.xxl,
         child: Column(
-        children: <Widget>[
-          AppSectionHeader(
-            title: 'البحث والتصفية',
-            icon: Icons.tune_rounded,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: _onSearch,
-                  style: GoogleFonts.cairo(
-                    color: _textColor,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: 'ابحث باسم العميل، الهاتف، أو رقم العرض...',
-                    hintStyle: GoogleFonts.cairo(
-                      color: AppColors.textHint(_isDark),
-                      fontSize: 11,
+          children: <Widget>[
+            AppSectionHeader(title: 'البحث والتصفية', icon: Icons.tune_rounded),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: _onSearch,
+                    style: TextStyle(
+                      color: _textColor,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
                     ),
-                    prefixIcon: const Icon(
-                      Icons.manage_search_rounded,
-                      color: AppColors.goldDark,
-                      size: 22,
-                    ),
-                    suffixIcon: _searchController.text.isEmpty
-                        ? null
-                        : IconButton(
-                            onPressed: () {
-                              _searchController.clear();
-                              _search = '';
-                              _load();
-                            },
-                            icon: const Icon(Icons.cancel_rounded, size: 18),
-                          ),
-                    filled: true,
-                    fillColor: AppColors.inputFill(_isDark),
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
-                    border: OutlineInputBorder(
-                      borderRadius: AppRadius.all(AppRadius.md),
-                      borderSide: BorderSide.none,
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: AppRadius.all(AppRadius.md),
-                      borderSide: BorderSide(color: AppColors.divider(_isDark)),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: AppRadius.all(AppRadius.md),
-                      borderSide:
-                          BorderSide(color: AppColors.gold, width: 1.4),
+                    decoration: InputDecoration(
+                      hintText: 'ابحث باسم العميل، الهاتف، أو رقم العرض...',
+                      hintStyle: TextStyle(
+                        color: AppColors.textHint(_isDark),
+                        fontSize: 11,
+                      ),
+                      prefixIcon: const Icon(
+                        Icons.manage_search_rounded,
+                        color: AppColors.goldDark,
+                        size: 22,
+                      ),
+                      suffixIcon: _searchController.text.isEmpty
+                          ? null
+                          : IconButton(
+                              onPressed: () {
+                                _searchController.clear();
+                                _search = '';
+                                _load();
+                              },
+                              icon: const Icon(Icons.cancel_rounded, size: 18),
+                            ),
+                      filled: true,
+                      fillColor: AppColors.inputFill(_isDark),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: AppRadius.all(AppRadius.md),
+                        borderSide: BorderSide.none,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: AppRadius.all(AppRadius.md),
+                        borderSide: BorderSide(
+                          color: AppColors.divider(_isDark),
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: AppRadius.all(AppRadius.md),
+                        borderSide: BorderSide(
+                          color: AppColors.gold,
+                          width: 1.4,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              InkWell(
-                onTap: _openFilters,
-                borderRadius: BorderRadius.circular(14),
-                child: Container(
-                  height: 46,
-                  width: 46,
-                  decoration: BoxDecoration(
-                    color: _hasFilters
-                        ? AppColors.gold.withValues(alpha: 0.18)
-                        : AppColors.navy.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: _hasFilters
-                          ? AppColors.gold
-                          : AppColors.divider(_isDark),
-                    ),
-                  ),
-                  child: Icon(
-                    Icons.filter_list_rounded,
-                    color: _hasFilters ? AppColors.goldDark : _textColor,
-                    size: 21,
-                  ),
-                ),
-              ),
-              if (_hasFilters) ...<Widget>[
-                const SizedBox(width: 6),
+                const SizedBox(width: 8),
                 InkWell(
-                  onTap: _resetFilters,
+                  onTap: _openFilters,
                   borderRadius: BorderRadius.circular(14),
                   child: Container(
                     height: 46,
-                    width: 42,
+                    width: 46,
                     decoration: BoxDecoration(
-                      color: AppColors.error.withValues(alpha: 0.1),
+                      color: _hasFilters
+                          ? AppColors.gold.withValues(alpha: 0.18)
+                          : AppColors.navy.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: _hasFilters
+                            ? AppColors.gold
+                            : AppColors.divider(_isDark),
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.filter_alt_off_rounded,
-                      color: AppColors.error,
-                      size: 19,
+                    child: Icon(
+                      Icons.filter_list_rounded,
+                      color: _hasFilters ? AppColors.goldDark : _textColor,
+                      size: 21,
                     ),
                   ),
                 ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 12),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: quicks.expand<Widget>((item) {
-                return <Widget>[
-                  _quickChip(
-                    keyName: item.$1,
-                    label: item.$2,
-                    count: item.$3,
-                    icon: item.$4,
-                    color: item.$5,
+                if (_hasFilters) ...<Widget>[
+                  const SizedBox(width: 6),
+                  InkWell(
+                    onTap: _resetFilters,
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      height: 46,
+                      width: 42,
+                      decoration: BoxDecoration(
+                        color: AppColors.error.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(
+                        Icons.filter_alt_off_rounded,
+                        color: AppColors.error,
+                        size: 19,
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: 8),
-                ];
-              }).toList(),
+                ],
+              ],
             ),
-          ),
+            const SizedBox(height: 12),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: quicks.expand<Widget>((item) {
+                  return <Widget>[
+                    _quickChip(
+                      keyName: item.$1,
+                      label: item.$2,
+                      count: item.$3,
+                      icon: item.$4,
+                      color: item.$5,
+                    ),
+                    const SizedBox(width: 8),
+                  ];
+                }).toList(),
+              ),
+            ),
           ],
         ),
       ),
@@ -644,8 +662,9 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
     required Color color,
   }) {
     final active = _quickActive(keyName);
-    final effectiveColor =
-        (keyName == 'all' && _isDark) ? AppColors.gold : color;
+    final effectiveColor = (keyName == 'all' && _isDark)
+        ? AppColors.gold
+        : color;
 
     return InkWell(
       onTap: () => _applyQuick(keyName),
@@ -676,7 +695,7 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
             const SizedBox(width: 6),
             Text(
               label,
-              style: GoogleFonts.cairo(
+              style: TextStyle(
                 color: active ? _textColor : _secondaryTextColor,
                 fontSize: 11,
                 fontWeight: active ? FontWeight.w900 : FontWeight.w700,
@@ -693,9 +712,13 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
               ),
               child: Text(
                 '$count',
-                style: GoogleFonts.cairo(
-                  color: active ? Colors.white : _secondaryTextColor,
-                  fontSize: 9.5,
+                style: TextStyle(
+                  color: active
+                      ? (effectiveColor == AppColors.gold
+                            ? AppColors.navy
+                            : Colors.white)
+                      : _secondaryTextColor,
+                  fontSize: 11,
                   fontWeight: FontWeight.w900,
                 ),
               ),
@@ -717,7 +740,12 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
       onRefresh: _load,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(AppSpacing.page, AppSpacing.sm, AppSpacing.page, 100),
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.page,
+          AppSpacing.sm,
+          AppSpacing.page,
+          100,
+        ),
         itemCount: _rows.length + (_hasMore ? 1 : 0),
         itemBuilder: (BuildContext context, int index) {
           if (index == _rows.length) return _loadMoreButton();
@@ -750,7 +778,8 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
             foregroundColor: AppColors.goldDark,
             side: BorderSide(color: AppColors.gold),
             shape: RoundedRectangleBorder(
-                borderRadius: AppRadius.all(AppRadius.sm)),
+              borderRadius: AppRadius.all(AppRadius.sm),
+            ),
           ),
           onPressed: _loadingMore ? null : () => _load(append: true),
           icon: _loadingMore
@@ -762,7 +791,7 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
               : const Icon(Icons.keyboard_double_arrow_down_rounded),
           label: Text(
             _loadingMore ? 'جاري التحميل...' : 'عرض المزيد من السجلات',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.w800),
+            style: TextStyle(fontWeight: FontWeight.w800),
           ),
         ),
       ),
@@ -779,289 +808,319 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
     final effectiveStatus = converted ? 'Converted' : status;
     final statusColor = _statusColor(effectiveStatus);
     final date = DateTime.tryParse('${row['QuotationDate'] ?? ''}');
+    final validUntil = DateTime.tryParse('${row['ValidUntil'] ?? ''}');
     return Padding(
-      padding: EdgeInsets.only(bottom: AppSpacing.md),
-      child: AppCard(
-        padding: EdgeInsets.all(AppSpacing.lg),
-        radius: AppRadius.xxl,
-        onTap: () => _openDetails(id),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-                          // السطر العلوي: أيقونة فخمة + رقم المرجع والتاريخ + شارة الحالة
-                          Row(
-                            children: <Widget>[
-                              Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: statusColor.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: statusColor.withValues(alpha: 0.25),
-                                  ),
-                                ),
-                                child: Icon(
-                                  _statusIcon(effectiveStatus),
-                                  color: statusColor,
-                                  size: 21,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    Text(
-                                      '${row['ReferenceNumber'] ?? 'QT-${date?.year ?? ''}-$id'}',
-                                      style: GoogleFonts.cairo(
-                                        color: _textColor,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                    Row(
-                                      children: <Widget>[
-                                        Icon(
-                                          Icons.calendar_today_rounded,
-                                          size: 11,
-                                          color: _secondaryTextColor,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          date == null
-                                              ? ''
-                                              : DateFormat('yyyy/MM/dd')
-                                                  .format(date.toLocal()),
-                                          style: GoogleFonts.cairo(
-                                            color: _secondaryTextColor,
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              _statusBadge(effectiveStatus),
-                              if (expired) ...<Widget>[
-                                const SizedBox(width: 5),
-                                _statusBadge('Expired'),
-                              ],
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          // الكبسولة الوسطى: بيانات العميل + الإجمالي المالي
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: AppColors.inputFill(_isDark),
-                              borderRadius: AppRadius.all(AppRadius.md),
-                              border:
-                                  Border.all(color: AppColors.divider(_isDark)),
-                            ),
-                            child: Row(
-                              children: <Widget>[
-                                Container(
-                                  width: 38,
-                                  height: 38,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.navy,
-                                    borderRadius: BorderRadius.circular(11),
-                                  ),
-                                  child: Text(
-                                    _initial('${row['PartyName'] ?? ''}'),
-                                    style: GoogleFonts.cairo(
-                                      color: AppColors.gold,
-                                      fontWeight: FontWeight.w900,
-                                      fontSize: 15,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: <Widget>[
-                                      Text(
-                                        '${row['PartyName'] ?? 'عميل غير محدد'}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: GoogleFonts.cairo(
-                                          color: _textColor,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                      if ('${row['PartyPhone'] ?? ''}'
-                                          .trim()
-                                          .isNotEmpty)
-                                        Text(
-                                          '📞 ${row['PartyPhone']}',
-                                          style: GoogleFonts.cairo(
-                                            color: _secondaryTextColor,
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                if (!masked)
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: <Widget>[
-                                      AmountText(
-                                        value:
-                                            '${_money(row['GrandTotal'])} ج.م',
-                                        size: 15,
-                                        color: _isDark
-                                            ? AppColors.gold
-                                            : AppColors.navy,
-                                      ),
-                                      if (_can('canViewCost') &&
-                                          row['TotalCost'] != null)
-                                        Text(
-                                          'التكلفة: ${_money(row['TotalCost'])} ج',
-                                          style: GoogleFonts.cairo(
-                                            color: _secondaryTextColor,
-                                            fontSize: 9.5,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                    ],
-                                  )
-                                else if (row['TotalCost'] != null)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.warning
-                                          .withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      'التكلفة: ${_money(row['TotalCost'])} ج',
-                                      style: GoogleFonts.cairo(
-                                        color: AppColors.warning,
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  ),
-                              ],
+          padding: EdgeInsets.only(bottom: AppSpacing.md),
+          child: AppCard(
+            padding: EdgeInsets.all(AppSpacing.lg),
+            radius: AppRadius.xxl,
+            onTap: () => _openDetails(id),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                // السطر العلوي: أيقونة فخمة + رقم المرجع والتاريخ + شارة الحالة
+                Row(
+                  children: <Widget>[
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: statusColor.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Icon(
+                        _statusIcon(effectiveStatus),
+                        color: statusColor,
+                        size: 21,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 3,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            '${row['ReferenceNumber'] ?? 'QT-${date?.year ?? ''}-$id'}',
+                            style: TextStyle(
+                              color: _textColor,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w900,
                             ),
                           ),
-                          const SizedBox(height: 10),
-                          // شارات المعلومات السريعة (Metadata Chips)
-                          Wrap(
-                            spacing: 7,
-                            runSpacing: 6,
-                            children: <Widget>[
-                              _infoChip(
-                                Icons.layers_outlined,
-                                '${_int(row['ItemsCount'])} أصناف',
-                              ),
-                              _infoChip(
-                                Icons.workspace_premium_rounded,
-                                _tierLabel('${row['PricingType'] ?? 'Premium'}'),
-                              ),
-                              if (_int(row['MaxManufacturingDays']) > 0)
-                                _infoChip(
-                                  Icons.precision_manufacturing_rounded,
-                                  '${_int(row['MaxManufacturingDays'])} يوم تصنيع',
-                                ),
-                              if ('${row['EmpName'] ?? ''}'.isNotEmpty)
-                                _infoChip(
-                                  Icons.badge_outlined,
-                                  '${row['EmpName']}',
-                                ),
-                              if (converted &&
-                                  '${row['InvoiceReference'] ?? ''}'.isNotEmpty)
-                                _infoChip(
-                                  Icons.receipt_long_rounded,
-                                  'فاتورة ${row['InvoiceReference']}',
-                                  highlightColor: AppStatus.profit,
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          const Divider(height: 1),
-                          const SizedBox(height: 8),
-                          // شريط الإجراءات السفلية للكارت
                           Row(
                             children: <Widget>[
-                              InkWell(
-                                onTap: () => _openDetails(id),
-                                borderRadius: BorderRadius.circular(8),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 4),
-                                  child: Row(
-                                    children: <Widget>[
-                                      const Icon(
-                                        Icons.visibility_outlined,
-                                        size: 16,
-                                        color: AppColors.info,
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        'استعراض التفاصيل',
-                                        style: GoogleFonts.cairo(
-                                          color: AppColors.info,
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              if (_can('canEdit') && !converted) ...<Widget>[
-                                const SizedBox(width: 12),
-                                InkWell(
-                                  onTap: () => _openEdit(id),
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8, vertical: 4),
-                                    child: Row(
-                                      children: <Widget>[
-                                        const Icon(
-                                          Icons.edit_note_rounded,
-                                          size: 18,
-                                          color: AppColors.goldDark,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          'تعديل',
-                                          style: GoogleFonts.cairo(
-                                            color: AppColors.goldDark,
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                              const Spacer(),
                               Icon(
-                                Icons.arrow_back_ios_new_rounded,
-                                size: 13,
+                                Icons.calendar_today_rounded,
+                                size: 11,
                                 color: _secondaryTextColor,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  date == null ? '' : _arabicDate(date),
+                                  softWrap: true,
+                                  style: TextStyle(
+                                    color: _secondaryTextColor,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
                         ],
                       ),
                     ),
-    )
+                    Flexible(
+                      flex: 2,
+                      child: Wrap(
+                        spacing: 5,
+                        runSpacing: 4,
+                        alignment: WrapAlignment.end,
+                        children: <Widget>[
+                          _statusBadge(effectiveStatus),
+                          if (expired) _statusBadge('Expired'),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                // الكبسولة الوسطى: بيانات العميل + الإجمالي المالي
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.inputFill(_isDark),
+                    borderRadius: AppRadius.all(AppRadius.md),
+                    border: Border.all(color: AppColors.divider(_isDark)),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Container(
+                        width: 38,
+                        height: 38,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppColors.navy,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Text(
+                          _initial('${row['PartyName'] ?? ''}'),
+                          style: TextStyle(
+                            color: AppColors.gold,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              '${row['PartyName'] ?? 'عميل غير محدد'}',
+                              maxLines: 2,
+                              softWrap: true,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: _textColor,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            if ('${row['PartyPhone'] ?? ''}'.trim().isNotEmpty)
+                              Row(
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.phone_outlined,
+                                    size: 13,
+                                    color: AppColors.classicGold(_isDark),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Directionality(
+                                      textDirection: TextDirection.ltr,
+                                      child: Text(
+                                        '${row['PartyPhone']}',
+                                        softWrap: true,
+                                        style: TextStyle(
+                                          color: _secondaryTextColor,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (!masked)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: <Widget>[
+                            AmountText(
+                              value: '${_money(row['GrandTotal'])} ج.م',
+                              size: 15,
+                              color: _isDark ? AppColors.gold : AppColors.navy,
+                            ),
+                            if (_can('canViewCost') && row['TotalCost'] != null)
+                              Text(
+                                'التكلفة: ${_money(row['TotalCost'])} ج',
+                                style: TextStyle(
+                                  color: _secondaryTextColor,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                          ],
+                        )
+                      else if (row['TotalCost'] != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.classicWarning(_isDark)
+                                .withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'التكلفة: ${_money(row['TotalCost'])} ج',
+                            style: TextStyle(
+                              color: AppColors.classicWarning(_isDark),
+                              fontWeight: FontWeight.w900,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                // شارات المعلومات السريعة (Metadata Chips)
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    _infoChip(
+                      Icons.layers_outlined,
+                      '${_int(row['ItemsCount'])} أصناف',
+                    ),
+                    _infoChip(
+                      Icons.workspace_premium_rounded,
+                      _tierLabel('${row['PricingType'] ?? 'Premium'}'),
+                    ),
+                    if (_int(row['MaxManufacturingDays']) > 0)
+                      _infoChip(
+                        Icons.precision_manufacturing_rounded,
+                        '${_int(row['MaxManufacturingDays'])} يوم تصنيع',
+                      ),
+                    if ('${row['EmpName'] ?? ''}'.isNotEmpty)
+                      _infoChip(Icons.badge_outlined, '${row['EmpName']}'),
+                    if (validUntil != null)
+                      _infoChip(
+                        expired
+                            ? Icons.event_busy_rounded
+                            : Icons.event_available_rounded,
+                        'صالح حتى ${_arabicDate(validUntil)}',
+                        highlightColor: expired ? AppColors.errorLight : null,
+                      ),
+                    if (converted &&
+                        '${row['InvoiceReference'] ?? ''}'.isNotEmpty)
+                      _infoChip(
+                        Icons.receipt_long_rounded,
+                        'فاتورة ${row['InvoiceReference']}',
+                        highlightColor: AppColors.classicGold(_isDark),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                const Divider(height: 1),
+                const SizedBox(height: 8),
+                // شريط إجراءات واحد واضح: التفاصيل (وتعديل عند
+                // الصلاحية وعدم التحويل) بأزرار متساوية العرض —
+                // الكارت كله يفتح التفاصيل أيضًا باللمس
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _textColor,
+                          side: BorderSide(
+                            color: AppColors.classicGold(_isDark)
+                                .withValues(alpha: 0.55),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 10,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: AppRadius.all(AppRadius.sm),
+                          ),
+                        ),
+                        onPressed: () => _openDetails(id),
+                        icon: Icon(
+                          Icons.visibility_outlined,
+                          size: 17,
+                          color: AppColors.classicGold(_isDark),
+                        ),
+                        label: Text(
+                          'التفاصيل',
+                          softWrap: true,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (_can('canEdit') && !converted) ...<Widget>[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.classicGold(_isDark),
+                            side: BorderSide(color: AppColors.divider(_isDark)),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 10,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: AppRadius.all(AppRadius.sm),
+                            ),
+                          ),
+                          onPressed: () => _openEdit(id),
+                          icon: const Icon(Icons.edit_note_rounded, size: 18),
+                          label: Text(
+                            'تعديل',
+                            softWrap: true,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        )
         .animate()
         .fadeIn(
           delay: Duration(milliseconds: (index > 10 ? 10 : index) * 30),
@@ -1071,7 +1130,7 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
   }
 
   Widget _infoChip(IconData icon, String label, {Color? highlightColor}) {
-    final c = highlightColor ?? AppColors.goldDark;
+    final c = highlightColor ?? AppColors.classicGold(_isDark);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
@@ -1090,15 +1149,13 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
         children: <Widget>[
           Icon(icon, color: c, size: 13),
           const SizedBox(width: 4),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 135),
+          Flexible(
             child: Text(
               label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.cairo(
+              softWrap: true,
+              style: TextStyle(
                 color: highlightColor ?? _secondaryTextColor,
-                fontSize: 9.5,
+                fontSize: 11,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -1117,14 +1174,16 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
     );
   }
 
+  // درجات هادية من هوية التطبيق (نهاري/ليلي) والذهبي هو الإبراز
+  // للمحوّل لفاتورة؛ الدلالة محفوظة بالأيقونة والنص بجانب اللون
   Color _statusColor(String status) {
     return switch (status) {
-      'Sent' => AppColors.info,
-      'Accepted' => AppColors.success,
-      'Rejected' => AppColors.error,
-      'Converted' => AppStatus.profit,
-      'Expired' => AppStatus.overdue,
-      _ => AppColors.neutral,
+      'Sent' => AppColors.classicInfo(_isDark),
+      'Accepted' => AppColors.classicSuccess(_isDark),
+      'Rejected' => AppColors.classicError(_isDark),
+      'Converted' => AppColors.classicGold(_isDark),
+      'Expired' => AppColors.errorLight,
+      _ => _isDark ? AppColors.neutralLight : AppColors.neutral,
     };
   }
 
@@ -1173,6 +1232,26 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
     return clean.isEmpty ? 'ع' : clean.substring(0, 1);
   }
 
+  String _arabicDate(DateTime value) {
+    // أسماء شهور عربية يدويًا حتى لا نعتمد على تهيئة locale في intl.
+    const months = <String>[
+      'يناير',
+      'فبراير',
+      'مارس',
+      'أبريل',
+      'مايو',
+      'يونيو',
+      'يوليو',
+      'أغسطس',
+      'سبتمبر',
+      'أكتوبر',
+      'نوفمبر',
+      'ديسمبر',
+    ];
+    final local = value.toLocal();
+    return '${local.day} ${months[local.month - 1]} ${local.year}';
+  }
+
   String _money(dynamic value) {
     return NumberFormat('#,##0.##', 'en_US').format(_num(value));
   }
@@ -1195,8 +1274,9 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                 decoration: BoxDecoration(
                   color: _cardColor,
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(26)),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(26),
+                  ),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -1212,13 +1292,16 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                     const SizedBox(height: 14),
                     Row(
                       children: <Widget>[
-                        const Icon(Icons.filter_alt_rounded,
-                            color: AppColors.gold, size: 22),
+                        const Icon(
+                          Icons.filter_alt_rounded,
+                          color: AppColors.gold,
+                          size: 22,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'تصفية متقدمة لعروض الأسعار',
-                            style: GoogleFonts.cairo(
+                            style: TextStyle(
                               color: _textColor,
                               fontSize: 16,
                               fontWeight: FontWeight.w900,
@@ -1234,21 +1317,24 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       initialValue: status,
-                      decoration:
-                          _fieldDecoration('حالة العرض', Icons.flag_rounded),
+                      decoration: _fieldDecoration(
+                        'حالة العرض',
+                        Icons.flag_rounded,
+                      ),
                       dropdownColor: _cardColor,
-                      items: <String>[
-                        'Draft',
-                        'Sent',
-                        'Accepted',
-                        'Rejected',
-                        'Converted',
-                      ].map((String value) {
-                        return DropdownMenuItem<String>(
-                          value: value,
-                          child: Text(_statusLabel(value)),
-                        );
-                      }).toList(),
+                      items:
+                          <String>[
+                            'Draft',
+                            'Sent',
+                            'Accepted',
+                            'Rejected',
+                            'Converted',
+                          ].map((String value) {
+                            return DropdownMenuItem<String>(
+                              value: value,
+                              child: Text(_statusLabel(value)),
+                            );
+                          }).toList(),
                       onChanged: (String? value) =>
                           setSheetState(() => status = value),
                     ),
@@ -1284,7 +1370,8 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14)),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
                             ),
                             onPressed: () => setSheetState(() {
                               from = null;
@@ -1292,8 +1379,7 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                               status = null;
                             }),
                             icon: const Icon(Icons.restart_alt_rounded),
-                            label:
-                                Text('إعادة ضبط', style: GoogleFonts.cairo()),
+                            label: Text('إعادة ضبط', style: TextStyle()),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -1305,15 +1391,17 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14)),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
                             ),
                             onPressed: () => Navigator.pop(sheetContext, true),
-                            icon: const Icon(Icons.check_circle_rounded,
-                                color: AppColors.gold),
+                            icon: const Icon(
+                              Icons.check_circle_rounded,
+                              color: AppColors.gold,
+                            ),
                             label: Text(
                               'تطبيق الفلاتر',
-                              style: GoogleFonts.cairo(
-                                  fontWeight: FontWeight.w900),
+                              style: TextStyle(fontWeight: FontWeight.w900),
                             ),
                           ),
                         ),
@@ -1342,7 +1430,7 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
   InputDecoration _fieldDecoration(String label, IconData icon) {
     return InputDecoration(
       labelText: label,
-      labelStyle: GoogleFonts.cairo(color: _secondaryTextColor),
+      labelStyle: TextStyle(color: _secondaryTextColor),
       prefixIcon: Icon(icon, color: AppColors.goldDark),
       filled: true,
       fillColor: AppColors.inputFill(_isDark),
@@ -1379,12 +1467,13 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                value == null ? label : DateFormat('yyyy/MM/dd').format(value),
-                style: GoogleFonts.cairo(
+                value == null ? label : _arabicDate(value),
+                style: TextStyle(
                   color: value == null ? _secondaryTextColor : _textColor,
                   fontSize: 12.5,
-                  fontWeight:
-                      value == null ? FontWeight.normal : FontWeight.w800,
+                  fontWeight: value == null
+                      ? FontWeight.normal
+                      : FontWeight.w800,
                 ),
               ),
             ),
@@ -1496,8 +1585,7 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
           files: <XFile>[
             XFile(
               file.path,
-              mimeType:
-                  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ),
           ],
           text: 'تقرير عروض الأسعار',
@@ -1512,7 +1600,12 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
 
   void _message(String text, {bool error = false}) {
     if (!mounted) return;
-    AppSnackbar.show(context, text, type: AppSnackbar.typeFor(error ? AppColors.error : AppColors.success), backgroundColor: error ? AppColors.error : AppColors.success);
+    AppSnackbar.show(
+      context,
+      text,
+      type: AppSnackbar.typeFor(error ? AppColors.error : AppColors.success),
+      backgroundColor: error ? AppColors.error : AppColors.success,
+    );
   }
 }
 

@@ -1,10 +1,9 @@
 import 'dart:io';
+
 import '../widgets/app_snackbar.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:path_provider/path_provider.dart';
@@ -15,7 +14,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../constants.dart';
 import '../services/app_colors.dart';
-import '../services/app_text_styles.dart';
 import '../services/design_tokens.dart';
 import '../services/inventory_service.dart';
 import '../services/quotation_service.dart';
@@ -109,9 +107,9 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
 
   Color _statusColor(String status) {
     return switch (status) {
-      'Sent' => AppColors.info,
-      'Accepted' => AppColors.success,
-      'Rejected' => AppColors.error,
+      'Sent' => AppColors.navyLight,
+      'Accepted' => AppColors.successLight,
+      'Rejected' => AppColors.errorLight,
       'Converted' => AppColors.successLight,
       'Expired' => AppColors.errorLight,
       _ => AppColors.neutral,
@@ -140,6 +138,27 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
 
   String _money(dynamic value) {
     return NumberFormat('#,##0.##', 'en_US').format(_num(value));
+  }
+
+  // تاريخ عربي مقروء للواجهة فقط (بدون اعتماد على تهيئة locale)،
+  // ولا يمس تواريخ مستند الـ PDF.
+  String _arabicDate(DateTime date) {
+    const months = <String>[
+      'يناير',
+      'فبراير',
+      'مارس',
+      'أبريل',
+      'مايو',
+      'يونيو',
+      'يوليو',
+      'أغسطس',
+      'سبتمبر',
+      'أكتوبر',
+      'نوفمبر',
+      'ديسمبر',
+    ];
+    final local = date.toLocal();
+    return '${local.day} ${months[local.month - 1]} ${local.year}';
   }
 
   // ===========================================================================
@@ -182,16 +201,15 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                       _quotation == null
                           ? 'تفاصيل عرض السعر'
                           : '${_quotation!['ReferenceNumber'] ?? 'عرض السعر'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 15,
-                          color: Colors.white),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
+                        color: Colors.white,
+                      ),
                     ),
                     Text(
                       'استعراض البنود والإجراءات المالية',
-                      style: TextStyle(fontSize: 10, color: Colors.white70),
+                      style: TextStyle(fontSize: 11, color: Colors.white70),
                     ),
                   ],
                 ),
@@ -203,8 +221,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
               IconButton(
                 tooltip: 'مشاركة PDF',
                 onPressed: _busy ? null : _share,
-                icon: Icon(Icons.picture_as_pdf_rounded,
-                    color: AppColors.gold),
+                icon: Icon(Icons.picture_as_pdf_rounded, color: AppColors.gold),
               ),
             IconButton(
               tooltip: 'تحديث البيانات',
@@ -214,14 +231,18 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
           ],
         ),
         bottomNavigationBar:
-            (_loading || _error != null || _quotation == null)
-                ? null
-                : _buildStickyBottomBar(),
+            (_loading ||
+                _error != null ||
+                _quotation == null ||
+                !((_can('canConvert') && !_converted) ||
+                    (_converted && _can('canViewSalePrices'))))
+            ? null
+            : _buildStickyBottomBar(),
         body: _loading
             ? const AppLoading()
             : _error != null
-                ? _errorState()
-                : _body(),
+            ? _errorState()
+            : _body(),
       ),
     );
   }
@@ -238,7 +259,12 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
           color: AppColors.gold,
           onRefresh: _load,
           child: ListView(
-            padding: EdgeInsets.fromLTRB(AppSpacing.page, AppSpacing.page, AppSpacing.page, 40),
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.page,
+              AppSpacing.page,
+              40,
+            ),
             children: <Widget>[
               _hero(q),
               const SizedBox(height: 14),
@@ -281,7 +307,9 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
               child: Center(
                 child: Container(
                   padding: EdgeInsets.symmetric(
-                      horizontal: AppSpacing.xl, vertical: AppSpacing.xl),
+                    horizontal: AppSpacing.xl,
+                    vertical: AppSpacing.xl,
+                  ),
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.surface,
                     borderRadius: AppRadius.all(AppRadius.xxl),
@@ -351,11 +379,15 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.08),
                   borderRadius: AppRadius.all(AppRadius.md),
-                  border:
-                      Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                  ),
                 ),
-                child: Icon(Icons.description_rounded,
-                    color: AppColors.gold, size: 24),
+                child: Icon(
+                  Icons.description_rounded,
+                  color: AppColors.gold,
+                  size: 24,
+                ),
               ),
               SizedBox(width: AppSpacing.md),
               Expanded(
@@ -364,8 +396,6 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                   children: <Widget>[
                     Text(
                       '${q['ReferenceNumber'] ?? 'عرض السعر'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 17,
@@ -375,8 +405,6 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                     SizedBox(height: 2),
                     Text(
                       client,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.85),
                         fontSize: 12.5,
@@ -384,13 +412,8 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                       ),
                     ),
                     Text(
-                      date == null
-                          ? ''
-                          : 'تاريخ الإصدار: ${DateFormat('yyyy/MM/dd').format(date.toLocal())}',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 10.5,
-                      ),
+                      date == null ? '' : 'تاريخ الإصدار: ${_arabicDate(date)}',
+                      style: TextStyle(color: Colors.white70, fontSize: 11),
                     ),
                   ],
                 ),
@@ -417,9 +440,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                 child: _heroInfoPill(
                   Icons.event_available_rounded,
                   'صالح حتى',
-                  valid == null
-                      ? 'مفتوح'
-                      : DateFormat('yyyy/MM/dd').format(valid.toLocal()),
+                  valid == null ? 'مفتوح' : _arabicDate(valid),
                 ),
               ),
             ],
@@ -428,27 +449,35 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
             SizedBox(height: AppSpacing.lg),
             Container(
               padding: EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md, vertical: AppSpacing.md),
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.md,
+              ),
               decoration: BoxDecoration(
                 color: AppColors.gold.withValues(alpha: 0.14),
                 borderRadius: AppRadius.all(AppRadius.md),
                 border: Border.all(
-                    color: AppColors.gold.withValues(alpha: 0.4)),
+                  color: AppColors.gold.withValues(alpha: 0.4),
+                ),
               ),
               child: Row(
                 children: <Widget>[
-                  Icon(Icons.account_balance_wallet_rounded,
-                      color: AppColors.gold, size: 18),
+                  Icon(
+                    Icons.account_balance_wallet_rounded,
+                    color: AppColors.gold,
+                    size: 18,
+                  ),
                   SizedBox(width: AppSpacing.sm),
-                  Text(
-                    'الإجمالي النهائي للعرض',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
+                  Expanded(
+                    child: Text(
+                      'الإجمالي النهائي للعرض',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                  Spacer(),
+                  SizedBox(width: AppSpacing.sm),
                   AmountText(
                     value: '${_money(q['GrandTotal'])} ج.م',
                     size: 20,
@@ -471,7 +500,9 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
   }) {
     return Container(
       padding: EdgeInsets.symmetric(
-          vertical: AppSpacing.sm + 2, horizontal: AppSpacing.sm),
+        vertical: AppSpacing.sm + 2,
+        horizontal: AppSpacing.sm,
+      ),
       decoration: BoxDecoration(
         color: highlight
             ? AppColors.gold.withValues(alpha: 0.18)
@@ -489,14 +520,13 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
           SizedBox(height: AppSpacing.xs),
           Text(
             label,
-            style: TextStyle(color: Colors.white60, fontSize: 9),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white60, fontSize: 11),
           ),
           SizedBox(height: 2),
           Text(
             value,
             textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: highlight ? AppColors.gold : Colors.white,
               fontSize: 11.5,
@@ -604,21 +634,35 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                   children: <Widget>[
                     Text(
                       '${q['PartyName'] ?? 'عميل غير محدد'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w900,
                         fontSize: 15,
                       ),
                     ),
                     if (phone.isNotEmpty)
-                      Text(
-                        phone,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 11.5,
-                        ),
+                      Row(
+                        children: <Widget>[
+                          Icon(
+                            Icons.phone_rounded,
+                            size: 14,
+                            color: AppColors.goldDark,
+                          ),
+                          SizedBox(width: AppSpacing.xs),
+                          Flexible(
+                            child: Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Text(
+                                phone,
+                                textAlign: TextAlign.right,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                   ],
                 ),
@@ -626,7 +670,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
               if (phone.isNotEmpty) ...<Widget>[
                 AppIconChip(
                   icon: Icons.call_rounded,
-                  color: AppColors.info,
+                  color: AppColors.goldDark,
                   tooltip: 'اتصال هاتفي',
                   onTap: () => _call(phone),
                 ),
@@ -643,16 +687,24 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
             children: <Widget>[
-              _chip(Icons.warehouse_rounded,
-                  'المخزن: ${q['WarehouseName'] ?? 'غير محدد'}'),
-              _chip(Icons.support_agent_rounded,
-                  'المسئول: ${q['EmpName'] ?? 'غير محدد'}'),
+              _chip(
+                Icons.warehouse_rounded,
+                'المخزن: ${q['WarehouseName'] ?? 'غير محدد'}',
+              ),
+              _chip(
+                Icons.support_agent_rounded,
+                'المسئول: ${q['EmpName'] ?? 'غير محدد'}',
+              ),
               if (_int(q['OpportunityID']) > 0)
-                _chip(Icons.track_changes_rounded,
-                    'فرصة بيع #${q['OpportunityID']}'),
+                _chip(
+                  Icons.track_changes_rounded,
+                  'فرصة بيع #${q['OpportunityID']}',
+                ),
               if ('${q['CreatedBy'] ?? ''}'.trim().isNotEmpty)
-                _chip(Icons.person_outline_rounded,
-                    'بواسطة: ${q['CreatedBy']}'),
+                _chip(
+                  Icons.person_outline_rounded,
+                  'بواسطة: ${q['CreatedBy']}',
+                ),
             ],
           ),
         ],
@@ -707,8 +759,9 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
     return Container(
       padding: EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest
-            .withValues(alpha: 0.45),
+        color: theme.colorScheme.surfaceContainerHighest.withValues(
+          alpha: 0.45,
+        ),
         borderRadius: AppRadius.all(AppRadius.lg),
         border: Border.all(
           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
@@ -730,8 +783,9 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                       color: theme.colorScheme.surface,
                       borderRadius: AppRadius.all(AppRadius.sm),
                       border: Border.all(
-                        color: theme.colorScheme.outlineVariant
-                            .withValues(alpha: 0.45),
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: 0.45,
+                        ),
                       ),
                     ),
                     child: imageId > 0
@@ -752,8 +806,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                     top: 0,
                     right: 0,
                     child: Container(
-                      padding: EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
+                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
                         color: AppColors.navy,
                         borderRadius: BorderRadius.only(
@@ -765,7 +818,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                         '${index + 1}',
                         style: TextStyle(
                           color: AppColors.gold,
-                          fontSize: 10,
+                          fontSize: 11,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
@@ -780,8 +833,6 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                   children: <Widget>[
                     Text(
                       '${item['ProductName'] ?? ''}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w900,
@@ -793,15 +844,16 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                       runSpacing: AppSpacing.xs,
                       children: <Widget>[
                         StatusBadge(
-                          label:
-                              _tierLabel('${item['PricingTier'] ?? 'Premium'}'),
+                          label: _tierLabel(
+                            '${item['PricingTier'] ?? 'Premium'}',
+                          ),
                           color: AppColors.navy,
                           small: true,
                         ),
                         if (altName.isNotEmpty)
                           StatusBadge(
                             label: 'بديل: $altName',
-                            color: AppColors.success,
+                            color: AppColors.goldDark,
                             small: true,
                           ),
                       ],
@@ -810,11 +862,9 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                       SizedBox(height: AppSpacing.xs),
                       Text(
                         desc,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
-                          fontSize: 10.5,
+                          fontSize: 11,
                         ),
                       ),
                     ],
@@ -826,23 +876,32 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
           SizedBox(height: AppSpacing.sm + 2),
           Container(
             padding: EdgeInsets.symmetric(
-                horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
+            ),
             decoration: BoxDecoration(
               color: theme.colorScheme.surface,
               borderRadius: AppRadius.all(AppRadius.sm),
               border: Border.all(
-                color:
-                    theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
               ),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
               children: <Widget>[
-                Row(
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
                   children: <Widget>[
-                    Icon(Icons.layers_outlined,
-                        size: 15, color: AppColors.goldDark),
-                    SizedBox(width: AppSpacing.xs),
+                    Icon(
+                      Icons.layers_outlined,
+                      size: 15,
+                      color: AppColors.goldDark,
+                    ),
                     Text(
                       'الكمية: ${_money(quantity)}',
                       style: TextStyle(
@@ -851,8 +910,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    if (!_masked) ...<Widget>[
-                      SizedBox(width: AppSpacing.sm + 2),
+                    if (!_masked)
                       Text(
                         '× ${_money(price)} ج',
                         style: TextStyle(
@@ -861,7 +919,6 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ],
                   ],
                 ),
                 if (!_masked)
@@ -874,7 +931,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                   AmountText(
                     value: 'التكلفة: ${_money(cost)} ج.م',
                     size: 12,
-                    color: AppColors.warning,
+                    color: AppColors.goldDark,
                   ),
               ],
             ),
@@ -916,16 +973,18 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
               borderRadius: AppRadius.all(AppRadius.md),
             ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
-                Text(
-                  'الإجمالي النهائي للعرض',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.bold,
+                Expanded(
+                  child: Text(
+                    'الإجمالي النهائي للعرض',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
+                SizedBox(width: AppSpacing.sm),
                 AmountText(
                   value: '${_money(q['GrandTotal'])} ج.م',
                   size: 18,
@@ -941,7 +1000,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
               _items.fold<double>(0, (sum, item) {
                 return sum + _num(item['UnitCost']) * _num(item['Quantity']);
               }),
-              color: AppColors.warning,
+              color: AppColors.goldDark,
             ),
           ],
         ],
@@ -978,7 +1037,6 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
 
   // 5️⃣ مركز الإجراءات والتحكم الإداري (Actions Hub)
   Widget _actionsHubCard() {
-    final q = _quotation!;
     final buttons = <Widget>[];
 
     void addButton(Widget button) {
@@ -989,85 +1047,79 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
     }
 
     if (_can('canEdit') && !_converted) {
-      addButton(AppButton(
-        label: 'تعديل البيانات',
-        icon: Icons.edit_rounded,
-        color: AppColors.info,
-        onTap: () {
-          if (!_busy) _edit();
-        },
-      ));
+      addButton(
+        AppButton(
+          label: 'تعديل البيانات',
+          icon: Icons.edit_rounded,
+          color: AppColors.goldDark,
+          onTap: () {
+            if (!_busy) _edit();
+          },
+        ),
+      );
     }
     if (_can('canEdit') && !_converted) {
-      addButton(AppButton(
-        label: 'تغيير الحالة',
-        icon: Icons.flag_rounded,
-        color: AppColors.navy,
-        onTap: () {
-          if (!_busy) _changeStatus();
-        },
-      ));
+      addButton(
+        AppButton(
+          label: 'تغيير الحالة',
+          icon: Icons.flag_rounded,
+          color: AppColors.navy,
+          onTap: () {
+            if (!_busy) _changeStatus();
+          },
+        ),
+      );
     }
     if (!_masked && !_converted) {
-      addButton(AppButton(
-        label: 'طلب تسعير مصنع',
-        icon: Icons.engineering_rounded,
-        color: AppColors.navyLight,
-        onTap: () {
-          if (!_busy) _requestPricing();
-        },
-      ));
+      addButton(
+        AppButton(
+          label: 'طلب تسعير مصنع',
+          icon: Icons.engineering_rounded,
+          color: AppColors.navyLight,
+          onTap: () {
+            if (!_busy) _requestPricing();
+          },
+        ),
+      );
     }
     if (_can('canEdit') && !_converted && !_masked) {
-      addButton(AppButton(
-        label: 'طلب موافقة خصم',
-        icon: Icons.discount_rounded,
-        color: AppColors.warning,
-        onTap: () {
-          if (!_busy) _requestDiscount();
-        },
-      ));
+      addButton(
+        AppButton(
+          label: 'طلب موافقة خصم',
+          icon: Icons.discount_rounded,
+          color: AppColors.navyLight,
+          onTap: () {
+            if (!_busy) _requestDiscount();
+          },
+        ),
+      );
     }
     if (_can('canEditCost') && !_converted) {
-      addButton(AppButton(
-        label: 'تحديث التكاليف',
-        icon: Icons.precision_manufacturing_rounded,
-        color: AppColors.goldDark,
-        onTap: () {
-          if (!_busy) _editCosts();
-        },
-      ));
-    }
-    if (_converted && _can('canViewSalePrices')) {
-      addButton(AppButton(
-        label: 'عرض الفاتورة المصدرة',
-        icon: Icons.receipt_long_rounded,
-        color: AppColors.success,
-        onTap: () {
-          if (_busy) return;
-          Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => InvoiceDetailsScreen(
-                transactionId: _int(q['InvoiceID']),
-                username: widget.username,
-                invoiceType: 'Sale',
-              ),
-            ),
-          );
-        },
-      ));
+      addButton(
+        AppButton(
+          label: 'تحديث التكاليف',
+          icon: Icons.precision_manufacturing_rounded,
+          color: AppColors.navy,
+          onTap: () {
+            if (!_busy) _editCosts();
+          },
+        ),
+      );
     }
     if (_can('canDelete') && !_converted) {
-      addButton(AppButton(
-        label: 'حذف العرض',
-        icon: Icons.delete_outline_rounded,
-        color: AppColors.error,
-        onTap: () {
-          if (!_busy) _delete();
-        },
-      ));
+      addButton(
+        AppButton(
+          label: 'حذف العرض',
+          icon: Icons.delete_outline_rounded,
+          color: AppColors.error,
+          onTap: () {
+            if (!_busy) _delete();
+          },
+        ),
+      );
     }
+
+    if (buttons.isEmpty) return const SizedBox.shrink();
 
     return AppCard(
       padding: EdgeInsets.all(AppSpacing.lg),
@@ -1093,7 +1145,11 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
     final theme = Theme.of(context);
     return Container(
       padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg, AppSpacing.sm + 2, AppSpacing.lg, AppSpacing.md),
+        AppSpacing.lg,
+        AppSpacing.sm + 2,
+        AppSpacing.lg,
+        AppSpacing.md,
+      ),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         boxShadow: <BoxShadow>[
@@ -1108,22 +1164,8 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
         top: false,
         child: Row(
           children: <Widget>[
-            if (!_masked) ...<Widget>[
-              Expanded(
-                child: AppButton(
-                  label: 'PDF ومشاركة',
-                  icon: Icons.picture_as_pdf_rounded,
-                  color: AppColors.info,
-                  onTap: () {
-                    if (!_busy) _share();
-                  },
-                ),
-              ),
-              SizedBox(width: AppSpacing.sm + 2),
-            ],
             if (_can('canConvert') && !_converted)
               Expanded(
-                flex: 2,
                 child: GoldButton(
                   label: 'تحويل لفاتورة مبيعات',
                   icon: Icons.assignment_turned_in_rounded,
@@ -1132,7 +1174,6 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
               )
             else if (_converted && _can('canViewSalePrices'))
               Expanded(
-                flex: 2,
                 child: PrimaryButton(
                   label: 'فتح الفاتورة المرتبطة',
                   icon: Icons.receipt_long_rounded,
@@ -1165,17 +1206,19 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
       padding: EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: <Widget>[
-          Text(
-            label,
-            style: TextStyle(
-              color: strong
-                  ? theme.colorScheme.onSurface
-                  : theme.colorScheme.onSurfaceVariant,
-              fontSize: strong ? 13 : 12,
-              fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: strong
+                    ? theme.colorScheme.onSurface
+                    : theme.colorScheme.onSurfaceVariant,
+                fontSize: strong ? 13 : 12,
+                fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
+              ),
             ),
           ),
-          Spacer(),
+          SizedBox(width: AppSpacing.sm),
           AmountText(
             value: '${_money(value)} ج.م',
             color: color ?? theme.colorScheme.onSurface,
@@ -1190,11 +1233,11 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
   Widget _chip(IconData icon, String text) {
     final theme = Theme.of(context);
     return Container(
-      padding: EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm + 2, vertical: 6),
+      padding: EdgeInsets.symmetric(horizontal: AppSpacing.sm + 2, vertical: 6),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest
-            .withValues(alpha: 0.45),
+        color: theme.colorScheme.surfaceContainerHighest.withValues(
+          alpha: 0.45,
+        ),
         borderRadius: AppRadius.all(AppRadius.sm),
         border: Border.all(
           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
@@ -1205,12 +1248,14 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
         children: <Widget>[
           Icon(icon, size: 14, color: AppColors.goldDark),
           SizedBox(width: 5),
-          Text(
-            text,
-            style: TextStyle(
-              color: theme.colorScheme.onSurfaceVariant,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -1250,9 +1295,13 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
   }
 
   Future<void> _changeStatus() async {
-    final allowed = <String>['Draft', 'Sent', 'Accepted', 'Rejected', 'Expired']
-        .where((String value) => value != _status)
-        .toList();
+    final allowed = <String>[
+      'Draft',
+      'Sent',
+      'Accepted',
+      'Rejected',
+      'Expired',
+    ].where((String value) => value != _status).toList();
     String? selected;
     String reasonText = '';
     final confirmed = await showDialog<bool>(
@@ -1263,9 +1312,12 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
           builder: (BuildContext context, StateSetter setDialogState) {
             return AlertDialog(
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20)),
-              title: Text('تغيير حالة العرض',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: Text(
+                'تغيير حالة العرض',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
@@ -1280,8 +1332,9 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                     }).toList(),
                     onChanged: (String? value) =>
                         setDialogState(() => selected = value),
-                    decoration:
-                        const InputDecoration(labelText: 'الحالة الجديدة'),
+                    decoration: const InputDecoration(
+                      labelText: 'الحالة الجديدة',
+                    ),
                   ),
                   if (selected == 'Rejected') ...<Widget>[
                     const SizedBox(height: 12),
@@ -1296,13 +1349,13 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
               actions: <Widget>[
                 TextButton(
                   onPressed: () => Navigator.pop(dialogContext, false),
-                  child: Text('إلغاء', style: GoogleFonts.cairo()),
+                  child: Text('إلغاء', style: TextStyle()),
                 ),
                 FilledButton(
                   onPressed: selected == null
                       ? null
                       : () => Navigator.pop(dialogContext, true),
-                  child: Text('حفظ', style: GoogleFonts.cairo()),
+                  child: Text('حفظ', style: TextStyle()),
                 ),
               ],
             );
@@ -1341,17 +1394,19 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
     }
     if (!mounted) return;
     int warehouseIdOf(Map<String, dynamic> warehouse) => _int(
-          warehouse['WarehouseID'] ??
-              warehouse['WarehouseId'] ??
-              warehouse['warehouseId'] ??
-              warehouse['Id'] ??
-              warehouse['id'],
-        );
+      warehouse['WarehouseID'] ??
+          warehouse['WarehouseId'] ??
+          warehouse['warehouseId'] ??
+          warehouse['Id'] ??
+          warehouse['id'],
+    );
     String warehouseNameOf(Map<String, dynamic> warehouse) {
-      final name = '${warehouse['WarehouseName'] ?? warehouse['WarehouseNameAr'] ?? warehouse['Name'] ?? warehouse['name'] ?? ''}'
-          .trim();
+      final name =
+          '${warehouse['WarehouseName'] ?? warehouse['WarehouseNameAr'] ?? warehouse['Name'] ?? warehouse['name'] ?? ''}'
+              .trim();
       return name.isEmpty ? 'مخزن ${warehouseIdOf(warehouse)}' : name;
     }
+
     if (warehouseId != null &&
         !warehouses.any((w) => warehouseIdOf(w) == warehouseId)) {
       warehouses = <Map<String, dynamic>>[
@@ -1381,8 +1436,10 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
         child: StatefulBuilder(
           builder: (BuildContext context, StateSetter setDialogState) {
             final selectedTotal = advances
-                .where((advance) =>
-                    selectedAdvanceIds.contains(_int(advance['ChargeID'])))
+                .where(
+                  (advance) =>
+                      selectedAdvanceIds.contains(_int(advance['ChargeID'])),
+                )
                 .fold<double>(
                   0,
                   (double sum, Map<String, dynamic> advance) =>
@@ -1425,17 +1482,16 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                         iconColor: AppColors.classicGold(_isDark),
                         textColor: AppColors.classicText(_isDark),
                         leading: const Icon(Icons.calendar_month_rounded),
-                        title: Text('تاريخ الفاتورة',
-                            style: const TextStyle()),
-                        subtitle:
-                            Text(DateFormat('yyyy/MM/dd').format(invoiceDate)),
+                        title: Text('تاريخ الفاتورة', style: const TextStyle()),
+                        subtitle: Text(_arabicDate(invoiceDate)),
                         onTap: () async {
                           final selected = await showDatePicker(
                             context: context,
                             initialDate: invoiceDate,
                             firstDate: DateTime(2020),
-                            lastDate:
-                                DateTime.now().add(const Duration(days: 365)),
+                            lastDate: DateTime.now().add(
+                              const Duration(days: 365),
+                            ),
                           );
                           if (selected != null) {
                             setDialogState(() {
@@ -1456,28 +1512,31 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                         iconColor: AppColors.classicGold(_isDark),
                         textColor: AppColors.classicText(_isDark),
                         leading: const Icon(Icons.local_shipping_rounded),
-                        title: Text('تاريخ التسليم (اختياري)',
-                            style: const TextStyle()),
+                        title: Text(
+                          'تاريخ التسليم (اختياري)',
+                          style: const TextStyle(),
+                        ),
                         subtitle: Text(
                           deliveryDate == null
                               ? 'بدون تاريخ تسليم محدد'
-                              : DateFormat('yyyy/MM/dd').format(deliveryDate!),
+                              : _arabicDate(deliveryDate!),
                         ),
                         trailing: deliveryDate == null
                             ? null
                             : IconButton(
                                 tooltip: 'مسح تاريخ التسليم',
                                 icon: const Icon(Icons.close_rounded),
-                                onPressed: () => setDialogState(
-                                    () => deliveryDate = null),
+                                onPressed: () =>
+                                    setDialogState(() => deliveryDate = null),
                               ),
                         onTap: () async {
                           final selected = await showDatePicker(
                             context: context,
                             initialDate: deliveryDate ?? invoiceDate,
                             firstDate: invoiceDate,
-                            lastDate: DateTime.now()
-                                .add(const Duration(days: 365 * 3)),
+                            lastDate: DateTime.now().add(
+                              const Duration(days: 365 * 3),
+                            ),
                           );
                           if (selected != null) {
                             setDialogState(() => deliveryDate = selected);
@@ -1495,8 +1554,10 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                       ),
                       const SizedBox(height: 6),
                       DropdownButtonFormField<int>(
-                        value: warehouses.any(
-                                (w) => warehouseIdOf(w) == warehouseId)
+                        value:
+                            warehouses.any(
+                              (w) => warehouseIdOf(w) == warehouseId,
+                            )
                             ? warehouseId
                             : null,
                         isExpanded: true,
@@ -1520,22 +1581,19 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                             vertical: 12,
                           ),
                           border: OutlineInputBorder(
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.sm),
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
                             borderSide: BorderSide(
                               color: AppColors.classicBorder(_isDark),
                             ),
                           ),
                           enabledBorder: OutlineInputBorder(
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.sm),
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
                             borderSide: BorderSide(
                               color: AppColors.classicBorder(_isDark),
                             ),
                           ),
                           focusedBorder: OutlineInputBorder(
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.sm),
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
                             borderSide: BorderSide(
                               color: AppColors.classicGold(_isDark),
                               width: 1.4,
@@ -1615,16 +1673,12 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                                 color: AppColors.classicText2(_isDark),
                               ),
                             ),
-                            secondary: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                '${_money(advance['ChargeAmount'])} ج',
-                                maxLines: 1,
-                                style: TextStyle(
-                                  color: AppColors.classicSuccess(_isDark),
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12,
-                                ),
+                            secondary: Text(
+                              '${_money(advance['ChargeAmount'])} ج',
+                              style: TextStyle(
+                                color: AppColors.classicSuccess(_isDark),
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
                               ),
                             ),
                             onChanged: (bool? value) {
@@ -1642,7 +1696,8 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: AppColors.classicSuccess(_isDark).withValues(alpha: 0.10),
+                            color: AppColors.classicSuccess(_isDark)
+                                .withValues(alpha: 0.10),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
@@ -1674,8 +1729,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                   ),
                   onPressed: () => Navigator.pop(dialogContext, true),
                   icon: const Icon(Icons.assignment_turned_in_rounded),
-                  label: Text('تنفيذ التحويل',
-                      style: const TextStyle()),
+                  label: Text('تنفيذ التحويل', style: const TextStyle()),
                 ),
               ],
             );
@@ -1695,7 +1749,8 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
         selectedAdvanceChargeIds: selectedAdvanceIds.toList(),
       );
       final data = _map(result['data']);
-      shouldGoToPayments = goToPayments ||
+      shouldGoToPayments =
+          goToPayments ||
           result['goToPayments'] == true ||
           data['goToPayments'] == true;
       _message('${result['message'] ?? 'تم التحويل بنجاح'}');
@@ -1721,23 +1776,23 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
       builder: (BuildContext dialogContext) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Text('حذف عرض السعر',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
-          content: Text(
-            'هل تريد حذف عرض السعر نهائياً؟',
-            style: GoogleFonts.cairo(),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
           ),
+          title: Text(
+            'حذف عرض السعر',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          content: Text('هل تريد حذف عرض السعر نهائياً؟', style: TextStyle()),
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text('إلغاء', style: GoogleFonts.cairo()),
+              child: Text('إلغاء', style: TextStyle()),
             ),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: AppColors.error),
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text('حذف', style: GoogleFonts.cairo()),
+              child: Text('حذف', style: TextStyle()),
             ),
           ],
         ),
@@ -1758,10 +1813,13 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
       builder: (BuildContext dialogContext) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Text('طلب تسعير من المصنع',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Text(
+            'طلب تسعير من المصنع',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
           content: TextField(
             maxLines: 3,
             onChanged: (v) => noteText = v,
@@ -1770,11 +1828,11 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text('إلغاء', style: GoogleFonts.cairo()),
+              child: Text('إلغاء', style: TextStyle()),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text('إرسال', style: GoogleFonts.cairo()),
+              child: Text('إرسال', style: TextStyle()),
             ),
           ],
         ),
@@ -1799,19 +1857,21 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
       builder: (BuildContext dialogContext) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           title: Text(
             'طلب خصم على عرض السعر',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.w800),
+            style: TextStyle(fontWeight: FontWeight.w800),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               TextField(
                 onChanged: (v) => amountText = v,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 inputFormatters: <TextInputFormatter>[
                   FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                 ],
@@ -1831,7 +1891,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text('إلغاء', style: GoogleFonts.cairo()),
+              child: Text('إلغاء', style: TextStyle()),
             ),
             FilledButton.icon(
               onPressed: () {
@@ -1844,7 +1904,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                 Navigator.pop(dialogContext, true);
               },
               icon: const Icon(Icons.send_rounded),
-              label: Text('إرسال الطلب', style: GoogleFonts.cairo()),
+              label: Text('إرسال الطلب', style: TextStyle()),
             ),
           ],
         ),
@@ -1880,14 +1940,15 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
             decoration: BoxDecoration(
               color: _cardColor,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(24)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
             ),
             child: Column(
               children: <Widget>[
                 Text(
                   'تحديث تكلفة الأصناف',
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                     color: _textColor,
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
@@ -1905,11 +1966,12 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                         initialValue: costValues[detailId],
                         onChanged: (v) => costValues[detailId] = v,
                         keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
+                          decimal: true,
+                        ),
                         inputFormatters: <TextInputFormatter>[
                           FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                         ],
-                        style: GoogleFonts.cairo(color: _textColor),
+                        style: TextStyle(color: _textColor),
                         decoration: InputDecoration(
                           labelText:
                               '${item['ProductName']} — ${_tierLabel('${item['PricingTier']}')}',
@@ -1929,7 +1991,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                   child: FilledButton.icon(
                     onPressed: () => Navigator.pop(sheetContext, true),
                     icon: const Icon(Icons.save_rounded),
-                    label: Text('حفظ التكاليف', style: GoogleFonts.cairo()),
+                    label: Text('حفظ التكاليف', style: TextStyle()),
                   ),
                 ),
               ],
@@ -1950,8 +2012,10 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
         }
       });
       await _run(() async {
-        final result =
-            await _service.saveCosts(id: widget.quotationId, updates: updates);
+        final result = await _service.saveCosts(
+          id: widget.quotationId,
+          updates: updates,
+        );
         _message('${result['message'] ?? 'تم حفظ التكاليف'}');
         await _load();
       });
@@ -1979,9 +2043,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
         ShareParams(
           subject: title,
           text: text,
-          files: <XFile>[
-            XFile(file.path, mimeType: 'application/pdf'),
-          ],
+          files: <XFile>[XFile(file.path, mimeType: 'application/pdf')],
           fileNameOverrides: <String>[file.uri.pathSegments.last],
         ),
       );
@@ -1996,8 +2058,9 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
     final quote = _quotation!;
     final regularData = await rootBundle.load('assets/fonts/Cairo-Regular.ttf');
     final boldData = await rootBundle.load('assets/fonts/Cairo-Bold.ttf');
-    final backgroundData =
-        await rootBundle.load('assets/images/design-background.png');
+    final backgroundData = await rootBundle.load(
+      'assets/images/design-background.png',
+    );
     final regular = pw.Font.ttf(regularData);
     final bold = pw.Font.ttf(boldData);
     final background = pw.MemoryImage(backgroundData.buffer.asUint8List());
@@ -2061,9 +2124,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
     final reference = _safeFilePart(
       '${quote['ReferenceNumber'] ?? 'QT-${widget.quotationId}'}',
     );
-    final file = File(
-      '${directory.path}/عرض_سعر_${customer}_$reference.pdf',
-    );
+    final file = File('${directory.path}/عرض_سعر_${customer}_$reference.pdf');
     await file.writeAsBytes(await document.save(), flush: true);
     return file;
   }
@@ -2079,7 +2140,8 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
       try {
         final response = await http.get(
           Uri.parse('$baseUrl/api/product-image-by-id/$imageId'),
-         headers: SessionService.instance.authHeaders,);
+          headers: SessionService.instance.authHeaders,
+        );
         if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
           result[productId] = pw.MemoryImage(response.bodyBytes);
         }
@@ -2104,9 +2166,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
       build: (_) => pw.Stack(
         children: <pw.Widget>[
-          pw.Positioned.fill(
-            child: pw.Image(background, fit: pw.BoxFit.cover),
-          ),
+          pw.Positioned.fill(child: pw.Image(background, fit: pw.BoxFit.cover)),
           if (pageIndex == 0)
             pw.Positioned(
               top: 14 * PdfPageFormat.mm,
@@ -2248,9 +2308,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
       padding: const pw.EdgeInsets.all(10),
       decoration: pw.BoxDecoration(
         color: const PdfColor.fromInt(0xFFFAF6E8),
-        border: pw.Border.all(
-          color: const PdfColor.fromInt(0x55D4AF37),
-        ),
+        border: pw.Border.all(color: const PdfColor.fromInt(0x55D4AF37)),
         borderRadius: pw.BorderRadius.circular(8),
       ),
       child: pw.Column(
@@ -2421,10 +2479,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                 style: pw.TextStyle(font: regular),
               ),
             ),
-            ...List<pw.Widget>.generate(
-              5,
-              (_) => pw.SizedBox(),
-            ),
+            ...List<pw.Widget>.generate(5, (_) => pw.SizedBox()),
           ],
         ),
       );
@@ -2450,11 +2505,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
       alignment: pw.Alignment.center,
       child: pw.Text(
         text,
-        style: pw.TextStyle(
-          font: bold,
-          fontSize: 8,
-          color: PdfColors.white,
-        ),
+        style: pw.TextStyle(font: bold, fontSize: 8, color: PdfColors.white),
       ),
     );
   }
@@ -2492,9 +2543,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
       build: (_) => pw.Stack(
         children: <pw.Widget>[
-          pw.Positioned.fill(
-            child: pw.Image(background, fit: pw.BoxFit.cover),
-          ),
+          pw.Positioned.fill(child: pw.Image(background, fit: pw.BoxFit.cover)),
           pw.Positioned(
             top: 42 * PdfPageFormat.mm,
             bottom: 38 * PdfPageFormat.mm,
@@ -2682,8 +2731,9 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
     required pw.Font bold,
   }) {
     final validUntil = _pdfDate(quote['ValidUntil']);
-    final validityText =
-        validUntil == '-' ? '15 يوم من تاريخ الإصدار' : validUntil;
+    final validityText = validUntil == '-'
+        ? '15 يوم من تاريخ الإصدار'
+        : validUntil;
     final rightSections = <({String title, List<String> lines})>[
       (
         title: 'أولًا: صلاحية العرض واعتماده',
@@ -2753,9 +2803,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
       build: (_) => pw.Stack(
         children: <pw.Widget>[
-          pw.Positioned.fill(
-            child: pw.Image(background, fit: pw.BoxFit.cover),
-          ),
+          pw.Positioned.fill(child: pw.Image(background, fit: pw.BoxFit.cover)),
           pw.Positioned(
             top: 14 * PdfPageFormat.mm,
             left: 14 * PdfPageFormat.mm,
@@ -2832,21 +2880,11 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
                   pw.Row(
                     children: <pw.Widget>[
                       pw.Expanded(
-                        child: _signatureBox(
-                          'توقيع العميل',
-                          '',
-                          regular,
-                          bold,
-                        ),
+                        child: _signatureBox('توقيع العميل', '', regular, bold),
                       ),
                       pw.SizedBox(width: 50),
                       pw.Expanded(
-                        child: _signatureBox(
-                          'توقيع الشركة',
-                          '',
-                          regular,
-                          bold,
-                        ),
+                        child: _signatureBox('توقيع الشركة', '', regular, bold),
                       ),
                     ],
                   ),
@@ -2871,10 +2909,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: <pw.Widget>[
           pw.Container(
-            padding: const pw.EdgeInsets.symmetric(
-              horizontal: 6,
-              vertical: 3,
-            ),
+            padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
             decoration: const pw.BoxDecoration(
               color: PdfColor.fromInt(0xFFFAF6E8),
               border: pw.Border(
@@ -2956,9 +2991,13 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
       child: pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: <pw.Widget>[
-          pw.Text(label,
-              style: pw.TextStyle(
-                  font: strong ? bold : regular, fontSize: strong ? 11 : 9)),
+          pw.Text(
+            label,
+            style: pw.TextStyle(
+              font: strong ? bold : regular,
+              fontSize: strong ? 11 : 9,
+            ),
+          ),
           pw.Text(
             '${_money(value)} ج.م',
             style: pw.TextStyle(
@@ -2991,6 +3030,11 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
 
   void _message(String text, {bool error = false}) {
     if (!mounted) return;
-    AppSnackbar.show(context, text, type: AppSnackbar.typeFor(error ? AppColors.error : AppColors.success), backgroundColor: error ? AppColors.error : AppColors.success);
+    AppSnackbar.show(
+      context,
+      text,
+      type: AppSnackbar.typeFor(error ? AppColors.error : AppColors.success),
+      backgroundColor: error ? AppColors.error : AppColors.success,
+    );
   }
 }
