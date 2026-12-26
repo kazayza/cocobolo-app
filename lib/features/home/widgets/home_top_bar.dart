@@ -131,7 +131,7 @@ class HomeTopBar extends StatelessWidget {
               initial: displayName.isNotEmpty
                   ? displayName.substring(0, 1).toUpperCase()
                   : 'U',
-              size: 52,
+              size: 64,
               circle: true,
               goldRing: true,
             ),
