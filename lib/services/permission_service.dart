@@ -745,6 +745,11 @@ class PermissionService {
   bool get canEditQuotationCost => isFactory && !isAdmin;
   bool get canViewQuotationSalePrices => !isQuotationCostOnlyViewer;
 
+  /// التسعير التجاري في عرض السعر: الأدمن ومدير الحسابات فقط —
+  /// مرآة بوابة الخادم حرفيًا (AccountManager بصيغتها الدقيقة،
+  /// لا AccountsManager)، والنسبة لا تصل لغيرهما من الخادم أصلًا.
+  bool get canCommercialPriceQuotation => isAdmin || isAccountManagerExact;
+
   bool get canViewJobOrders =>
       isAdmin ||
       isSalesManager ||

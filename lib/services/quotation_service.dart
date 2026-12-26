@@ -133,6 +133,18 @@ class QuotationService {
     return _map(_api.decode(response));
   }
 
+  /// التسعير التجاري: الأدمن ومدير الحسابات فقط (المنع من الخادم).
+  Future<Map<String, dynamic>> applyCommercialPricing({
+    required int id,
+    required double percent,
+  }) async {
+    final response = await _api.post(
+      '/api/quotations/$id/commercial-pricing',
+      body: <String, dynamic>{'percent': percent},
+    );
+    return _map(_api.decode(response));
+  }
+
   Future<Map<String, dynamic>> requestPricing({
     required int id,
     String? note,

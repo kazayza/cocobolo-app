@@ -993,6 +993,16 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
               ],
             ),
           ),
+          if (_can('canCommercialPricing') &&
+              _quotation?['CommercialPricingPercent'] != null) ...<Widget>[
+            SizedBox(height: AppSpacing.sm + 2),
+            _totalRow(
+              'نسبة التسعير التجاري',
+              _num(_quotation!['CommercialPricingPercent']),
+              color: AppColors.goldDark,
+              suffix: '%',
+            ),
+          ],
           if (_can('canViewCost')) ...<Widget>[
             SizedBox(height: AppSpacing.sm + 2),
             _totalRow(
@@ -1090,6 +1100,18 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
           color: AppColors.navyLight,
           onTap: () {
             if (!_busy) _requestDiscount();
+          },
+        ),
+      );
+    }
+    if (_can('canCommercialPricing') && !_converted) {
+      addButton(
+        AppButton(
+          label: 'تسعير تجاري',
+          icon: Icons.percent_rounded,
+          color: AppColors.goldDark,
+          onTap: () {
+            if (!_busy) _commercialPricing();
           },
         ),
       );
@@ -1200,6 +1222,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
     dynamic value, {
     Color? color,
     bool strong = false,
+    String suffix = 'ج.م',
   }) {
     final theme = Theme.of(context);
     return Padding(
@@ -1220,7 +1243,7 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
           ),
           SizedBox(width: AppSpacing.sm),
           AmountText(
-            value: '${_money(value)} ج.م',
+            value: '${_money(value)} $suffix',
             color: color ?? theme.colorScheme.onSurface,
             size: strong ? 15 : 13,
             weight: strong ? FontWeight.w900 : FontWeight.w800,
@@ -1803,6 +1826,261 @@ class _QuotationDetailsScreenState extends State<QuotationDetailsScreen> {
       await _service.delete(widget.quotationId);
       if (!mounted) return;
       Navigator.pop(context, true);
+    });
+  }
+
+  double _roundToNearest100(double value) =>
+      (value / 100).roundToDouble() * 100;
+
+  String _percentLabel(double percent) {
+    return percent == percent.roundToDouble()
+        ? '${percent.toInt()}%'
+        : '${_money(percent)}%';
+  }
+
+  // التسعير التجاري — للأدمن ومدير الحسابات فقط (الزر والنسبة
+  // يصلان من صلاحيات الخادم؛ غير المخوّل لا يراهما أصلًا).
+  // المعاينة مرآة حساب الخادم: تكلفة باقة/فئة كل منتج + النسبة،
+  // تقريب لأقرب 100 لسعر المنتج والإجمالي النهائي.
+  Future<void> _commercialPricing() async {
+    const presets = <double>[10, 15, 20, 25, 30, 35];
+    final currentPercent = _quotation?['CommercialPricingPercent'] == null
+        ? null
+        : _num(_quotation!['CommercialPricingPercent']);
+    final missingCost = _items
+        .where((item) => _num(item['UnitCost']) <= 0)
+        .map((item) => '${item['ProductName'] ?? ''}')
+        .toList();
+    double? selectedPreset = currentPercent != null &&
+            presets.contains(currentPercent)
+        ? currentPercent
+        : null;
+    final manualController = TextEditingController(
+      text: currentPercent != null && !presets.contains(currentPercent)
+          ? '${_money(currentPercent)}'
+          : '',
+    );
+
+    double? chosenPercent() {
+      final manual = double.tryParse(
+        manualController.text.replaceAll(',', '').trim(),
+      );
+      return manual ?? selectedPreset;
+    }
+
+    final percent = await showDialog<double>(
+      context: context,
+      builder: (BuildContext dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (BuildContext context, StateSetter setDialogState) {
+            final chosen = chosenPercent();
+            final chosenValue = chosen ?? 0;
+            final valid = chosen != null && chosen > 0 && chosen <= 35;
+            final previewTotal = valid
+                ? _roundToNearest100(
+                    _items.fold<double>(0, (sum, item) {
+                      final unitPrice = _roundToNearest100(
+                        _num(item['UnitCost']) * (1 + chosenValue / 100),
+                      );
+                      return sum + unitPrice * _num(item['Quantity']);
+                    }),
+                  )
+                : 0.0;
+            final discount = _num(_quotation?['DiscountAmount']);
+            final previewGrand = valid
+                ? _roundToNearest100(
+                    (previewTotal - discount)
+                        .clamp(0, double.infinity)
+                        .toDouble(),
+                  )
+                : 0.0;
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: Text(
+                'تسعير تجاري',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'سعر بيع كل منتج = تكلفة الباقة المختارة له + النسبة، '
+                      'مقربًا لأقرب 100. النسبة تظهر لك وحدك في شاشة العرض، '
+                      'ولا تظهر في جدول المنتجات ولا الطباعة.',
+                      style: TextStyle(fontSize: 12, height: 1.5),
+                    ),
+                    if (currentPercent != null) ...<Widget>[
+                      const SizedBox(height: 8),
+                      Text(
+                        'النسبة الحالية: ${_percentLabel(currentPercent)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.goldDark,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: <Widget>[
+                        for (final preset in presets)
+                          ChoiceChip(
+                            label: Text(_percentLabel(preset)),
+                            selected: selectedPreset == preset &&
+                                manualController.text.trim().isEmpty,
+                            onSelected: (_) => setDialogState(() {
+                              selectedPreset = preset;
+                              manualController.clear();
+                            }),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: manualController,
+                      onChanged: (_) => setDialogState(() {}),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: <TextInputFormatter>[
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                      ],
+                      decoration: const InputDecoration(
+                        labelText: 'أو نسبة يدوية (حتى 35%)',
+                        suffixText: '%',
+                      ),
+                    ),
+                    if (missingCost.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 12),
+                      Text(
+                        'لا توجد تكلفة مسجلة للباقة المختارة في: '
+                        '${missingCost.join('، ')} — حدّث التكلفة أولًا.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.error,
+                        ),
+                      ),
+                    ],
+                    if (valid && missingCost.isEmpty) ...<Widget>[
+                      const SizedBox(height: 14),
+                      Text(
+                        'معاينة الأسعار الجديدة',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      for (final item in _items)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 2,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: <Widget>[
+                              Text(
+                                '${item['ProductName'] ?? ''} '
+                                '(${_tierLabel('${item['PricingTier'] ?? 'Premium'}')})',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                'تكلفة ${_money(item['UnitCost'])} ج',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                              Icon(
+                                Icons.arrow_back_rounded,
+                                size: 14,
+                                color: AppColors.goldDark,
+                              ),
+                              Text(
+                                '${_money(_roundToNearest100(_num(item['UnitCost']) * (1 + chosenValue / 100)))} ج',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppColors.goldDark,
+                                ),
+                              ),
+                              Text(
+                                '× ${_money(item['Quantity'])}',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const Divider(height: 20),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 2,
+                        children: <Widget>[
+                          Text(
+                            'الإجمالي الجديد: ${_money(previewTotal)} ج.م',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          if (discount > 0)
+                            Text(
+                              'بعد الخصم الحالي: ${_money(previewGrand)} ج.م',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                        ],
+                      ),
+                      if (_status == 'Accepted') ...<Widget>[
+                        const SizedBox(height: 8),
+                        Text(
+                          'تنبيه: العرض مقبول، والتسعير سيعيده مسودة '
+                          'ويلغي قبول العميل السابق.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.error,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ],
+                ),
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: Text('إلغاء', style: TextStyle()),
+                ),
+                FilledButton.icon(
+                  onPressed: valid && missingCost.isEmpty
+                      ? () => Navigator.pop(dialogContext, chosen)
+                      : null,
+                  icon: const Icon(Icons.percent_rounded),
+                  label: Text('تطبيق التسعير', style: TextStyle()),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    manualController.dispose();
+    if (percent == null) return;
+    await _run(() async {
+      final result = await _service.applyCommercialPricing(
+        id: widget.quotationId,
+        percent: percent,
+      );
+      _message('${result['message'] ?? 'تم تطبيق التسعير التجاري'}');
+      await _load();
     });
   }
 
