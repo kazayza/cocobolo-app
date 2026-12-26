@@ -338,6 +338,11 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
           selectedAlternativeName: '${detail['AlternativeName'] ?? ''}',
           quantity: _num(detail['Quantity']),
           unitPrice: _num(detail['UnitPrice']),
+          originalUnitPrice: _num(detail['UnitPrice']),
+          originalPricingTier: '${detail['PricingTier'] ?? 'Premium'}',
+          originalAlternativeId: _int(detail['SelectedAlternativeID']) == 0
+              ? null
+              : _int(detail['SelectedAlternativeID']),
           unitCost: _num(detail['UnitCost']),
           basePrices: _detailBasePrices(detail),
           periodDays: _int(detail['AlternativePeriod'] ?? detail['Period']),
@@ -619,9 +624,10 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
       }
       if (!_unlimitedDiscount &&
           item.basePrice > 0 &&
-          item.unitPrice < item.basePrice) {
+          item.unitPrice < item.basePrice &&
+          !item.isUnchangedExistingBelowBase) {
         _message(
-          'سعر «${item.productName}» (${_money(item.unitPrice)} ج) أقل من حد السعر الأساسي لباقته (${_money(item.basePrice)} ج) — النزول تحت الأساسي للأدمن ومدير الحسابات فقط',
+          'سعر «${item.productName}» (${_money(item.unitPrice)} ج) أقل من حد السعر الأساسي لباقته (${_money(item.basePrice)} ج) — النزول تحت الأساسي للأدمن ومدير الحسابات فقط، والسطر القائم تحت الأساسي يبقى بسعره دون تخفيض',
           error: true,
         );
         return;
@@ -2756,7 +2762,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
             children: <Widget>[
               if (!_masked && item.basePrice > 0)
                 Text(
-                  'حد السعر الأساسي لباقة ${_tierLabel(item.pricingTier)}: ${_money(item.basePrice)} ج${_unlimitedDiscount ? ' (تجاوزه متاح لك)' : ''}',
+                  'حد السعر الأساسي لباقة ${_tierLabel(item.pricingTier)}: ${_money(item.basePrice)} ج${_unlimitedDiscount ? ' (تجاوزه متاح لك)' : item.isUnchangedExistingBelowBase ? ' (سعر قائم تحت الأساسي — يبقى كما هو دون تخفيض)' : ''}',
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
@@ -4235,6 +4241,12 @@ class _ConfigureProductSheetState extends State<_ConfigureProductSheet> {
 class _QuotationItem {
   final int quotationDetailId;
   final int productId;
+  // لقطة السطر القائم عند التحميل: سعره وباقته وبديله كما في
+  // الخادم، حتى لا يمنع حد الأساسي حفظه بسعره دون تخفيض
+  // (الفرض الفعلي خادمي من بنود العرض القائمة نفسها).
+  final double? originalUnitPrice;
+  final String? originalPricingTier;
+  final int? originalAlternativeId;
   final String productName;
   String productDescription;
   String pricingTier;
@@ -4252,6 +4264,9 @@ class _QuotationItem {
 
   _QuotationItem({
     this.quotationDetailId = 0,
+    this.originalUnitPrice,
+    this.originalPricingTier,
+    this.originalAlternativeId,
     required this.productId,
     required this.productName,
     this.productDescription = '',
@@ -4279,6 +4294,15 @@ class _QuotationItem {
   void _notifyPriceEdited() => onPriceEdited?.call();
 
   double get basePrice => basePrices[pricingTier] ?? 0;
+
+  bool get isUnchangedExistingBelowBase =>
+      quotationDetailId > 0 &&
+      originalUnitPrice != null &&
+      originalPricingTier == pricingTier &&
+      originalAlternativeId == selectedAlternativeId &&
+      basePrice > 0 &&
+      originalUnitPrice! < basePrice &&
+      unitPrice >= originalUnitPrice!;
   double get unitCost =>
       double.tryParse(costController.text.replaceAll(',', '')) ?? 0;
 
