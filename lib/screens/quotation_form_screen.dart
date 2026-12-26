@@ -60,6 +60,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
 
   bool get _isEdit => widget.quotationId != null && widget.quotationId! > 0;
   bool get _isDark => ThemeService().isDarkMode;
+  bool get _largeFont => MediaQuery.textScalerOf(context).scale(10) > 12;
   Color get _cardColor => AppColors.card(_isDark);
   Color get _textColor => AppColors.text(_isDark);
   Color get _secondaryTextColor => AppColors.textSecondary(_isDark);
@@ -494,7 +495,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
               ),
               alignment: Alignment.center,
               child: Text(
-                _status == 'Draft' ? 'مسودة عرض' : _status,
+                _statusLabel(_status),
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w900,
@@ -632,56 +633,66 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: _buildDatePill(
-                  icon: Icons.calendar_today_rounded,
-                  label: 'تاريخ إصدار العرض',
-                  value: _arabicDate(_quotationDate),
-                  onTap: () async {
-                    final selected = await showDatePicker(
-                      context: context,
-                      initialDate: _quotationDate,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime.now().add(const Duration(days: 730)),
-                    );
-                    if (selected != null) {
-                      setState(
-                        () => _quotationDate = DateUtils.dateOnly(selected),
-                      );
-                    }
-                  },
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _buildDatePill(
-                  icon: Icons.timer_outlined,
-                  label: 'صالح حتى تاريخ',
-                  value: _validUntil == null
-                      ? 'مفتوح الصلاحية'
-                      : _arabicDate(_validUntil!),
-                  isHighlighted: _validUntil != null,
-                  onClear: _validUntil != null
-                      ? () => setState(() => _validUntil = null)
-                      : null,
-                  onTap: () async {
-                    final selected = await showDatePicker(
-                      context: context,
-                      initialDate: _validUntil ?? DateTime.now(),
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime.now().add(const Duration(days: 730)),
-                    );
-                    if (selected != null) {
-                      setState(
-                        () => _validUntil = DateUtils.dateOnly(selected),
-                      );
-                    }
-                  },
-                ),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final pillWidth = _largeFont
+                  ? constraints.maxWidth
+                  : (constraints.maxWidth - 10) / 2;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: <Widget>[
+                  SizedBox(
+                    width: pillWidth,
+                    child: _buildDatePill(
+                      icon: Icons.calendar_today_rounded,
+                      label: 'تاريخ إصدار العرض',
+                      value: _arabicDate(_quotationDate),
+                      onTap: () async {
+                        final selected = await showDatePicker(
+                          context: context,
+                          initialDate: _quotationDate,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime.now().add(const Duration(days: 730)),
+                        );
+                        if (selected != null) {
+                          setState(
+                            () => _quotationDate = DateUtils.dateOnly(selected),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                  SizedBox(
+                    width: pillWidth,
+                    child: _buildDatePill(
+                      icon: Icons.timer_outlined,
+                      label: 'صالح حتى تاريخ',
+                      value: _validUntil == null
+                          ? 'مفتوح الصلاحية'
+                          : _arabicDate(_validUntil!),
+                      isHighlighted: _validUntil != null,
+                      onClear: _validUntil != null
+                          ? () => setState(() => _validUntil = null)
+                          : null,
+                      onTap: () async {
+                        final selected = await showDatePicker(
+                          context: context,
+                          initialDate: _validUntil ?? DateTime.now(),
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime.now().add(const Duration(days: 730)),
+                        );
+                        if (selected != null) {
+                          setState(
+                            () => _validUntil = DateUtils.dateOnly(selected),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -1430,19 +1441,25 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
     return InkWell(
       onTap: onTap,
       borderRadius: AppRadius.all(AppRadius.xs),
-      child: Container(
-        width: 28,
-        height: 28,
-        decoration: BoxDecoration(
-          color: isPlus
-              ? AppColors.gold.withValues(alpha: 0.2)
-              : AppColors.neutral.withValues(alpha: 0.12),
-          borderRadius: AppRadius.all(AppRadius.xs),
-        ),
-        child: Icon(
-          icon,
-          size: 16,
-          color: isPlus ? AppColors.navy : _secondaryTextColor,
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Center(
+          child: Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: isPlus
+                  ? AppColors.gold.withValues(alpha: 0.2)
+                  : AppColors.neutral.withValues(alpha: 0.12),
+              borderRadius: AppRadius.all(AppRadius.xs),
+            ),
+            child: Icon(
+              icon,
+              size: 16,
+              color: isPlus ? AppColors.navy : _secondaryTextColor,
+            ),
+          ),
         ),
       ),
     );
@@ -1556,6 +1573,60 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
   }
 
   Widget _buildStickyBottomBar() {
+    final Widget netInfo = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          'صافي العرض (${_items.length} أصناف)',
+          style: TextStyle(fontSize: 11, color: _secondaryTextColor),
+        ),
+        AmountText(
+          value: '${_money(_grand)} ج.م',
+          size: 18,
+          color: _isDark ? AppColors.gold : AppColors.navy,
+        ),
+      ],
+    );
+    final Widget saveButton = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 50),
+      child: _saving
+          ? FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.gold,
+                foregroundColor: AppColors.navy,
+                disabledBackgroundColor: AppColors.gold,
+                disabledForegroundColor: AppColors.navy,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xl,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: AppRadius.all(AppRadius.lg),
+                ),
+              ),
+              onPressed: null,
+              icon: const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.navy,
+                ),
+              ),
+              label: Text(
+                'جاري الحفظ...',
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 14,
+                ),
+              ),
+            )
+          : GoldButton(
+              label: _isEdit ? 'حفظ التعديلات' : 'اعتماد وحفظ العرض',
+              icon: Icons.check_circle_rounded,
+              onPressed: _save,
+            ),
+    );
     return Container(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
@@ -1575,66 +1646,23 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
       ),
       child: SafeArea(
         top: false,
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Column(
+        child: _largeFont
+            ? Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Text(
-                    'صافي العرض (${_items.length} أصناف)',
-                    style: TextStyle(fontSize: 11, color: _secondaryTextColor),
-                  ),
-                  AmountText(
-                    value: '${_money(_grand)} ج.م',
-                    size: 18,
-                    color: _isDark ? AppColors.gold : AppColors.navy,
-                  ),
+                  netInfo,
+                  const SizedBox(height: 8),
+                  saveButton,
+                ],
+              )
+            : Row(
+                children: <Widget>[
+                  Expanded(child: netInfo),
+                  const SizedBox(width: 10),
+                  saveButton,
                 ],
               ),
-            ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 50),
-              child: _saving
-                  ? FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.gold,
-                        foregroundColor: AppColors.navy,
-                        disabledBackgroundColor: AppColors.gold,
-                        disabledForegroundColor: AppColors.navy,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.xl,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: AppRadius.all(AppRadius.lg),
-                        ),
-                      ),
-                      onPressed: null,
-                      icon: const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppColors.navy,
-                        ),
-                      ),
-                      label: Text(
-                        'جاري الحفظ...',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 14,
-                        ),
-                      ),
-                    )
-                  : GoldButton(
-                      label: _isEdit ? 'حفظ التعديلات' : 'اعتماد وحفظ العرض',
-                      icon: Icons.check_circle_rounded,
-                      onPressed: _save,
-                    ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -1674,6 +1702,17 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
       'SuggestedSalePrice': item.unitPrice,
       'SuggestedSalePriceCClass': item.unitPrice,
       'SuggestedSalePriceElite': item.unitPrice,
+    };
+  }
+
+  String _statusLabel(String status) {
+    return switch (status) {
+      'Sent' => 'تم الإرسال',
+      'Accepted' => 'مقبول',
+      'Rejected' => 'مرفوض',
+      'Converted' => 'تحوّل لفاتورة',
+      'Expired' => 'منتهي',
+      _ => 'مسودة عرض',
     };
   }
 
