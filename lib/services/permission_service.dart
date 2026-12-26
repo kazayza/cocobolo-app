@@ -985,6 +985,10 @@ class PermissionService {
 
   /// تقويمي: أي مستخدم مسجل، واختيار موظف آخر للمدير خادميًا.
   bool get canViewMyCalendar => userId != null;
+
+  /// مهامي الموحدة: أي مستخدم مسجل يرى مهامه، والنطاق والعزل
+  /// (فريق/فرع/كل الفروع) يفرضهما الخادم في scope الرد.
+  bool get canViewMyTasks => userId != null;
   bool get canPickCalendarEmployee => isAdmin || isSalesManager;
 
   // ═══ مركز تقارير المصنع ومتابعة التصنيع وإدارة المراحل ═══
@@ -1198,6 +1202,9 @@ class FormNames {
   // تقويمي بلا صلاحية شاشة في بلازور (أي مسجل يرى جدوله)؛
   // المفتاح لتمييز المدخل وبوابته في الدرج تسأل عن تسجيل الدخول.
   static const String myCalendar = 'crm/my-calendar';
+  // مهامي الموحدة بلا صلاحية شاشة مستقلة؛ المفتاح لتمييز المدخل
+  // وبوابته تسأل عن تسجيل الدخول، والنطاق من الخادم.
+  static const String myTasks = 'crm/my-tasks';
   static const String managerSales = 'frmManamgerSales';
   static const String closureApprovalRequests = 'frm_ClosureApprovalRequests';
   static const String lostRecovery = 'frm_LostRecovery';
@@ -1847,6 +1854,7 @@ class MenuStructure {
         icon: Icons.handshake,
         color: AppColors.navy,
         children: [
+          SubMenuItem('مهامي', FormNames.myTasks, Icons.task_alt_rounded),
           SubMenuItem(
             'المتابعات (ليدز + CRM)',
             FormNames.dailyTasks,

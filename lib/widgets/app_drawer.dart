@@ -28,6 +28,7 @@ import '../screens/manufacturing/stage_management_screen.dart';
 import '../screens/crm/crm_calendar_screen.dart';
 import '../screens/crm/crm_client_file_screen.dart';
 import '../screens/crm/crm_interaction_log_screen.dart';
+import '../screens/crm/my_tasks_screen.dart';
 import '../screens/crm/crm_reports_screen.dart';
 import '../screens/job_order/execution_orders_screen.dart';
 import '../screens/job_spec/job_spec_search_screen.dart';
@@ -452,6 +453,9 @@ class _AppDrawerState extends State<AppDrawer> {
     }
     if (formName == FormNames.myCalendar) {
       return perms.canViewMyCalendar;
+    }
+    if (formName == FormNames.myTasks) {
+      return perms.canViewMyTasks;
     }
     if (formName == FormNames.interactionsLog) {
       return perms.canViewInteractionLog;
@@ -2061,6 +2065,12 @@ class _AppDrawerState extends State<AppDrawer> {
         break;
       case 'frmCRM_Dashboard/reports':
         screen = CrmReportsScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'crm/my-tasks':
+        screen = MyTasksScreen(
           userId: widget.userId,
           username: widget.username,
         );
