@@ -9,7 +9,16 @@ import '../core/network/api_client.dart';
 /// العقد مع الخادم:
 /// `GET /api/my-tasks?tab=all|system|general|team|branch`
 /// ومعاملات اختيارية `branchId` و`search`، والرد
-/// `{success:true, data:{items, counts, branches, scope}}`.
+/// `{success:true, data:{items, counts, branches, scope}}`،
+/// و`counts` فيها عدّادات كل التبويبات في كل رد.
+///
+/// مرجع الفتح في كل عنصر (`refType`/`route`): التكليف العام
+/// `generalTask`/`general-task-details`، ومهمة النظام بحسب
+/// مستندها المرتبط: `opportunity`/`opportunity-details` ثم
+/// `lead`/`lead-details` ثم `client`/`client-card`، وبلا مستند
+/// `task`/`task-details`. والعنصر يحمل كمان `dueTime` وربط
+/// المستند كما هو مخزن (`linkedEntityType`/`linkedEntityId`/
+/// `linkedEntityTitle`) و`clientName`.
 ///
 /// القراءة دفاعية بالكامل: أي حقل غائب أو بصيغة مختلفة (رقم كنص،
 /// قائمة كنص مفصول، مفاتيح PascalCase) لا ينهار ولا يُخترع له بديل —
@@ -46,6 +55,10 @@ class MyTaskItem {
   final String? status;
   final String? priority;
   final DateTime? dueDate;
+
+  /// وقت الاستحقاق كما أرسله الخادم (`HH:mm:ss` غالبًا)؛ يبقى
+  /// نصًا لأن صيغته ليست تاريخًا كاملًا بالضرورة.
+  final String? dueTime;
   final DateTime? createdAt;
 
   /// هل المهمة مفتوحة كما قال الخادم؛ `null` إن لم يقل.
@@ -59,8 +72,17 @@ class MyTaskItem {
   final String? refType;
   final int? refId;
 
-  /// مسار الشاشة الأصلية كما أرسله الخادم (بلازور/نظام).
+  /// مسار الشاشة الأصلية كما أرسله الخادم: قيم العقد الحالي
+  /// (`opportunity-details` وأخواتها)، وقد تصل صيغ بلازور
+  /// القديمة من ردود أقدم فتبقى كما هي للراوتر الحالي.
   final String? route;
+
+  /// ربط المستند كما هو مخزن على المهمة، واسم العميل/المحتمل
+  /// المرتبط — للعرض على الكارت، واحتياطي للفتح إن غاب المرجع.
+  final String? linkedEntityType;
+  final int? linkedEntityId;
+  final String? linkedEntityTitle;
+  final String? clientName;
 
   const MyTaskItem({
     this.id,
@@ -70,6 +92,7 @@ class MyTaskItem {
     this.status,
     this.priority,
     this.dueDate,
+    this.dueTime,
     this.createdAt,
     this.isOpen,
     this.assignees = const [],
@@ -79,6 +102,10 @@ class MyTaskItem {
     this.refType,
     this.refId,
     this.route,
+    this.linkedEntityType,
+    this.linkedEntityId,
+    this.linkedEntityTitle,
+    this.clientName,
   });
 
   bool get isGeneral => source?.trim().toLowerCase() == 'general';
@@ -146,6 +173,7 @@ class MyTaskItem {
       status: _asText(_pick(json, const ['status', 'Status'])),
       priority: _asText(_pick(json, const ['priority', 'Priority'])),
       dueDate: _asDate(_pick(json, const ['dueDate', 'DueDate'])),
+      dueTime: _asText(_pick(json, const ['dueTime', 'DueTime'])),
       createdAt: _asDate(_pick(json, const ['createdAt', 'CreatedAt'])),
       isOpen: _asBool(_pick(json, const ['isOpen', 'IsOpen'])),
       assignees: [
@@ -168,6 +196,16 @@ class MyTaskItem {
       refType: _asText(_pick(json, const ['refType', 'RefType'])),
       refId: _asInt(_pick(json, const ['refId', 'RefId'])),
       route: _asText(_pick(json, const ['route', 'Route'])),
+      linkedEntityType: _asText(
+        _pick(json, const ['linkedEntityType', 'LinkedEntityType']),
+      ),
+      linkedEntityId: _asInt(
+        _pick(json, const ['linkedEntityId', 'LinkedEntityId']),
+      ),
+      linkedEntityTitle: _asText(
+        _pick(json, const ['linkedEntityTitle', 'LinkedEntityTitle']),
+      ),
+      clientName: _asText(_pick(json, const ['clientName', 'ClientName'])),
     );
   }
 }
@@ -191,10 +229,22 @@ class MyTasksScope {
   final int? branchId;
   final String? role;
 
+  /// إضافات النطاق من الخادم: الفروع المسموحة، هل هو مدير فرع،
+  /// رقمه كموظف، وهل يرى مهام النظام. تُقرأ كما هي؛ العزل نفسه
+  /// من الخادم ولا تُبنى عليها واجهة مخترعة.
+  final List<int> branchIds;
+  final bool? isBranchManager;
+  final int? employeeId;
+  final bool? canSeeSystemTasks;
+
   const MyTasksScope({
     this.canSeeAllBranches = false,
     this.branchId,
     this.role,
+    this.branchIds = const [],
+    this.isBranchManager,
+    this.employeeId,
+    this.canSeeSystemTasks,
   });
 
   factory MyTasksScope.fromJson(Map<String, dynamic> json) {
@@ -206,6 +256,14 @@ class MyTasksScope {
           false,
       branchId: _asInt(_pick(json, const ['branchId', 'BranchId'])),
       role: _asText(_pick(json, const ['role', 'Role'])),
+      branchIds: _asIntList(_pick(json, const ['branchIds', 'BranchIds'])),
+      isBranchManager: _asBool(
+        _pick(json, const ['isBranchManager', 'IsBranchManager']),
+      ),
+      employeeId: _asInt(_pick(json, const ['employeeId', 'EmployeeId'])),
+      canSeeSystemTasks: _asBool(
+        _pick(json, const ['canSeeSystemTasks', 'CanSeeSystemTasks']),
+      ),
     );
   }
 }
@@ -418,4 +476,15 @@ List<String> _asTextList(dynamic value) {
     for (final part in text.split(RegExp(r'[،,]')))
       if (part.trim().isNotEmpty) part.trim(),
   ];
+}
+
+List<int> _asIntList(dynamic value) {
+  if (value is List) {
+    return [
+      for (final entry in value)
+        if (_asInt(entry) != null) _asInt(entry)!,
+    ];
+  }
+  final single = _asInt(value);
+  return single == null ? const [] : [single];
 }

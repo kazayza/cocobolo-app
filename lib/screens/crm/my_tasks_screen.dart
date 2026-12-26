@@ -17,9 +17,11 @@ import 'crm_common.dart';
 /// مهامي الموحدة — مهام النظام والتكليفات العامة في شاشة واحدة
 /// بتبويبات: الكل، مهام النظام، التكليفات العامة، فريقي، فرعي.
 ///
-/// مهمة النظام تفتح شاشتها الأصلية عبر راوتر الإشعارات الحالي
-/// (نفس ترجمة مسار بلازور + نوع/رقم المستند لشاشة الموبايل، وبوابة
-/// صلاحياته)؛ ونوع غير معروف يعرض تفاصيله في ورقة بدل اختراع وجهة.
+/// مهمة النظام تفتح شاشة مستندها الحقيقية بعقد الخادم الحالي
+/// (`refType`/`route`: فرصة ثم عميل محتمل ثم عميل، وبلا مستند
+/// ورقة التفاصيل)، وبنفس بوابة صلاحيات راوتر الإشعارات الحالي؛
+/// والصيغ القديمة/مسارات بلازور تمر على الراوتر نفسه كما كانت.
+/// ونوع غير معروف يعرض تفاصيله في ورقة بدل اختراع وجهة.
 /// التكليف العام يفتح شاشة التكليفات العامة الحالية على التكليف
 /// نفسه، فتبقى تفاصيله ومناقشته وبدؤه وإنهاؤه كما هي، والإنشاء
 /// منها بنفس صلاحيته الحالية.
@@ -165,16 +167,16 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
 
   Future<void> _openItem(MyTaskItem item) async {
     AppHaptics.tap();
-    if (item.isGeneral) {
+    if (_isGeneralItem(item)) {
       // التكليف العام: شاشته الحالية بتفاصيله ومناقشته وبدئه
-      // وإنهائه، مفتوحة على التكليف نفسه إن رجع رقمه.
+      // وإنهائه، مفتوحة على التكليف نفسه برقم مرجعه أو رقمه.
       await Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => GeneralTasksScreen(
             userId: widget.userId,
             username: widget.username,
-            initialTaskId: item.id,
+            initialTaskId: _contractRef(item).$2 ?? item.id,
           ),
         ),
       );
@@ -192,23 +194,51 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
     if (mounted) _load(keepVisible: true);
   }
 
-  /// شاشة مهمة النظام الأصلية عبر راوتر الإشعارات الحالي:
-  /// `route` مسار بلازور، و`refType`/`refId` نوع/رقم المستند.
-  /// إن لم يتعرف الراوتر عليهما جرّبنا مطابقة نوع المستند بجدوله
-  /// المعروف في الراوتر، وإن بقي غير معروف رجعنا `null`.
+  /// شاشة مهمة النظام الأصلية. عقد الخادم الحالي أولًا:
+  /// `opportunity` تفاصيل الفرصة الحقيقية، `lead` تفاصيل العميل
+  /// المحتمل، `client` كارت العميل — وكلها عبر
+  /// `NotificationNavigator.buildPage` فتبقى بوابة صلاحياته كما
+  /// هي — و`task` بلا مستند ترجع `null` فتفتح ورقة التفاصيل.
+  /// رقم غائب أو غير صالح لا يفتح قائمة بدل التفاصيل: ورقة.
+  ///
+  /// ما ليس من العقد (أنواع قديمة مثل `Lead`/`Invoice`/
+  /// `Complaint` أو مسار بلازور) يمر على راوتر الإشعارات الحالي
+  /// كما كان، مع مطابقة نوع المستند بجدوله المعروف عند الحاجة.
   Widget? _systemPage(MyTaskItem item) {
+    final (contractType, contractId) = _contractRef(item);
+    if (contractType != null) {
+      if (contractType == 'task') return null;
+      if (contractId == null || contractId <= 0) return null;
+      final target = switch (contractType) {
+        'opportunity' => MobileNotifTarget.opportunityDetail,
+        'lead' => MobileNotifTarget.leadDetail,
+        'client' => MobileNotifTarget.clientCard,
+        _ => null,
+      };
+      if (target == null) return null;
+      return NotificationNavigator.buildPage(
+        NotifRouteDecision(
+          target: target,
+          relatedId: contractId,
+          relatedTable: item.refType ?? item.linkedEntityType,
+          rawFormName: item.route,
+        ),
+        userId: widget.userId,
+        username: widget.username,
+      );
+    }
     var decision = BlazorNotificationRouter.resolve(
       formName: item.route,
-      relatedTable: item.refType,
-      relatedId: item.refId,
+      relatedTable: item.refType ?? item.linkedEntityType,
+      relatedId: item.refId ?? item.linkedEntityId,
     );
     if (_isUnknown(decision)) {
-      final table = _tableForRefType(item.refType);
+      final table = _tableForRefType(item.refType ?? item.linkedEntityType);
       if (table != null) {
         decision = BlazorNotificationRouter.resolve(
           formName: null,
           relatedTable: table,
-          relatedId: item.refId,
+          relatedId: item.refId ?? item.linkedEntityId,
         );
       }
     }
@@ -747,13 +777,53 @@ Color _priorityColor(bool isDark, String? priority) {
 }
 
 String _sourceLabel(MyTaskItem item) {
-  if (item.isGeneral) return 'تكليف عام';
-  if (item.isSystem) return 'مهمة نظام';
+  if (_isGeneralItem(item)) return 'تكليف عام';
+  if (item.isSystem || _contractRef(item).$1 != null) return 'مهمة نظام';
   return item.source?.trim() ?? '';
 }
 
-IconData _sourceIcon(MyTaskItem item) =>
-    item.isGeneral ? Icons.assignment_ind_rounded : Icons.computer_rounded;
+IconData _sourceIcon(MyTaskItem item) => _isGeneralItem(item)
+    ? Icons.assignment_ind_rounded
+    : Icons.computer_rounded;
+
+/// مفتاح نوع/مسار بلا فواصل: `generalTask` و`general-task-details`
+/// و`General Task` كلها مفتاح واحد للمقارنة.
+String _refKey(String? value) =>
+    (value ?? '').toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+
+/// مرجع العقد الحالي (النوع، الرقم) إن كان العنصر منه، وإلا
+/// `(null, null)` فيمر على راوتر بلازور القديم. النوع من
+/// `refType` أولًا ثم `route`، والرقم من `refId` ثم ربط
+/// المستند المخزن؛ وربط المستند نفسه مرجع احتياطي إن غاب
+/// `refType` و`route` معًا.
+(String?, int?) _contractRef(MyTaskItem item) {
+  const byType = {
+    'generaltask': 'generalTask',
+    'opportunity': 'opportunity',
+    'lead': 'lead',
+    'client': 'client',
+    'task': 'task',
+  };
+  const byRoute = {
+    'generaltaskdetails': 'generalTask',
+    'opportunitydetails': 'opportunity',
+    'leaddetails': 'lead',
+    'clientcard': 'client',
+    'taskdetails': 'task',
+  };
+  final type =
+      byType[_refKey(item.refType)] ??
+      byRoute[_refKey(item.route)] ??
+      (item.refType == null && item.route == null
+          ? byType[_refKey(item.linkedEntityType)]
+          : null);
+  if (type == null) return (null, null);
+  return (type, item.refId ?? item.linkedEntityId);
+}
+
+/// تكليف عام بمصدره أو بمرجع عقده، حتى لو غاب `source`.
+bool _isGeneralItem(MyTaskItem item) =>
+    item.isGeneral || _contractRef(item).$1 == 'generalTask';
 
 /// نوع المستند المرتبط بتسمية عربية إن عُرف، وإلا بنص الخادم.
 String _refTypeLabel(String? refType) {
@@ -772,6 +842,8 @@ String _refTypeLabel(String? refType) {
     'maintenance' => 'صيانة',
     'product' || 'products' => 'منتج',
     'expense' || 'expenses' => 'مصروف',
+    'generaltask' => 'تكليف عام',
+    'task' => 'مهمة نظام',
     _ => raw,
   };
 }
@@ -803,6 +875,20 @@ String _arabicDate(DateTime? date) {
   return '$base • $hour12:$minute $period';
 }
 
+/// وقت الاستحقاق بصيغة عربية مقروءة («2:30 م») من `HH:mm:ss`
+/// أو تاريخ كامل؛ صيغة غير مفهومة تظهر كما أرسلها الخادم.
+String _arabicTime(String? dueTime) {
+  final raw = dueTime?.trim();
+  if (raw == null || raw.isEmpty) return '';
+  final match = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(raw);
+  if (match == null) return raw;
+  final hour = int.parse(match.group(1)!);
+  final minute = match.group(2)!;
+  if (hour > 23) return raw;
+  final hour12 = hour % 12 == 0 ? 12 : hour % 12;
+  return '$hour12:$minute ${hour < 12 ? 'ص' : 'م'}';
+}
+
 /// خلية معلومة مسماة في شبكة الكارت.
 class _InfoCell {
   final IconData icon;
@@ -824,7 +910,14 @@ List<_InfoCell> _infoCells(bool isDark, MyTaskItem item) {
           ? null
           : 'فرع رقم ${item.documentBranchId}');
   final refType = _refTypeLabel(item.refType);
+  final linkedType = _refTypeLabel(item.linkedEntityType);
+  final dueTime = _arabicTime(item.dueTime);
   return [
+    if (item.clientName != null)
+      _InfoCell(Icons.person_outline_rounded, 'العميل', item.clientName!),
+    if (item.linkedEntityTitle != null &&
+        item.linkedEntityTitle != item.clientName)
+      _InfoCell(Icons.link_rounded, 'المستند المرتبط', item.linkedEntityTitle!),
     if (assignees.isNotEmpty)
       _InfoCell(
         Icons.person_rounded,
@@ -860,6 +953,13 @@ List<_InfoCell> _infoCells(bool isDark, MyTaskItem item) {
         _arabicDate(item.dueDate),
         valueColor: item.isOverdue ? AppColors.classicError(isDark) : null,
       ),
+    if (dueTime.isNotEmpty)
+      _InfoCell(
+        Icons.access_time_rounded,
+        'وقت الاستحقاق',
+        dueTime,
+        valueColor: item.isOverdue ? AppColors.classicError(isDark) : null,
+      ),
     if (item.createdAt != null)
       _InfoCell(
         Icons.schedule_rounded,
@@ -870,6 +970,11 @@ List<_InfoCell> _infoCells(bool isDark, MyTaskItem item) {
       _InfoCell(Icons.description_rounded, 'نوع المستند', refType),
     if (item.refId != null)
       _InfoCell(Icons.tag_rounded, 'رقم المستند', '${item.refId}'),
+    if (linkedType.isNotEmpty &&
+        _refKey(item.linkedEntityType) != _refKey(item.refType))
+      _InfoCell(Icons.link_rounded, 'نوع الربط', linkedType),
+    if (item.linkedEntityId != null && item.linkedEntityId != item.refId)
+      _InfoCell(Icons.tag_rounded, 'رقم الربط', '${item.linkedEntityId}'),
     if (item.id != null)
       _InfoCell(Icons.tag_rounded, 'رقم المهمة', '${item.id}'),
   ];
@@ -1107,7 +1212,7 @@ class _MyTaskCard extends StatelessWidget {
                               label: FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Text(
-                                  item.isGeneral
+                                  _isGeneralItem(item)
                                       ? 'فتح التكليف'
                                       : 'فتح الشاشة الأصلية',
                                   maxLines: 1,
@@ -1326,7 +1431,9 @@ class _MyTaskDetailsSheet extends StatelessWidget {
                   label: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
-                      item.isGeneral ? 'فتح التكليف' : 'فتح الشاشة الأصلية',
+                      _isGeneralItem(item)
+                          ? 'فتح التكليف'
+                          : 'فتح الشاشة الأصلية',
                       maxLines: 1,
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
