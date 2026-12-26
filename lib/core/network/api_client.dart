@@ -1,5 +1,7 @@
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
+
 import '../../constants.dart';
 import '../auth/session_service.dart';
 import '../../services/offline_cache_service.dart';
@@ -57,13 +59,15 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? query,
     bool forceRefresh = false,
+    Duration? timeout,
   }) =>
-      _getWithCache(path, query, forceRefresh: forceRefresh);
+      _getWithCache(path, query, forceRefresh: forceRefresh, timeout: timeout);
 
   Future<http.Response> _getWithCache(
     String path,
     Map<String, dynamic>? query, {
     bool forceRefresh = false,
+    Duration? timeout,
   }) async {
     final cacheKey =
         '$path${query != null ? '?${query.entries.map((e) => '${e.key}=${e.value}').join('&')}' : ''}';
@@ -84,7 +88,7 @@ class ApiClient {
     try {
       final response = await http
           .get(uri(path, query), headers: _headers())
-          .timeout(requestTimeout);
+          .timeout(timeout ?? requestTimeout);
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         // تخزين الاستجابة الناجحة للاستخدام أوفلاين لاحقاً
