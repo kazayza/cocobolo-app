@@ -12,16 +12,21 @@ import 'job_order_review_screen.dart';
 import 'job_order_sheet_screen.dart';
 
 /// مركز مراجعة أوامر التشغيل (بند بيومى 6) — شاشة أصلية
-/// بأربع تبويبات هي مراحل مراجعة الجوب أوردر الحقيقية
+/// بأربع تبويبات قائمة هي مراحل مراجعة الجوب أوردر الحقيقية
 /// وإغلاقها كما في شاشة المراجعة الحالية: مراجعة مهندس
-/// التنفيذ، إغلاق المديرين، متابعة العميل، معتمد ومنتهى.
-/// كل أمر بمنتجاته ومكوناته وعدد صوره الناقصة واضحًا على
-/// الأمر وعلى كل منتج ومكوّن (نموذج معرض بند 5: صورة 3D
-/// معتمدة لكل منتج، ورسم 2D وتصميم تصنيع معتمدان لكل مكوّن،
-/// والنهائية اختيارية)، ومنتج واحد مفتوح في كل مرة.
-/// أزرار الإجراءات هي إجراءات المراجعة الحالية نفسها بأعلام
-/// الخادم، وتنفيذها على مسارات المراجعة الحالية ببواباتها
-/// الخادمية. لا WebView ولا أسعار ولا تكاليف.
+/// التنفيذ، إغلاق المديرين، متابعة العميل، معتمد ومنتهى،
+/// وبحث وترشيح «مطلوب مني إجراء» و«صور ناقصة».
+/// داخل الأمر المفتوح أربع تبويبات تفاصيل: «المنتجات
+/// والصور» (منتج واحد مفتوح في كل مرة، وعدد الناقص واضح
+/// على الأمر وكل منتج ومكوّن، ومعرض الصور الحالي)،
+/// «المراجعة والاستفسارات» (أزرار المراجعة الحالية بأعلام
+/// الخادم واستفسارات وطلبات تعديل الجولة الحالية)، «ورقة
+/// الجوب أوردر» (ملخص الأمر وفتح الورقة وأمر التنفيذ
+/// الحاليين)، «السجل» (حركات المراجعة وحركات الصور كما هي
+/// مسجلة فعلًا في مصدر المعرض الحالي: رفع/اعتماد/حذف/
+/// استبدال/لا ينطبق/إعفاء). تفاصيل الأمر تُجلب عند فتحه من
+/// مسار مراجعة الفاتورة الحالي ببوابته الخادمية نفسها.
+/// لا WebView ولا أسعار ولا تكاليف ولا حقول مخترعة.
 class JobOrderReviewCenterScreen extends StatefulWidget {
   final int userId;
   final String username;
@@ -57,6 +62,16 @@ class _JobOrderReviewCenterScreenState
   String? _expandedProductKey;
   int? _busyInvoiceId;
   bool _affectsCost = false;
+
+  /// تبويب تفاصيل الأمر المفتوح: products/review/sheet/log.
+  String _detailTab = 'products';
+
+  /// تفاصيل الأمر المفتوح من مسار مراجعة الفاتورة الحالي
+  /// (حركات المراجعة وحركات الصور وحدودهما المعلنة).
+  Map<String, dynamic> _detail = {};
+  int? _detailInvoiceId;
+  bool _detailLoading = false;
+  String? _detailError;
 
   bool get _isDark => Theme.of(context).brightness == Brightness.dark;
   bool get _isDebug => widget.debugSnapshot != null;
@@ -159,8 +174,68 @@ class _JobOrderReviewCenterScreenState
 
   Future<void> _openScreen(Widget screen) async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
-    if (mounted && !_isDebug) _load();
+    if (!mounted || _isDebug) return;
+    await _load();
+    final expanded = _expandedInvoiceId;
+    if (mounted && expanded != null) _loadDetail(expanded);
   }
+
+  /// جلب تفاصيل الأمر المفتوح (تبويبا المراجعة والسجل) من
+  /// مسار مراجعة الفاتورة الحالي ببوابته الخادمية نفسها.
+  Future<void> _loadDetail(int invoiceId) async {
+    if (_isDebug || invoiceId <= 0) return;
+    setState(() {
+      _detailInvoiceId = invoiceId;
+      _detailLoading = true;
+      _detailError = null;
+    });
+    try {
+      final data = await _service.getReview(invoiceId);
+      if (!mounted || _detailInvoiceId != invoiceId) return;
+      setState(() {
+        _detail = data;
+        _detailLoading = false;
+      });
+    } catch (e) {
+      if (!mounted || _detailInvoiceId != invoiceId) return;
+      setState(() {
+        _detailError = e.toString();
+        _detailLoading = false;
+      });
+    }
+  }
+
+  /// تفاصيل هذا الأمر إن كانت محمّلة له، وإلا فارغة.
+  Map<String, dynamic> _detailOf(Map<String, dynamic> row) =>
+      _detailInvoiceId == mInt(row['invoiceId'])
+      ? _detail
+      : const <String, dynamic>{};
+
+  List<Map<String, dynamic>> _entriesOf(Map<String, dynamic> row) =>
+      mList(_detailOf(row)['entries']);
+
+  List<Map<String, dynamic>> _roundEntriesOf(Map<String, dynamic> row) {
+    final detail = _detailOf(row);
+    final round = mList(detail['roundEntries']);
+    if (round.isNotEmpty) return round;
+    return _entriesOf(row)
+        .where((e) => mInt(e['roundNo']) == mInt(row['roundNo']))
+        .toList();
+  }
+
+  /// استفسارات وطلبات تعديل الجولة الحالية بأنواعها الحقيقية.
+  List<Map<String, dynamic>> _inquiriesOf(Map<String, dynamic> row) =>
+      _roundEntriesOf(row)
+          .where(
+            (e) => const {
+              'Inquiry',
+              'Change',
+              'ClientChange',
+            }.contains(mStr(e['kind'])),
+          )
+          .toList()
+          .reversed
+          .toList();
 
   Future<void> _addEntry(
     Map<String, dynamic> row,
@@ -192,6 +267,7 @@ class _JobOrderReviewCenterScreenState
       setState(() => _affectsCost = false);
       await _load();
       _followInvoice(invoiceId);
+      if (mounted) _loadDetail(invoiceId);
     } catch (e) {
       if (mounted) mSnack(context, e.toString(), error: true);
     } finally {
@@ -209,6 +285,7 @@ class _JobOrderReviewCenterScreenState
       mSnack(context, mStr(res['message'], 'عادت المراجعة إلى مهندس التنفيذ.'));
       await _load();
       _followInvoice(invoiceId);
+      if (mounted) _loadDetail(invoiceId);
     } catch (e) {
       if (mounted) mSnack(context, e.toString(), error: true);
     } finally {
@@ -272,6 +349,7 @@ class _JobOrderReviewCenterScreenState
                 _tab = mStr(tab['key']);
                 _expandedInvoiceId = null;
                 _expandedProductKey = null;
+                _detailTab = 'products';
               }),
             ),
             const SizedBox(width: 8),
@@ -790,6 +868,511 @@ class _JobOrderReviewCenterScreenState
     );
   }
 
+  /// تبويبات تفاصيل الأمر المفتوح الأربعة (بند بيومى 6).
+  Widget _detailTabsRow(bool isDark, Map<String, dynamic> row) {
+    final missing = mInt(row['missingCount']);
+    final inquiries = _inquiriesOf(row).length;
+    final tabs = <(String, String, IconData)>[
+      (
+        'products',
+        missing > 0 ? 'المنتجات والصور (ناقص $missing)' : 'المنتجات والصور',
+        Icons.inventory_2_rounded,
+      ),
+      (
+        'review',
+        inquiries > 0
+            ? 'المراجعة والاستفسارات ($inquiries)'
+            : 'المراجعة والاستفسارات',
+        Icons.rate_review_rounded,
+      ),
+      ('sheet', 'ورقة الجوب أوردر', Icons.description_rounded),
+      ('log', 'السجل', Icons.history_rounded),
+    ];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final (key, label, icon) in tabs) ...[
+            MChip(
+              label: label,
+              active: _detailTab == key,
+              icon: icon,
+              onTap: () => setState(() => _detailTab = key),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _detailTabContent(bool isDark, Map<String, dynamic> row) {
+    switch (_detailTab) {
+      case 'review':
+        return _reviewTab(isDark, row);
+      case 'sheet':
+        return _sheetTab(isDark, row);
+      case 'log':
+        return _logTab(isDark, row);
+      default:
+        return _productsTab(isDark, row);
+    }
+  }
+
+  /// حالة تحميل/خطأ تفاصيل الأمر لتبويبي المراجعة والسجل.
+  /// ترجع null إن كانت التفاصيل جاهزة للعرض.
+  Widget? _detailState(bool isDark, Map<String, dynamic> row) {
+    final invoiceId = mInt(row['invoiceId']);
+    if (_detailLoading && _detailInvoiceId == invoiceId) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 28),
+        child: AppLoading(message: 'جارٍ تحميل تفاصيل الأمر…'),
+      );
+    }
+    if (_detailError != null && _detailInvoiceId == invoiceId) {
+      return AppError(
+        message: _detailError!,
+        onRetry: () => _loadDetail(invoiceId),
+      );
+    }
+    return null;
+  }
+
+  Widget _productsTab(bool isDark, Map<String, dynamic> row) {
+    final invoiceId = mInt(row['invoiceId']);
+    final missing = mInt(row['missingCount']);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSectionHeader(
+          title: 'المنتجات وصورها',
+          subtitle: 'منتج واحد مفتوح في كل مرة، وعدد الناقص على كل منتج ومكوّن',
+          icon: Icons.inventory_2_rounded,
+          accent: AppColors.classicGold(isDark),
+        ),
+        const SizedBox(height: 10),
+        if (mList(row['products']).isEmpty)
+          const AppEmpty(
+            message: 'لا منتجات على هذه الفاتورة',
+            icon: Icons.inventory_2_rounded,
+          )
+        else
+          for (final product in mList(row['products'])) ...[
+            _productCard(isDark, row, product),
+            const SizedBox(height: 8),
+          ],
+        const SizedBox(height: 2),
+        MActionButton(
+          label: missing > 0
+              ? 'معرض الصور — إضافة واعتماد الناقص ($missing)'
+              : 'معرض صور الجوب أوردر',
+          icon: Icons.photo_library_rounded,
+          color: AppColors.classicGold(isDark),
+          onTap: () => _openScreen(
+            JobOrderGalleryScreen(
+              invoiceId: invoiceId,
+              userId: widget.userId,
+              username: widget.username,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _entryCard(bool isDark, Map<String, dynamic> entry) {
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.classicInner(isDark),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.classicBorder(isDark)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: mStatusBadge(isDark, entry['kindText']),
+              ),
+              Text(
+                'الجولة ${mInt(entry['roundNo'])} · '
+                '${mDateTimeText(entry['createdAt'])}',
+                style: textTheme.bodySmall?.copyWith(
+                  color: AppColors.classicText2(isDark),
+                  fontSize: 12,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+          if (mStr(entry['body']).isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              mStr(entry['body']),
+              style: textTheme.bodyMedium?.copyWith(
+                color: AppColors.classicText(isDark),
+                height: 1.6,
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          Text(
+            'بواسطة ${mStr(entry['createdBy'], 'غير مسجّل')}'
+            '${mBool(entry['affectsCost']) ? ' · له أثر على التكلفة' : ''}',
+            style: textTheme.bodySmall?.copyWith(
+              color: AppColors.classicText2(isDark),
+              fontSize: 12,
+              height: 1.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _reviewTab(bool isDark, Map<String, dynamic> row) {
+    final invoiceId = mInt(row['invoiceId']);
+    final detail = _detailOf(row);
+    final state = _detailState(isDark, row);
+    final inquiries = _inquiriesOf(row);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSectionHeader(
+          title: 'المراجعة والاستفسارات',
+          subtitle:
+              '${mStr(row['phaseText'])} · الجولة ${mInt(row['roundNo'])}',
+          icon: Icons.rate_review_rounded,
+          accent: AppColors.classicGold(isDark),
+        ),
+        const SizedBox(height: 10),
+        if (mStr(detail['requiredNow']).isNotEmpty)
+          mInfoLine(
+            context,
+            isDark,
+            'المطلوب الآن',
+            mStr(detail['requiredNow']),
+            strong: true,
+          ),
+        if (mStr(detail['responsible']).isNotEmpty)
+          mInfoLine(context, isDark, 'المسؤول', mStr(detail['responsible'])),
+        mInfoLine(
+          context,
+          isDark,
+          'مدير المصنع',
+          mStr(row['factoryCloseText'], 'لم يُغلق'),
+        ),
+        mInfoLine(
+          context,
+          isDark,
+          'مدير الإنتاج',
+          mStr(row['productionCloseText'], 'لم يُغلق'),
+        ),
+        const SizedBox(height: 10),
+        _actionsCard(isDark, row),
+        const SizedBox(height: 14),
+        AppSectionHeader(
+          title: 'استفسارات وطلبات تعديل الجولة الحالية',
+          subtitle: inquiries.isEmpty
+              ? 'لا استفسارات ولا طلبات تعديل في هذه الجولة'
+              : '${inquiries.length} في الجولة ${mInt(row['roundNo'])}، الأحدث أولًا',
+          icon: Icons.help_outline_rounded,
+          accent: AppColors.classicGold(isDark),
+        ),
+        const SizedBox(height: 10),
+        if (state != null)
+          state
+        else if (detail['ready'] == false)
+          AppCard(
+            child: Text(
+              mStr(
+                detail['message'],
+                'مراجعة الجوب أوردر غير مفعّلة بعد. تواصل مع الإدارة لتفعيلها.',
+              ),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: AppColors.classicWarning(isDark),
+                fontWeight: FontWeight.w800,
+                height: 1.6,
+              ),
+            ),
+          )
+        else if (inquiries.isEmpty)
+          const AppEmpty(
+            message: 'لا استفسارات في الجولة الحالية',
+            hint: 'تظهر هنا الاستفسارات وطلبات التعديل عند تسجيلها',
+            icon: Icons.help_outline_rounded,
+          )
+        else
+          for (final entry in inquiries) ...[
+            _entryCard(isDark, entry),
+            const SizedBox(height: 8),
+          ],
+        const SizedBox(height: 2),
+        MActionButton(
+          label: 'شاشة مراجعة الجوب أوردر الكاملة',
+          icon: Icons.rate_review_rounded,
+          color: AppColors.classicInfo(isDark),
+          onTap: () => _openScreen(
+            JobOrderReviewScreen(
+              invoiceId: invoiceId,
+              userId: widget.userId,
+              username: widget.username,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _sheetTab(bool isDark, Map<String, dynamic> row) {
+    final invoiceId = mInt(row['invoiceId']);
+    final people = mMap(row['people']);
+    final missing = mInt(row['missingCount']);
+    final required = mInt(row['requiredCount']);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSectionHeader(
+          title: 'ورقة الجوب أوردر',
+          subtitle:
+              'فاتورة ${mStr(row['invoiceNumber'])} · '
+              '${mInt(row['productCount'])} منتج · '
+              '${mInt(row['componentCount'])} مكوّن',
+          icon: Icons.description_rounded,
+          accent: AppColors.classicGold(isDark),
+        ),
+        const SizedBox(height: 10),
+        mInfoLine(context, isDark, 'العميل', mStr(row['partyName'], 'العميل')),
+        if (mStr(row['partyPhone']).isNotEmpty)
+          mInfoLine(
+            context,
+            isDark,
+            'هاتف العميل',
+            '\u2066${mStr(row['partyPhone'])}\u2069',
+          ),
+        mInfoLine(
+          context,
+          isDark,
+          'مهندس التصميم',
+          mStr(people['designName'], 'لم يُستلم'),
+        ),
+        mInfoLine(
+          context,
+          isDark,
+          'مهندس التنفيذ',
+          mStr(people['executionName'], 'لم يُستلم'),
+        ),
+        mInfoLine(
+          context,
+          isDark,
+          'موظف المبيعات',
+          mStr(people['salesName'], 'غير مسجّل'),
+        ),
+        mInfoLine(context, isDark, 'تاريخ الفاتورة', mDate(row['invoiceDate'])),
+        mInfoLine(
+          context,
+          isDark,
+          'تاريخ التسليم',
+          mStr(row['deliveryDate']).isEmpty
+              ? 'غير مسجّل'
+              : mDate(row['deliveryDate']),
+          strong: true,
+        ),
+        if (mStr(row['orderStatus']).isNotEmpty)
+          mInfoLine(
+            context,
+            isDark,
+            'أمر التنفيذ',
+            mStatusLabel(row['orderStatus']),
+          ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: _missingBadge(isDark, missing, required),
+        ),
+        const SizedBox(height: 12),
+        MActionButton(
+          label: 'فتح ورقة الجوب أوردر',
+          icon: Icons.description_rounded,
+          color: AppColors.classicGold(isDark),
+          onTap: () => _openScreen(
+            JobOrderSheetScreen(
+              invoiceId: invoiceId,
+              userId: widget.userId,
+              username: widget.username,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        MActionButton(
+          label: 'أمر التنفيذ',
+          icon: Icons.assignment_turned_in_rounded,
+          color: AppColors.classicInfo(isDark),
+          onTap: () => _openScreen(
+            ExecutionOrderDetailScreen(
+              invoiceId: invoiceId,
+              userId: widget.userId,
+              username: widget.username,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'الورقة بمنتجاتها وصفحاتها وطباعتها في شاشتها الحالية، '
+          'بلا أسعار ولا تكاليف.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: AppColors.classicText2(isDark),
+            fontSize: 12,
+            height: 1.6,
+          ),
+        ),
+      ],
+    );
+  }
+
+  IconData _movementIcon(String action) {
+    switch (action) {
+      case 'GalleryImageAdded':
+        return Icons.add_photo_alternate_rounded;
+      case 'GalleryImageReplaced':
+        return Icons.find_replace_rounded;
+      case 'GalleryImageDeleted':
+        return Icons.delete_outline_rounded;
+      case 'GalleryImageApproved':
+      case 'GalleryCatalogApproved':
+      case 'GalleryCatalogApproveAll':
+        return Icons.verified_rounded;
+      case 'GallerySlotNotApplicable':
+        return Icons.block_rounded;
+      case 'GallerySlotManagerExempt':
+        return Icons.shield_rounded;
+      case 'GallerySlotStateCleared':
+        return Icons.restart_alt_rounded;
+      default:
+        return Icons.photo_library_rounded;
+    }
+  }
+
+  Widget _movementRow(bool isDark, Map<String, dynamic> movement) {
+    final textTheme = Theme.of(context).textTheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          _movementIcon(mStr(movement['action'])),
+          size: 20,
+          color: AppColors.classicGold(isDark),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                mStr(movement['text'], 'حركة صورة'),
+                style: textTheme.bodyMedium?.copyWith(
+                  color: AppColors.classicText(isDark),
+                  fontWeight: FontWeight.w700,
+                  height: 1.6,
+                ),
+              ),
+              Text(
+                '${mDateTimeText(movement['at'])} · '
+                'بواسطة ${mStr(movement['by'], 'غير مسجّل')}',
+                style: textTheme.bodySmall?.copyWith(
+                  color: AppColors.classicText2(isDark),
+                  fontSize: 12,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _logTab(bool isDark, Map<String, dynamic> row) {
+    final detail = _detailOf(row);
+    final state = _detailState(isDark, row);
+    final entries = _entriesOf(row).reversed.toList();
+    final movements = mList(detail['photoMovements']);
+    final entriesLimit = mInt(detail['entriesLimit']);
+    final movementsLimit = mInt(detail['photoMovementsLimit']);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSectionHeader(
+          title: 'سجل المراجعة',
+          subtitle: entries.isEmpty
+              ? 'لا حركات مراجعة مسجلة بعد'
+              : 'آخر ${entries.length} حركة'
+                    '${entriesLimit > 0 ? ' من أحدث $entriesLimit مسجلة' : ''}، الأحدث أولًا',
+          icon: Icons.history_rounded,
+          accent: AppColors.classicGold(isDark),
+        ),
+        const SizedBox(height: 10),
+        if (state != null)
+          state
+        else if (entries.isEmpty)
+          const AppEmpty(
+            message: 'لا حركات مراجعة بعد',
+            hint: 'تظهر هنا الاستفسارات والإغلاقات ومتابعة العميل',
+            icon: Icons.history_rounded,
+          )
+        else
+          for (final entry in entries) ...[
+            _entryCard(isDark, entry),
+            const SizedBox(height: 8),
+          ],
+        const SizedBox(height: 8),
+        AppSectionHeader(
+          title: 'حركات الصور',
+          subtitle: movements.isEmpty
+              ? 'لا حركات صور مسجلة بعد على هذا الأمر'
+              : 'آخر ${movements.length} حركة'
+                    '${movementsLimit > 0 ? ' من أحدث $movementsLimit مسجلة' : ''}، الأحدث أولًا',
+          icon: Icons.photo_library_rounded,
+          accent: AppColors.classicGold(isDark),
+        ),
+        const SizedBox(height: 10),
+        if (state != null)
+          const SizedBox.shrink()
+        else if (movements.isEmpty)
+          const AppEmpty(
+            message: 'لا حركات صور مسجلة بعد',
+            hint:
+                'تظهر هنا حركات المعرض المسجلة: رفع واعتماد وحذف '
+                'واستبدال ولا ينطبق وإعفاء',
+            icon: Icons.photo_library_rounded,
+          )
+        else
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < movements.length; i++) ...[
+                  if (i > 0) ...[
+                    const SizedBox(height: 10),
+                    Divider(color: AppColors.classicBorder(isDark), height: 1),
+                    const SizedBox(height: 10),
+                  ],
+                  _movementRow(isDark, movements[i]),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _orderCard(bool isDark, Map<String, dynamic> row) {
     final textTheme = Theme.of(context).textTheme;
     final invoiceId = mInt(row['invoiceId']);
@@ -797,7 +1380,6 @@ class _JobOrderReviewCenterScreenState
     final people = mMap(row['people']);
     final missing = mInt(row['missingCount']);
     final required = mInt(row['requiredCount']);
-    final lastEntry = row['lastEntry'] is Map ? mMap(row['lastEntry']) : null;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -951,137 +1533,40 @@ class _JobOrderReviewCenterScreenState
           ],
           const SizedBox(height: 10),
           MActionButton(
-            label: expanded ? 'إغلاق الأمر' : 'فتح الأمر والمنتجات والإجراءات',
+            label: expanded
+                ? 'إغلاق الأمر'
+                : 'فتح الأمر — المنتجات والمراجعة والورقة والسجل',
             icon: expanded
                 ? Icons.expand_less_rounded
                 : Icons.expand_more_rounded,
             color: AppColors.classicGold(isDark),
-            onTap: () => setState(() {
-              _expandedInvoiceId = expanded ? null : invoiceId;
-              _expandedProductKey = null;
-              _bodyController.clear();
-              _affectsCost = false;
-            }),
+            onTap: () {
+              setState(() {
+                _expandedInvoiceId = expanded ? null : invoiceId;
+                _expandedProductKey = null;
+                _detailTab = 'products';
+                _bodyController.clear();
+                _affectsCost = false;
+              });
+              if (!expanded) {
+                if (_isDebug) {
+                  setState(() {
+                    _detail = Map<String, dynamic>.from(row);
+                    _detailInvoiceId = invoiceId;
+                    _detailLoading = false;
+                    _detailError = null;
+                  });
+                } else {
+                  _loadDetail(invoiceId);
+                }
+              }
+            },
           ),
           if (expanded) ...[
             const SizedBox(height: 14),
-            AppSectionHeader(
-              title: 'المنتجات وصورها',
-              subtitle:
-                  'منتج واحد مفتوح في كل مرة، وعدد الناقص على كل منتج ومكوّن',
-              icon: Icons.inventory_2_rounded,
-              accent: AppColors.classicGold(isDark),
-            ),
-            const SizedBox(height: 10),
-            if (mList(row['products']).isEmpty)
-              const AppEmpty(
-                message: 'لا منتجات على هذه الفاتورة',
-                icon: Icons.inventory_2_rounded,
-              )
-            else
-              for (final product in mList(row['products'])) ...[
-                _productCard(isDark, row, product),
-                const SizedBox(height: 8),
-              ],
-            const SizedBox(height: 6),
-            _actionsCard(isDark, row),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: MActionButton(
-                    label: missing > 0
-                        ? 'معرض الصور (ناقص $missing)'
-                        : 'معرض الصور',
-                    icon: Icons.photo_library_rounded,
-                    color: AppColors.classicGold(isDark),
-                    onTap: () => _openScreen(
-                      JobOrderGalleryScreen(
-                        invoiceId: invoiceId,
-                        userId: widget.userId,
-                        username: widget.username,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: MActionButton(
-                    label: 'مراجعة الجوب أوردر',
-                    icon: Icons.rate_review_rounded,
-                    color: AppColors.classicInfo(isDark),
-                    onTap: () => _openScreen(
-                      JobOrderReviewScreen(
-                        invoiceId: invoiceId,
-                        userId: widget.userId,
-                        username: widget.username,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: MActionButton(
-                    label: 'ورقة الجوب أوردر',
-                    icon: Icons.description_rounded,
-                    color: AppColors.classicGold(isDark),
-                    onTap: () => _openScreen(
-                      JobOrderSheetScreen(
-                        invoiceId: invoiceId,
-                        userId: widget.userId,
-                        username: widget.username,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: MActionButton(
-                    label: 'أمر التنفيذ',
-                    icon: Icons.assignment_turned_in_rounded,
-                    color: AppColors.classicInfo(isDark),
-                    onTap: () => _openScreen(
-                      ExecutionOrderDetailScreen(
-                        invoiceId: invoiceId,
-                        userId: widget.userId,
-                        username: widget.username,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (lastEntry != null) ...[
-              const SizedBox(height: 12),
-              AppSectionHeader(
-                title: 'آخر حركة مراجعة',
-                subtitle:
-                    '${mStr(lastEntry['kindText'])} · الجولة ${mInt(lastEntry['roundNo'])} · ${mDateTimeText(lastEntry['createdAt'])}',
-                icon: Icons.history_rounded,
-                accent: AppColors.classicGold(isDark),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                mStr(lastEntry['body']),
-                style: textTheme.bodyMedium?.copyWith(
-                  color: AppColors.classicText(isDark),
-                  height: 1.6,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'بواسطة ${mStr(lastEntry['createdBy'], 'غير مسجّل')}'
-                '${mBool(lastEntry['affectsCost']) ? ' · له أثر على التكلفة' : ''}',
-                style: textTheme.bodySmall?.copyWith(
-                  color: AppColors.classicText2(isDark),
-                  fontSize: 12,
-                ),
-              ),
-            ],
+            _detailTabsRow(isDark, row),
+            const SizedBox(height: 12),
+            _detailTabContent(isDark, row),
           ],
         ],
       ),
