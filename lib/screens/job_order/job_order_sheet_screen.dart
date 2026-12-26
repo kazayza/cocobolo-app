@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 
 import '../../services/app_colors.dart';
 import '../../services/design_tokens.dart';
 import '../../services/job_order_module_service.dart';
 import '../../widgets/design_kit.dart';
 import '../manufacturing/manufacturing_common.dart';
+import 'job_order_sheet_epub.dart';
 import 'job_order_sheet_pdf.dart';
+import 'job_order_sheet_picker_screen.dart';
+import '../job_spec/job_spec_file_screen.dart';
+import '../manufacturing/manufacturing_plans_screen.dart';
 
 /// ورقة أمر التشغيل — مرآة الويب: غلاف/فهرس أولًا، ثم كل منتج
 /// بأقسامه كاملة (مواصفات وتفاصيل ورسم 2D وتصميم مصنع) قبل
@@ -47,6 +53,8 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
   String? _error;
   bool _busy = false;
   int _section = 0;
+  bool _bookView = true;
+  bool _savingEpub = false;
 
   bool get _isDark => Theme.of(context).brightness == Brightness.dark;
   bool get _isDebug => widget.debugSnapshot != null;
@@ -957,11 +965,13 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
     ];
   }
 
-  List<Widget> _sectionBody(bool isDark) {
-    if (_section == 0) return _cover(isDark);
-    if (_section == _sectionCount - 1) return _approval(isDark);
-    final product = _products[(_section - 1) ~/ 4];
-    switch ((_section - 1) % 4) {
+  List<Widget> _sectionBody(bool isDark) => _sectionBodyAt(isDark, _section);
+
+  List<Widget> _sectionBodyAt(bool isDark, int section) {
+    if (section == 0) return _cover(isDark);
+    if (section == _sectionCount - 1) return _approval(isDark);
+    final product = _products[(section - 1) ~/ 4];
+    switch ((section - 1) % 4) {
       case 0:
         return _productSpec(isDark, product);
       case 1:
@@ -982,6 +992,310 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
           emptyText: 'لا يوجد تصميم مصنع مرفق لهذه القطعة',
           key: 'manufacturingImages',
         );
+    }
+  }
+
+  Map<String, dynamic> get _review => mMap(_data['review']);
+  Map<String, dynamic> get _gallerySummary =>
+      mMap(_data['gallerySummary']);
+  Map<String, dynamic> get _links => mMap(_data['links']);
+  Map<String, dynamic> get _sheetPermissions =>
+      mMap(_data['permissions']);
+
+  Widget _extrasCard(bool isDark) {
+    final review = _review;
+    final gallery = _gallerySummary;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppSectionHeader(
+            title: 'المطلوب الآن والمسؤول',
+            icon: Icons.assignment_turned_in_rounded,
+            accent: AppColors.classicGold(isDark),
+          ),
+          const SizedBox(height: 8),
+          mInfoLine(context, isDark, 'المطلوب الآن',
+              mStr(review['requiredNow'], 'لا مراجعة تنفيذ لهذه الورقة')),
+          mInfoLine(context, isDark, 'المسؤول', mStr(review['responsible'])),
+          if (mStr(review['stageText']).isNotEmpty)
+            mInfoLine(context, isDark, 'مرحلة المراجعة',
+                '${mStr(review['stageText'])} · '
+                'الجولة ${mInt(review['round'])}'),
+          mInfoLine(
+            context,
+            isDark,
+            'الصور الجاهزة',
+            gallery.isEmpty
+                ? 'غير متاحة لورقة منتجات دون فاتورة'
+                : '${mInt(gallery['readyCount'])} من '
+                    '${mInt(gallery['requiredCount'])}'
+                    '${mInt(gallery['missingCount']) > 0 ? ' · ناقص ${mInt(gallery['missingCount'])}' : ''}',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _actionsBar(bool isDark) {
+    final partyId = mInt(_links['partyId']);
+    final partyInvoices = mList(_data['partyInvoices']);
+    final canSelect = mBool(_sheetPermissions['canSelectSheetProducts']);
+    final hasPlan = mBool(_links['hasProductionPlan']);
+    Widget chip(String label, IconData icon, VoidCallback onTap) =>
+        SizedBox(
+          width: 210,
+          child: MActionButton(
+            label: label,
+            icon: icon,
+            color: AppColors.classicGold(isDark),
+            onTap: onTap,
+          ),
+        );
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        chip('طباعة', Icons.print_rounded, () => _export(false)),
+        chip('مشاركة PDF', Icons.share_rounded, () => _export(true)),
+        chip(
+          _savingEpub ? 'جارٍ الحفظ…' : 'حفظ كتاب إلكتروني EPUB',
+          Icons.menu_book_rounded,
+          _savingEpub ? () {} : _saveEpub,
+        ),
+        chip(
+          _bookView ? 'القائمة الكاملة' : 'عرض الكتاب',
+          _bookView ? Icons.view_list_rounded : Icons.menu_book_rounded,
+          () => setState(() => _bookView = !_bookView),
+        ),
+        if (_isSelection && canSelect)
+          chip('تعديل الاختيار', Icons.edit_note_rounded, _editSelection),
+        if (partyInvoices.length > 1)
+          chip('اختيار فاتورة أخرى', Icons.receipt_long_rounded,
+              () => _pickInvoice(partyInvoices)),
+        if (canSelect)
+          chip('منتجات دون فاتورة', Icons.chair_rounded, _openPicker),
+        if (partyId > 0)
+          chip('الجوب أوردر', Icons.folder_open_rounded, () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => JobSpecFileScreen(
+                  userId: widget.userId,
+                  username: widget.username,
+                  partyId: partyId,
+                ),
+              ),
+            );
+          }),
+        if (hasPlan)
+          chip('خطة الإنتاج', Icons.precision_manufacturing_rounded, () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => ManufacturingPlansScreen(
+                  userId: widget.userId,
+                  username: widget.username,
+                ),
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  Future<void> _pickInvoice(
+      List<Map<String, dynamic>> partyInvoices) async {
+    final chosen = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('اختيار فاتورة أخرى'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final invoice in partyInvoices)
+                ListTile(
+                  title: Text('فاتورة ${mStr(invoice['invoiceNumber'])}'),
+                  subtitle: Text('${mDate(invoice['invoiceDate'])} · '
+                      '${mInt(invoice['linesCount'])} بند'),
+                  onTap: () => Navigator.pop(dialogContext, invoice),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('إلغاء'),
+          ),
+        ],
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => JobOrderSheetScreen(
+          invoiceId: mInt(chosen['invoiceId']),
+          userId: widget.userId,
+          username: widget.username,
+        ),
+      ),
+    );
+  }
+
+  void _openPicker() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => JobOrderSheetPickerScreen(
+          userId: widget.userId,
+          username: widget.username,
+        ),
+      ),
+    );
+  }
+
+  void _editSelection() {
+    final selections = widget.selections ?? const [];
+    final initial = <Map<String, dynamic>>[
+      for (var i = 0; i < _products.length; i++)
+        {
+          'productId': i < selections.length
+              ? mInt(selections[i]['productId'])
+              : mInt(_products[i]['productId']),
+          'detailId': i < selections.length
+              ? mInt(selections[i]['detailId'])
+              : mInt(_products[i]['detailId']),
+          'productName': mStr(_products[i]['name']),
+          'code': mStr(_products[i]['code']),
+          'invoiceNumber': mStr(_products[i]['invoiceNumber']),
+          'partyName': mStr(_products[i]['customerName']),
+          'partyPhone': mStr(_products[i]['customerPhone']),
+        },
+    ];
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => JobOrderSheetPickerScreen(
+          userId: widget.userId,
+          username: widget.username,
+          initialSelectedRows: initial,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveEpub() async {
+    setState(() => _savingEpub = true);
+    try {
+      String esc(String v) => v
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;');
+      final sections = <(String, String)>[];
+      final images = <EpubImage>[];
+      var seq = 0;
+      Future<String> imageTag(String url) async {
+        if (url.isEmpty || images.length >= 60) return '';
+        final image = await _fetchEpubImage(url, seq++);
+        if (image == null) return '';
+        images.add(image);
+        return '{{img:${image.id}}}';
+      }
+
+      final cover = StringBuffer()
+        ..writeln('<h1>ورقة الجوب أوردر</h1>')
+        ..writeln('<p>العميل: ${esc(mStr(_customer['name']))}</p>')
+        ..writeln('<p>الهاتف: ${esc(mStr(_customer['phone']))}</p>');
+      if (mStr(_invoice['invoiceNumber']).isNotEmpty) {
+        cover.writeln(
+            '<p>الفاتورة: ${esc(mStr(_invoice['invoiceNumber']))}</p>');
+      }
+      cover.writeln('<p class="muted">الورقة بلا أسعار ولا تكاليف.</p>');
+      sections.add(('الغلاف', cover.toString()));
+
+      for (final product in _products) {
+        final body = StringBuffer()
+          ..writeln('<h1>${esc(mStr(product['name'], 'منتج'))}</h1>')
+          ..writeln('<p>الكود: ${esc(mStr(product['code']))} · '
+              'الكمية: ${esc(mStr(product['quantityText']))}</p>')
+          ..writeln('<p>${esc(mStr(product['description']))}</p>')
+          ..writeln(
+              '<p>${esc(mStr(product['manufacturingDescription']))}</p>');
+        body.writeln(await imageTag(
+            JobOrderModuleService.approvedThreeDUrl(
+                product['approvedThreeD'])));
+        for (final piece in mList(product['pieces'])) {
+          body.writeln('<h2>${esc(mStr(piece['name']))} × '
+              '${esc(mStr(piece['quantityText']))}</h2>');
+          body.writeln('<p>المقاس: ${esc(mStr(piece['size']))}</p>');
+          body.writeln('<p>${esc(mStr(piece['variables']))}</p>');
+          body.writeln('<p>${esc(mStr(piece['specNote']))}</p>');
+          for (final key in const [
+            'drawingImages',
+            'manufacturingImages',
+            'finalImages',
+          ]) {
+            for (final path in ((piece[key] as List?) ?? const [])) {
+              body.writeln(await imageTag(
+                  JobOrderModuleService.imageUrl(path.toString())));
+            }
+          }
+        }
+        sections.add((mStr(product['name'], 'منتج'), body.toString()));
+      }
+      sections.add((
+        'الاعتماد',
+        '<h1>الاعتماد</h1>'
+            '<p>المطلوب الآن: ${esc(mStr(_review['requiredNow']))}</p>'
+            '<p>المسؤول: ${esc(mStr(_review['responsible']))}</p>'
+            '<p>الصور الجاهزة: '
+            '${mInt(_gallerySummary['readyCount'])} من '
+            '${mInt(_gallerySummary['requiredCount'])}</p>',
+      ));
+
+      final bytes = buildSheetEpub(
+        title: 'ورقة الجوب أوردر — ${mStr(_customer['name'])}',
+        identifier:
+            'urn:cocobolo:job-order-sheet:${widget.invoiceId ?? 'selection'}',
+        sections: sections,
+        images: images,
+      );
+      final dir = await getApplicationDocumentsDirectory();
+      final path = await saveSheetEpub(
+        dir.path,
+        'job-order-sheet-${widget.invoiceId ?? 'selection'}.epub',
+        bytes,
+      );
+      if (!mounted) return;
+      mSnack(context, 'حُفظ الكتاب الإلكتروني EPUB: $path');
+    } catch (e) {
+      if (mounted) mSnack(context, 'تعذر حفظ EPUB: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _savingEpub = false);
+    }
+  }
+
+  Future<EpubImage?> _fetchEpubImage(String url, int seq) async {
+    try {
+      final response = await http
+          .get(Uri.parse(url),
+              headers: JobOrderModuleService.imageHeaders)
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
+        return null;
+      }
+      final type = response.headers['content-type'] ?? 'image/jpeg';
+      final ext = type.contains('png')
+          ? 'png'
+          : type.contains('webp')
+              ? 'webp'
+              : 'jpg';
+      return EpubImage(
+        'img$seq',
+        'img$seq.$ext',
+        type.split(';').first.trim(),
+        response.bodyBytes,
+      );
+    } catch (_) {
+      return null;
     }
   }
 
@@ -1068,12 +1382,31 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
                           controller: _scrollController,
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                          children: _sectionBody(isDark),
+                          children: [
+                            _extrasCard(isDark),
+                            const SizedBox(height: 12),
+                            _actionsBar(isDark),
+                            const SizedBox(height: 12),
+                            if (_bookView)
+                              ..._sectionBody(isDark)
+                            else
+                              for (var i = 0; i < _sectionCount; i++) ...[
+                                AppSectionHeader(
+                                  title: _sectionLabel(i),
+                                  icon: Icons.menu_book_rounded,
+                                  accent: AppColors.classicGold(isDark),
+                                ),
+                                const SizedBox(height: 10),
+                                ..._sectionBodyAt(isDark, i),
+                                const SizedBox(height: 16),
+                              ],
+                          ],
                         ),
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    if (_bookView)
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                       decoration: BoxDecoration(
                         color: AppColors.classicCard(isDark),
                         border: Border(

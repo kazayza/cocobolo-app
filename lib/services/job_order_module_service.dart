@@ -183,10 +183,66 @@ class JobOrderModuleService {
     return _map(_api.decode(res), 'مركز مراجعة أوامر التشغيل');
   }
 
-  /// إعادة فتح المراجعة لمهندس التنفيذ من مرحلة المتابعة.
-  Future<Map<String, dynamic>> reopenReview(int invoiceId) async {
-    final res = await _api.post('$_base/review/invoice/$invoiceId/reopen');
+  /// إعادة المراجعة لمهندس التنفيذ من مرحلة المتابعة، أو بعد
+  /// الإغلاق لمن يسمح الخادم (مديرا المصنع والإنتاج والأدمن).
+  Future<Map<String, dynamic>> reopenReview(
+    int invoiceId, {
+    String? reason,
+  }) async {
+    final res = await _api.post(
+      '$_base/review/invoice/$invoiceId/reopen',
+      body: {'reason': reason?.trim()},
+    );
     final data = _map(_api.decode(res), 'إعادة فتح المراجعة');
+    await _invalidate();
+    return data;
+  }
+
+  // ═══ ملف الجوب أوردر للعميل ═══
+
+  /// سياق الملف: المقاعد وموظف المبيعات وفواتير العميل بعينتها
+  /// وأعلام الشريط العلوي وخيارات التعيين والتحويل وطلب الرأي.
+  Future<Map<String, dynamic>> getFileContext(int partyId) async {
+    final res = await _api.get(
+      '$_base/file/$partyId/context',
+      forceRefresh: true,
+      timeout: const Duration(seconds: 45),
+    );
+    return _map(_api.decode(res), 'سياق ملف الجوب أوردر');
+  }
+
+  /// «طلب رأي» لمختارين من مهندسي التنفيذ ومديري المصنع
+  /// والإنتاج فقط — الخادم يرفض أي اسم خارجهم.
+  Future<Map<String, dynamic>> requestOpinion(
+    int partyId, {
+    required String text,
+    required List<String> usernames,
+    int? invoiceId,
+  }) async {
+    final res = await _api.post(
+      '$_base/file/$partyId/opinion',
+      body: {
+        'text': text.trim(),
+        'usernames': usernames,
+        'invoiceId': invoiceId,
+      },
+    );
+    final data = _map(_api.decode(res), 'طلب الرأي');
+    await _invalidate();
+    return data;
+  }
+
+  /// «تحويل» مهندس التصميم بسبب إلزامي — الخادم يفرض الصلاحية.
+  Future<Map<String, dynamic>> transferDesign(
+    int partyId,
+    int employeeId, {
+    required String reason,
+  }) async {
+    final res = await _api.post(
+      '$_base/file/$partyId/transfer-design',
+      body: {'employeeId': employeeId, 'reason': reason.trim()},
+    );
+    final data = _map(_api.decode(res), 'تحويل مهندس التصميم');
     await _invalidate();
     return data;
   }
@@ -316,6 +372,7 @@ class JobOrderModuleService {
     required String filePath,
     String? note,
     String? dimensions,
+    bool replace = false,
   }) async {
     final request = http.MultipartRequest(
       'POST',
@@ -328,6 +385,7 @@ class JobOrderModuleService {
     request.fields['productId'] = '$productId';
     if (componentId != null) request.fields['componentId'] = '$componentId';
     request.fields['kind'] = kind;
+    if (replace) request.fields['replace'] = 'true';
     if (note != null && note.trim().isNotEmpty) {
       request.fields['note'] = note.trim();
     }
@@ -355,6 +413,8 @@ class JobOrderModuleService {
     int? componentImageId,
     String? note,
     String? dimensions,
+    String? kind,
+    bool replace = false,
   }) async {
     final res = await _api.post(
       '$_base/gallery/invoice/$invoiceId/approve-catalog',
@@ -365,9 +425,75 @@ class JobOrderModuleService {
         'componentImageId': componentImageId,
         'note': note?.trim(),
         'dimensions': dimensions?.trim(),
+        'kind': kind,
+        'replace': replace,
       },
     );
     final data = _map(_api.decode(res), 'اعتماد اقتراح الكتالوج');
+    await _invalidate();
+    return data;
+  }
+
+  /// اعتماد كل مقترحات الكتالوج للأمر أو لمنتج واحد.
+  Future<Map<String, dynamic>> approveAllCatalog(
+    int invoiceId, {
+    int? productId,
+  }) async {
+    final res = await _api.post(
+      '$_base/gallery/invoice/$invoiceId/approve-all-catalog',
+      body: {'productId': productId},
+    );
+    final data = _map(_api.decode(res), 'اعتماد مقترحات الكتالوج');
+    await _invalidate();
+    return data;
+  }
+
+  /// «اعتماد الصورة» المرفوعة المنتظرة اعتماد المهندس.
+  Future<Map<String, dynamic>> approveGalleryImage(
+    int invoiceId,
+    int galleryImageId,
+  ) async {
+    final res = await _api.post(
+      '$_base/gallery/invoice/$invoiceId/images/$galleryImageId/approve',
+    );
+    final data = _map(_api.decode(res), 'اعتماد الصورة');
+    await _invalidate();
+    return data;
+  }
+
+  /// «لا ينطبق»/«إعفاء المدير» لخانة مطلوبة بسبب إلزامي.
+  Future<Map<String, dynamic>> setGallerySlotState(
+    int invoiceId, {
+    required int productId,
+    int? componentId,
+    required String kind,
+    required String state,
+    required String reason,
+  }) async {
+    final res = await _api.post(
+      '$_base/gallery/invoice/$invoiceId/slot-state',
+      body: {
+        'productId': productId,
+        'componentId': componentId,
+        'kind': kind,
+        'state': state,
+        'reason': reason.trim(),
+      },
+    );
+    final data = _map(_api.decode(res), 'حالة خانة الصورة');
+    await _invalidate();
+    return data;
+  }
+
+  /// إلغاء حالة خانة صورة فتعود مطلوبة.
+  Future<Map<String, dynamic>> clearGallerySlotState(
+    int invoiceId,
+    int slotStateId,
+  ) async {
+    final res = await _api.delete(
+      '$_base/gallery/invoice/$invoiceId/slot-state/$slotStateId',
+    );
+    final data = _map(_api.decode(res), 'إلغاء حالة خانة الصورة');
     await _invalidate();
     return data;
   }

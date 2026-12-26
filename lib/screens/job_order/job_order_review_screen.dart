@@ -128,9 +128,40 @@ class _JobOrderReviewScreenState extends State<JobOrderReviewScreen> {
 
   Future<void> _reopen() async {
     if (_busy) return;
+    String? reason;
+    if (_closed) {
+      final controller = TextEditingController();
+      reason = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('إعادة المراجعة لمهندس التنفيذ'),
+          content: TextField(
+            controller: controller,
+            maxLines: 3,
+            autofocus: true,
+            decoration: const InputDecoration(
+              hintText: 'سبب إعادة المراجعة بعد الإغلاق',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, controller.text.trim()),
+              child: const Text('إعادة المراجعة'),
+            ),
+          ],
+        ),
+      );
+      controller.dispose();
+      if (reason == null || !mounted) return;
+    }
     setState(() => _busy = true);
     try {
-      final res = await _service.reopenReview(_invoiceId);
+      final res = await _service.reopenReview(_invoiceId, reason: reason);
       if (!mounted) return;
       mSnack(context, mStr(res['message'], 'عادت المراجعة إلى مهندس التنفيذ.'));
       await _load();
@@ -272,7 +303,8 @@ class _JobOrderReviewScreenState extends State<JobOrderReviewScreen> {
 
   Widget _actionsCard(bool isDark) {
     final actions = _actions;
-    final canClose = mBool(actions['canCloseFactory']) ||
+    final canClose = mBool(actions['canMarkCost']) ||
+        mBool(actions['canCloseFactory']) ||
         mBool(actions['canCloseProduction']);
     final hasAny = actions.values.any((v) => v == true);
     if (_closed) {
@@ -314,6 +346,16 @@ class _JobOrderReviewScreenState extends State<JobOrderReviewScreen> {
                     height: 1.6,
                   ),
             ),
+            if (mBool(_actions['canReopenClosed'])) ...[
+              const SizedBox(height: 10),
+              MActionButton(
+                label: 'إعادة المراجعة لمهندس التنفيذ',
+                icon: Icons.replay_circle_filled_rounded,
+                color: AppColors.classicWarning(isDark),
+                busy: _busy,
+                onTap: _reopen,
+              ),
+            ],
           ],
         ),
       );
@@ -354,7 +396,7 @@ class _JobOrderReviewScreenState extends State<JobOrderReviewScreen> {
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
               title: Text(
-                'طلب التعديل له أثر على التكلفة',
+                'له أثر على التكلفة',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                       fontSize: 13,
@@ -368,14 +410,29 @@ class _JobOrderReviewScreenState extends State<JobOrderReviewScreen> {
             ),
           ],
           const SizedBox(height: 10),
-          if (mBool(actions['canFinish']))
+          if (mBool(actions['canFinish'])) ...[
             GoldButton(
               label: 'إنهاء المراجعة',
               icon: Icons.task_alt_rounded,
-              onPressed: _busy
+              onPressed: _busy ||
+                      mInt(mMap(_data['gallerySummary'])['missingCount']) > 0
                   ? null
                   : () => _addEntry('Finish', bodyRequired: false),
             ),
+            if (mInt(mMap(_data['gallerySummary'])['missingCount']) > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'إنهاء المراجعة بعد اكتمال الصور المطلوبة. الناقص: '
+                  '${mStr(mMap(_data['gallerySummary'])['missingText'])}',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppColors.classicWarning(isDark),
+                        fontWeight: FontWeight.w700,
+                        height: 1.6,
+                      ),
+                ),
+              ),
+          ],
           if (mBool(actions['canInquire'])) ...[
             const SizedBox(height: 8),
             Row(
@@ -408,7 +465,7 @@ class _JobOrderReviewScreenState extends State<JobOrderReviewScreen> {
               children: [
                 Expanded(
                   child: MActionButton(
-                    label: 'اعتماد مبدئي (المصنع)',
+                    label: 'اعتماد مبدئي للمصنع',
                     icon: Icons.factory_rounded,
                     color: AppColors.classicSuccess(isDark),
                     busy: _busy,
@@ -422,7 +479,7 @@ class _JobOrderReviewScreenState extends State<JobOrderReviewScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: MActionButton(
-                    label: 'طلب تعديل (المصنع)',
+                    label: 'طلب تعديل من المصنع',
                     icon: Icons.edit_note_rounded,
                     color: AppColors.classicWarning(isDark),
                     busy: _busy,
@@ -438,7 +495,7 @@ class _JobOrderReviewScreenState extends State<JobOrderReviewScreen> {
               children: [
                 Expanded(
                   child: MActionButton(
-                    label: 'اعتماد مبدئي (الإنتاج)',
+                    label: 'اعتماد مبدئي للإنتاج',
                     icon: Icons.precision_manufacturing_rounded,
                     color: AppColors.classicSuccess(isDark),
                     busy: _busy,
@@ -452,7 +509,7 @@ class _JobOrderReviewScreenState extends State<JobOrderReviewScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: MActionButton(
-                    label: 'طلب تعديل (الإنتاج)',
+                    label: 'طلب تعديل من الإنتاج',
                     icon: Icons.edit_note_rounded,
                     color: AppColors.classicWarning(isDark),
                     busy: _busy,
@@ -486,7 +543,7 @@ class _JobOrderReviewScreenState extends State<JobOrderReviewScreen> {
                 if (mBool(actions['canNote']))
                   Expanded(
                     child: MActionButton(
-                      label: 'إضافة ملاحظة',
+                      label: 'ملاحظة',
                       icon: Icons.sticky_note_2_rounded,
                       color: AppColors.classicGold(isDark),
                       busy: _busy,
@@ -498,7 +555,7 @@ class _JobOrderReviewScreenState extends State<JobOrderReviewScreen> {
                 if (mBool(actions['canComment']))
                   Expanded(
                     child: MActionButton(
-                      label: 'إضافة تعليق',
+                      label: 'تعليق',
                       icon: Icons.comment_rounded,
                       color: AppColors.classicInfo(isDark),
                       busy: _busy,
@@ -511,7 +568,7 @@ class _JobOrderReviewScreenState extends State<JobOrderReviewScreen> {
           if (mBool(actions['canReopen'])) ...[
             const SizedBox(height: 8),
             MActionButton(
-              label: 'إعادة الفتح لمهندس التنفيذ',
+              label: 'إعادة المراجعة لمهندس التنفيذ',
               icon: Icons.replay_circle_filled_rounded,
               color: AppColors.classicWarning(isDark),
               busy: _busy,
@@ -646,6 +703,23 @@ class _JobOrderReviewScreenState extends State<JobOrderReviewScreen> {
                         mStr(_people['executionName'], 'لم يُستلم')),
                     mInfoLine(context, isDark, 'موظف المبيعات',
                         mStr(_people['salesName'], 'غير مسجّل')),
+                    mInfoLine(context, isDark, 'دورك',
+                        mBool(_data['yourTurn'])
+                            ? 'دورك الآن'
+                            : 'ليس دورك الآن'),
+                    mInfoLine(context, isDark, 'المطلوب الآن',
+                        mStr(_data['requiredNow'])),
+                    mInfoLine(context, isDark, 'المسؤول',
+                        mStr(_data['responsible'])),
+                    if (_data['lastEntry'] is Map)
+                      mInfoLine(
+                        context,
+                        isDark,
+                        'آخر حركة',
+                        '${mStr(mMap(_data['lastEntry'])['kindText'])} · '
+                        '${mStr(mMap(_data['lastEntry'])['createdBy'])} · '
+                        '${mDateTimeText(mMap(_data['lastEntry'])['createdAt'])}',
+                      ),
                     if (products.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Wrap(

@@ -116,10 +116,11 @@ class JobSpecService {
     int productId, {
     required bool fromFactory,
     required String text,
+    String target = 'المنتج كله',
   }) async {
     final res = await _api.post(
       '$_base/products/$productId/inquiries',
-      body: {'target': 'المنتج كله', 'fromFactory': fromFactory, 'text': text},
+      body: {'target': target, 'fromFactory': fromFactory, 'text': text},
     );
     final data =
         _map(_api.decode(res, allowEmpty: true) ?? const {}, 'الاستفسار');

@@ -18,6 +18,9 @@ class JobOrderSheetPickerScreen extends StatefulWidget {
   final int userId;
   final String username;
 
+  /// اختيارات ابتدائية عند «تعديل الاختيار» من الورقة.
+  final List<Map<String, dynamic>>? initialSelectedRows;
+
   /// لقطة ثابتة للاختبارات الذهبية فقط بدل الجلب من الشبكة.
   final Map<String, dynamic>? debugSnapshot;
 
@@ -25,6 +28,7 @@ class JobOrderSheetPickerScreen extends StatefulWidget {
     super.key,
     required this.userId,
     required this.username,
+    this.initialSelectedRows,
     this.debugSnapshot,
   });
 
@@ -60,6 +64,9 @@ class _JobOrderSheetPickerScreenState
   @override
   void initState() {
     super.initState();
+    for (final row in widget.initialSelectedRows ?? const []) {
+      if (mInt(row['productId']) > 0) _selected[_keyOf(row)] = row;
+    }
     final snapshot = widget.debugSnapshot;
     if (snapshot != null) {
       _apply(snapshot);

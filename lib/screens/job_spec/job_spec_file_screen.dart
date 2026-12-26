@@ -4,9 +4,16 @@ import 'package:flutter/services.dart';
 import '../../core/network/api_client.dart';
 import '../../services/app_colors.dart';
 import '../../services/design_tokens.dart';
+import '../../services/job_order_module_service.dart';
 import '../../services/job_spec_service.dart';
 import '../../widgets/design_kit.dart';
+import '../invoice/invoice_details_screen.dart';
+import '../job_order/execution_order_detail_screen.dart';
+import '../job_order/job_order_gallery_screen.dart';
+import '../job_order/job_order_sheet_picker_screen.dart';
+import '../job_order/job_order_sheet_screen.dart';
 import '../manufacturing/manufacturing_common.dart';
+import '../product_details_screen.dart';
 import 'job_spec_alternative_screen.dart';
 import 'job_spec_common.dart';
 import 'job_spec_pricing_screen.dart';
@@ -41,6 +48,13 @@ class JobSpecFileScreen extends StatefulWidget {
 
 class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
   final JobSpecService _service = JobSpecService();
+  final JobOrderModuleService _module = JobOrderModuleService();
+  final TextEditingController _reviewText = TextEditingController();
+  Map<String, dynamic> _context = const {};
+  Map<String, dynamic> _review = const {};
+  int? _reviewInvoiceId;
+  bool _reviewBusy = false;
+  bool _affectsCost = false;
   final TextEditingController _search = TextEditingController();
   bool _loading = true;
   String? _error;
@@ -58,6 +72,17 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
   bool get _canSeeCost => mBool(_perms['canSeeCost']);
   bool get _canAsk => mBool(_perms['canAsk']);
   bool get _canAnswer => mBool(_perms['canAnswer']);
+  bool get _canSeeOrderCosts =>
+      _perms.containsKey('canSeeOrderCosts')
+          ? mBool(_perms['canSeeOrderCosts'])
+          : _canSeeCost;
+  int get _partyId =>
+      widget.partyId ?? mInt(_customer['partyId']);
+  Map<String, dynamic> get _ctxPerms => mMap(_context['permissions']);
+  List<Map<String, dynamic>> get _ctxInvoices =>
+      mList(_context['invoices']);
+  int get _allInquiriesCount => _products.fold(
+      0, (sum, card) => sum + mList(card['notes']).length);
 
   @override
   void initState() {
@@ -74,6 +99,7 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
   @override
   void dispose() {
     _search.dispose();
+    _reviewText.dispose();
     super.dispose();
   }
 
@@ -97,6 +123,7 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
         _apply(data);
         _loading = false;
       });
+      await _loadContext();
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -109,6 +136,58 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
         _error = 'تعذر جلب ملف الجوب أوردر، تحقق من الاتصال ثم حاول مرة أخرى.';
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _loadContext() async {
+    final partyId = _partyId;
+    if (partyId <= 0 || widget.debugSnapshot != null) return;
+    try {
+      final context = await _module.getFileContext(partyId);
+      if (!mounted) return;
+      setState(() => _context = context);
+      final invoices = _ctxInvoices;
+      if (invoices.isNotEmpty) {
+        _reviewInvoiceId ??= mInt(invoices.first['invoiceId']);
+        await _loadReview();
+      }
+    } catch (_) {
+      // سياق الملف إضافة على البطاقات؛ فشله لا يحجب الملف نفسه.
+    }
+  }
+
+  Future<void> _loadReview() async {
+    final invoiceId = _reviewInvoiceId;
+    if (invoiceId == null || invoiceId <= 0) return;
+    try {
+      final review = await _module.getReview(invoiceId);
+      if (!mounted) return;
+      setState(() => _review = review);
+    } catch (_) {
+      if (mounted) setState(() => _review = const {});
+    }
+  }
+
+  Future<void> _reviewAction(
+    Future<Map<String, dynamic>> Function() action,
+    String success,
+  ) async {
+    if (_reviewBusy) return;
+    setState(() => _reviewBusy = true);
+    try {
+      final result = await action();
+      if (!mounted) return;
+      jsSnack(context, mStr(result['message'], success));
+      _reviewText.clear();
+      setState(() => _affectsCost = false);
+      await _loadReview();
+      await _loadContext();
+    } on ApiException catch (e) {
+      if (mounted) jsSnack(context, e.message, error: true);
+    } catch (e) {
+      if (mounted) jsSnack(context, e.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _reviewBusy = false);
     }
   }
 
@@ -218,6 +297,7 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
 
   Future<void> _inquiry(Map<String, dynamic> card) async {
     var fromFactory = _canAsk;
+    var target = 'المنتج كله';
     final controller = TextEditingController();
     final text = await showDialog<String>(
       context: context,
@@ -228,6 +308,26 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  MChip(
+                    label: 'المنتج كله',
+                    active: target == 'المنتج كله',
+                    onTap: () =>
+                        setDialogState(() => target = 'المنتج كله'),
+                  ),
+                  for (final piece in mList(card['components']))
+                    MChip(
+                      label: mStr(piece['name'], 'قطعة'),
+                      active: target == mStr(piece['name']),
+                      onTap: () => setDialogState(
+                          () => target = mStr(piece['name'])),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
               if (_canAsk && _canAnswer) ...[
                 Wrap(
                   spacing: 8,
@@ -279,7 +379,7 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
     await _run(
       mInt(card['productId']),
       () => _service.addInquiry(mInt(card['productId']),
-          fromFactory: fromFactory, text: text),
+          fromFactory: fromFactory, text: text, target: target),
       'تم إرسال الاستفسار',
     );
   }
@@ -503,6 +603,12 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
   }
 
   Widget _invoiceRow(Map<String, dynamic> invoice) {
+    final invoiceId = mInt(invoice['transactionId']);
+    Map<String, dynamic>? ctxInvoice;
+    for (final row in _ctxInvoices) {
+      if (mInt(row['invoiceId']) == invoiceId) ctxInvoice = row;
+    }
+    final sample = ctxInvoice == null ? null : ctxInvoice['sample'];
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final late = mBool(invoice['late']);
     return Container(
@@ -550,12 +656,73 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
               height: 1.5,
             ),
           ),
+          if (sample is Map) ...[
+            const SizedBox(height: 8),
+            mInfoLine(context, isDark, 'حالة العينة',
+                mStr(sample['stateText'], 'لا عينة')),
+            if (mStr(sample['note']).isNotEmpty)
+              mInfoLine(context, isDark, 'وصف العينة',
+                  mStr(sample['note'])),
+            if (mStr(sample['responsibleName']).isNotEmpty)
+              mInfoLine(context, isDark, 'مسؤول العينة',
+                  mStr(sample['responsibleName'])),
+            if (mStr(sample['imagePath']).isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: jsImage(isDark, sample['imagePath'], size: 92),
+              ),
+          ],
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (mBool(_perms['canSeeInvoices']))
+                SizedBox(
+                  width: 190,
+                  child: MActionButton(
+                    label: 'الفاتورة',
+                    icon: Icons.receipt_long_rounded,
+                    color: AppColors.classicInfo(isDark),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => InvoiceDetailsScreen(
+                          transactionId: invoiceId,
+                          username: widget.username,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (mBool(_perms['canOpenExecution']))
+                SizedBox(
+                  width: 190,
+                  child: MActionButton(
+                    label: 'أمر التنفيذ',
+                    icon: Icons.precision_manufacturing_rounded,
+                    color: AppColors.classicGold(isDark),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ExecutionOrderDetailScreen(
+                          invoiceId: invoiceId,
+                          userId: widget.userId,
+                          username: widget.username,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );
   }
 
-  Widget _pieceRow(Map<String, dynamic> piece) {
+  Widget _pieceRow(Map<String, dynamic> piece,
+      [Map<String, dynamic>? card]) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -591,12 +758,134 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
                   ),
                 ),
                 jsSpecText(context, isDark, piece['specText']),
+                if (piece['images'] is List &&
+                    (piece['images'] as List).isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final image in piece['images'] as List) ...[
+                          Column(
+                            children: [
+                              jsImage(isDark, image, size: 72),
+                              const SizedBox(height: 3),
+                              const Text('صورة قطعة',
+                                  style: TextStyle(fontSize: 11)),
+                            ],
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                MActionButton(
+                  label: 'سجل تغير القطعة',
+                  icon: Icons.history_rounded,
+                  color: AppColors.classicInfo(isDark),
+                  onTap: () => _pieceHistory(card, piece),
+                ),
               ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  void _pieceHistory(
+      Map<String, dynamic>? card, Map<String, dynamic> piece) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final changes = card == null
+        ? const <Map<String, dynamic>>[]
+        : mList(card['changes'])
+            .where((c) =>
+                mInt(c['componentId']) == mInt(piece['componentId']))
+            .toList();
+    _showSheet('سجل تغير ${mStr(piece['name'], 'القطعة')}', [
+      if (changes.isEmpty)
+        Text(
+          'لا تغيرات مسجلة على هذه القطعة.',
+          style: TextStyle(color: AppColors.classicText2(isDark)),
+        ),
+      for (final entry in changes) ...[
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                mDateTimeText(entry['when']),
+                style: TextStyle(
+                  color: AppColors.classicText2(isDark),
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(mStr(entry['text'])),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
+    ]);
+  }
+
+  Future<void> _addProductImages(Map<String, dynamic> card) async {
+    final invoices = mList(card['invoices']);
+    if (invoices.isEmpty) {
+      jsSnack(
+        context,
+        'إضافة صور المنتج تحتاج فاتورة مرتبطة بهذا المنتج.',
+        error: true,
+      );
+      return;
+    }
+    var invoiceId = mInt(invoices.first['transactionId']);
+    if (invoices.length > 1) {
+      final chosen = await showDialog<int>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('اختر فاتورة الصور'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final invoice in invoices)
+                  ListTile(
+                    title: Text(
+                        'فاتورة ${mStr(invoice['number'], '#${mInt(invoice['transactionId'])}')}'),
+                    onTap: () => Navigator.pop(dialogContext,
+                        mInt(invoice['transactionId'])),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+          ],
+        ),
+      );
+      if (chosen == null || !mounted) return;
+      invoiceId = chosen;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => JobOrderGalleryScreen(
+          invoiceId: invoiceId,
+          userId: widget.userId,
+          username: widget.username,
+          focusProductId: mInt(card['productId']),
+        ),
+      ),
+    ).then((_) {
+      if (mounted) _loadReview();
+    });
   }
 
   Widget _alternativeCard(
@@ -803,7 +1092,7 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
         ],
         if (pieces.isNotEmpty) ...[
           _sectionTitle('القطع (${pieces.length})', Icons.widgets_rounded),
-          for (final piece in pieces) _pieceRow(piece),
+          for (final piece in pieces) _pieceRow(piece, card),
         ],
         if (alternatives.isNotEmpty) ...[
           _sectionTitle('رد المصنع والبدائل', Icons.swap_horiz_rounded),
@@ -815,7 +1104,37 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
           spacing: 10,
           runSpacing: 10,
           children: [
-            if (_canPrice && (needsReply || cannotPrice))
+            SizedBox(
+              width: 190,
+              child: MActionButton(
+                label: 'عرض المنتج',
+                icon: Icons.visibility_rounded,
+                color: AppColors.classicInfo(isDark),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ProductDetailsScreen(
+                      productId: mInt(card['productId']),
+                      username: widget.username,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (mBool(_ctxPerms['canAddImages']))
+              SizedBox(
+                width: 190,
+                child: MActionButton(
+                  label: 'إضافة صور المنتج',
+                  icon: Icons.add_a_photo_rounded,
+                  color: AppColors.classicGold(isDark),
+                  onTap: () => _addProductImages(card),
+                ),
+              ),
+            if (_canPrice &&
+                (needsReply ||
+                    cannotPrice ||
+                    mBool(card['hasOpenChangeRequest'])))
               SizedBox(
                 width: 190,
                 child: MActionButton(
@@ -846,7 +1165,10 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
                   onTap: () => _openAlternative(card),
                 ),
               ),
-            if (_canPrice && (needsReply || cannotPrice))
+            if (_canPrice &&
+                (needsReply ||
+                    cannotPrice ||
+                    mBool(card['hasOpenChangeRequest'])))
               SizedBox(
                 width: 190,
                 child: MActionButton(
@@ -1010,6 +1332,830 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
     );
   }
 
+
+  // ═══ الشريط العلوي والمقاعد ومراجعة التنفيذ داخل الملف ═══
+
+  Widget _topBar(bool isDark) {
+    Widget chip(String label, IconData icon, VoidCallback onTap) =>
+        SizedBox(
+          width: 200,
+          child: MActionButton(
+            label: label,
+            icon: icon,
+            color: AppColors.classicGold(isDark),
+            onTap: onTap,
+          ),
+        );
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (mBool(_ctxPerms['canRequestOpinion']))
+          chip('طلب رأي', Icons.record_voice_over_rounded, _opinionDialog),
+        chip('الاستفسارات ($_allInquiriesCount)', Icons.forum_rounded,
+            _allInquiries),
+        if (_canSeeOrderCosts && _products.isNotEmpty)
+          chip('تكاليف الأوردر', Icons.calculate_rounded, _orderCosts),
+        chip('مساعدة', Icons.help_outline_rounded, _helpDialog),
+        chip('طباعة', Icons.print_rounded, _printDialog),
+      ],
+    );
+  }
+
+  Future<void> _opinionDialog() async {
+    final recipients = mList(_context['opinionRecipients']);
+    final selected = <String>{};
+    final controller = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('طلب رأي'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'يُرسل لمهندسي التنفيذ ومديري المصنع والإنتاج '
+                  'المختارين فقط، ولا يقفل المراجعة ولا يغير '
+                  'التكلفة ولا يصل للمبيعات.',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: controller,
+                  maxLines: 4,
+                  autofocus: true,
+                  decoration:
+                      const InputDecoration(hintText: 'نص طلب الرأي'),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    MChip(
+                      label: 'اختيار الكل',
+                      active: selected.length == recipients.length &&
+                          recipients.isNotEmpty,
+                      onTap: () => setDialogState(() {
+                        selected
+                          ..clear()
+                          ..addAll(recipients
+                              .map((r) => mStr(r['username'])));
+                      }),
+                    ),
+                    MChip(
+                      label: 'إلغاء الاختيار',
+                      active: selected.isEmpty,
+                      onTap: () =>
+                          setDialogState(() => selected.clear()),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (recipients.isEmpty)
+                  const Text('لا مستقبلين مؤهلين مسجلين.'),
+                for (final recipient in recipients)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(mStr(recipient['name'],
+                        mStr(recipient['username']))),
+                    subtitle: Text(mStr(recipient['roleLabel'])),
+                    value: selected.contains(mStr(recipient['username'])),
+                    onChanged: (value) => setDialogState(() {
+                      final username = mStr(recipient['username']);
+                      if (value == true) {
+                        selected.add(username);
+                      } else {
+                        selected.remove(username);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (controller.text.trim().isEmpty ||
+                    selected.isEmpty) {
+                  return;
+                }
+                Navigator.pop(dialogContext, true);
+              },
+              child: const Text('إرسال طلب الرأي'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final text = controller.text.trim();
+    controller.dispose();
+    if (confirmed != true || !mounted) return;
+    await _reviewAction(
+      () => _module.requestOpinion(
+        _partyId,
+        text: text,
+        usernames: selected.toList(),
+        invoiceId: _reviewInvoiceId,
+      ),
+      'أُرسل طلب الرأي',
+    );
+  }
+
+  void _allInquiries() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    _showSheet('الاستفسارات ($_allInquiriesCount)', [
+      if (_allInquiriesCount == 0)
+        Text(
+          'لا توجد استفسارات على منتجات هذا الجوب أوردر.',
+          style: TextStyle(color: AppColors.classicText2(isDark)),
+        ),
+      for (final card in _products)
+        for (final inquiry in mList(card['notes'])) ...[
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${mStr(card['name'], 'منتج')} · '
+                  '${mStr(inquiry['target'], 'المنتج كله')}',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'من ${mStr(inquiry['side'], 'المصنع')} · '
+                  '${mStr(inquiry['by'])} · '
+                  '${mDateTimeText(inquiry['when'])}',
+                  style: TextStyle(
+                    color: AppColors.classicText2(isDark),
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(mStr(inquiry['text'])),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+    ]);
+  }
+
+  void _orderCosts() {
+    _showSheet('تكاليف الأوردر', [
+      for (final card in _products) ...[
+        AppCard(
+          onTap: () {
+            Navigator.pop(context);
+            _openPricing(card);
+          },
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  mStr(card['name'], 'منتج'),
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+              const Icon(Icons.chevron_left_rounded),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
+    ]);
+  }
+
+  void _helpDialog() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('مساعدة — الجوب أوردر'),
+        content: const SingleChildScrollView(
+          child: Text(
+            'ملف الجوب أوردر يجمع منتجات العميل ومقاعد مهندسي '
+            'التصميم والتنفيذ وموظف المبيعات ومراجعة التنفيذ.\n\n'
+            'المراجعة: ينهي مهندس التنفيذ مراجعته بعد اكتمال '
+            'الصور المطلوبة، ثم يغلق مدير المصنع ومدير الإنتاج '
+            'دوريهما باعتماد مبدئي أو طلب تعديل (وطلب التعديل '
+            'يغلب)، ثم تتابع المبيعات والتصميم العميل حتى '
+            '«معتمد ومنتهى».\n\n'
+            'الصور: 3D واحدة مطلوبة لكل منتج، و2D وتصميم تصنيع '
+            'لكل مكوّن، والعينة والنهائية اختياريتان. صور '
+            'الكتالوج اقتراحات حتى اعتماد المهندس، والناقص '
+            'يظهر في «مهامي» ومركز المراجعة.\n\n'
+            'طلب الرأي إشعار فقط للمختارين من مهندسي التنفيذ '
+            'ومديري المصنع والإنتاج. ورقة الجوب أوردر للطباعة '
+            'بلا أسعار ولا تكاليف دائمًا.',
+            style: TextStyle(height: 1.7),
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('فهمت'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _printDialog() async {
+    final canSelect = mBool(_ctxPerms['canSelectSheetProducts']);
+    final invoices = _ctxInvoices;
+    if (invoices.isEmpty && !canSelect) {
+      jsSnack(
+        context,
+        'لا فواتير لهذا العميل لطباعة ورقتها، واختيار منتجات '
+        'دون فاتورة لمدير الحسابات والأدمن.',
+        error: true,
+      );
+      return;
+    }
+    final chosen = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('طباعة ورقة الجوب أوردر'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final invoice in invoices)
+                ListTile(
+                  leading: const Icon(Icons.receipt_long_rounded),
+                  title: Text(
+                      'فاتورة ${mStr(invoice['invoiceNumber'])}'),
+                  subtitle: Text(
+                      '${mDate(invoice['invoiceDate'])} · '
+                      '${mInt(invoice['itemCount'])} بند'),
+                  onTap: () => Navigator.pop(
+                      dialogContext, mInt(invoice['invoiceId'])),
+                ),
+              if (canSelect)
+                ListTile(
+                  leading: const Icon(Icons.chair_rounded),
+                  title: const Text('منتجات دون فاتورة'),
+                  subtitle: const Text(
+                      'بحث بالعميل والهاتف والمنتج وكوده ورقم الفاتورة'),
+                  onTap: () => Navigator.pop(dialogContext, 0),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('إلغاء'),
+          ),
+        ],
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => chosen == 0
+            ? JobOrderSheetPickerScreen(
+                userId: widget.userId,
+                username: widget.username,
+              )
+            : JobOrderSheetScreen(
+                invoiceId: chosen,
+                userId: widget.userId,
+                username: widget.username,
+              ),
+      ),
+    );
+  }
+
+  Widget _seatsCard(bool isDark) {
+    final people = mMap(_context['people']);
+    final history = mList(_context['executionAssignHistory']);
+    final assignByInvoice = mMap(_ctxPerms['canAssignExecutionByInvoice']);
+    final canAssignAny =
+        assignByInvoice.values.any((v) => v == true);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppSectionHeader(
+            title: 'مقاعد المهندسين',
+            icon: Icons.engineering_rounded,
+            accent: AppColors.classicGold(isDark),
+          ),
+          const SizedBox(height: 8),
+          mInfoLine(context, isDark, 'مهندس التصميم',
+              mStr(people['designName'], 'لم يُستلم')),
+          mInfoLine(context, isDark, 'مهندس التنفيذ',
+              mStr(people['executionName'], 'لم يُستلم')),
+          mInfoLine(context, isDark, 'موظف المبيعات',
+              mStr(people['salesName'], 'غير مسجّل')),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (mBool(_ctxPerms['canTransferDesign']))
+                SizedBox(
+                  width: 200,
+                  child: MActionButton(
+                    label: 'تحويل مهندس التصميم',
+                    icon: Icons.swap_horiz_rounded,
+                    color: AppColors.classicInfo(isDark),
+                    busy: _reviewBusy,
+                    onTap: _transferDesignDialog,
+                  ),
+                ),
+              if (canAssignAny)
+                SizedBox(
+                  width: 220,
+                  child: MActionButton(
+                    label: mStr(people['executionName']).isEmpty
+                        ? 'تعيين مهندس التنفيذ'
+                        : 'تغيير مهندس التنفيذ',
+                    icon: Icons.assignment_ind_rounded,
+                    color: AppColors.classicGold(isDark),
+                    busy: _reviewBusy,
+                    onTap: _assignExecutionDialog,
+                  ),
+                ),
+            ],
+          ),
+          if (history.isNotEmpty) ...[
+            _sectionTitle('سجل تعيين مهندس التنفيذ', Icons.history_rounded),
+            for (final entry in history) ...[
+              Text(
+                '${mBool(entry['isChange']) ? 'تغيير' : 'تعيين'}: '
+                '${mStr(entry['oldName'], '—')} ← '
+                '${mStr(entry['newName'])}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              Text(
+                [
+                  if (mStr(entry['reason']).isNotEmpty)
+                    'السبب: ${mStr(entry['reason'])}',
+                  if (mStr(entry['invoiceNumber']).isNotEmpty)
+                    'فاتورة ${mStr(entry['invoiceNumber'])}',
+                  '${mStr(entry['assignedBy'])} · '
+                      '${mDateTimeText(entry['assignedAt'])}',
+                ].join(' · '),
+                style: TextStyle(
+                  color: AppColors.classicText2(isDark),
+                  fontSize: 12,
+                  height: 1.6,
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>?> _engineerDialog({
+    required String title,
+    required List<Map<String, dynamic>> options,
+    required String currentName,
+  }) async {
+    int? employeeId;
+    final controller = TextEditingController();
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text(title),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'العميل: ${mStr(mMap(_context['party'])['partyName'], mStr(_customer['partyName']))}'
+                  '${currentName.isEmpty ? '' : '\nالحالي: $currentName'}',
+                  style: const TextStyle(height: 1.6),
+                ),
+                const SizedBox(height: 12),
+                if (options.isEmpty)
+                  const Text('لا مهندسين مؤهلين مسجلين.'),
+                for (final option in options)
+                  RadioListTile<int>(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(mStr(option['name'], 'مهندس')),
+                    value: mInt(option['employeeId']),
+                    groupValue: employeeId,
+                    onChanged: (value) =>
+                        setDialogState(() => employeeId = value),
+                  ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: controller,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                      hintText: 'السبب (إلزامي)'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (employeeId == null ||
+                    controller.text.trim().isEmpty) {
+                  return;
+                }
+                Navigator.pop(dialogContext, {
+                  'employeeId': employeeId,
+                  'reason': controller.text.trim(),
+                });
+              },
+              child: const Text('تأكيد'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    return result;
+  }
+
+  Future<void> _transferDesignDialog() async {
+    final people = mMap(_context['people']);
+    final choice = await _engineerDialog(
+      title: 'تحويل مهندس التصميم',
+      options: mList(_context['designEngineerOptions']),
+      currentName: mStr(people['designName']),
+    );
+    if (choice == null || !mounted) return;
+    await _reviewAction(
+      () => _module.transferDesign(
+        _partyId,
+        mInt(choice['employeeId']),
+        reason: mStr(choice['reason']),
+      ),
+      'حُوّل مهندس التصميم',
+    );
+  }
+
+  Future<void> _assignExecutionDialog() async {
+    final assignByInvoice = mMap(_ctxPerms['canAssignExecutionByInvoice']);
+    final allowed = _ctxInvoices
+        .where((inv) => assignByInvoice['${mInt(inv['invoiceId'])}'] == true)
+        .toList();
+    if (allowed.isEmpty) return;
+    var invoiceId = mInt(allowed.first['invoiceId']);
+    if (allowed.length > 1) {
+      final chosen = await showDialog<int>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('اختر فاتورة التعيين'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'قبل اعتماد العميل يعيّن صاحب مقعد التصميم، '
+                  'وبعده التغيير لمدير المصنع أو الأدمن، '
+                  'والتعيين الأول ممكن دائمًا.',
+                ),
+                for (final invoice in allowed)
+                  ListTile(
+                    title: Text(
+                        'فاتورة ${mStr(invoice['invoiceNumber'])}'),
+                    subtitle: Text(mBool(invoice['clientApproved'])
+                        ? 'اعتمد العميل'
+                        : 'لم يعتمد العميل بعد'),
+                    onTap: () => Navigator.pop(
+                        dialogContext, mInt(invoice['invoiceId'])),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+          ],
+        ),
+      );
+      if (chosen == null || !mounted) return;
+      invoiceId = chosen;
+    }
+    final people = mMap(_context['people']);
+    final choice = await _engineerDialog(
+      title: mStr(people['executionName']).isEmpty
+          ? 'تعيين مهندس التنفيذ'
+          : 'تغيير مهندس التنفيذ',
+      options: mList(_context['executionEngineerOptions']),
+      currentName: mStr(people['executionName']),
+    );
+    if (choice == null || !mounted) return;
+    await _reviewAction(
+      () => _module.assignExecution(
+        invoiceId,
+        mInt(choice['employeeId']),
+        reason: mStr(choice['reason']),
+      ),
+      'عُيّن مهندس التنفيذ',
+    );
+  }
+
+  Widget _reviewSection(bool isDark) {
+    final actions = mMap(_review['actions']);
+    final gallery = mMap(_review['gallerySummary']);
+    final missing = mInt(gallery['missingCount']);
+    final phase = mStr(_review['phase']);
+    final closed = mBool(_review['closed']);
+    final steps = [
+      ('مراجعة مهندس التنفيذ', phase == 'Reviewing' && !closed),
+      ('إغلاق المديرين', phase == 'WaitingManagers' && !closed),
+      ('متابعة العميل', phase == 'FollowUp' && !closed),
+      ('معتمد ومنتهى', closed),
+    ];
+    Widget action(String label, IconData icon, Color color,
+            VoidCallback onTap) =>
+        SizedBox(
+          width: 210,
+          child: MActionButton(
+            label: label,
+            icon: icon,
+            color: color,
+            busy: _reviewBusy,
+            onTap: onTap,
+          ),
+        );
+    Future<void> entry(String kind,
+            {String? target, String? seat, bool bodyRequired = true}) =>
+        _reviewAction(
+          () => _module.addReviewEntry(
+            _reviewInvoiceId!,
+            kind: kind,
+            body: _reviewText.text.trim(),
+            target: target,
+            seat: seat,
+            affectsCost: _affectsCost,
+          ),
+          'سُجلت الحركة',
+        );
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppSectionHeader(
+            title: 'مراجعة التنفيذ',
+            subtitle: _review.isEmpty
+                ? 'اختر فاتورة المراجعة'
+                : '${mStr(_review['phaseText'])} · '
+                    'الجولة ${mInt(_review['roundNo'])}',
+            icon: Icons.fact_check_rounded,
+            accent: AppColors.classicGold(isDark),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final invoice in _ctxInvoices)
+                MChip(
+                  label: 'فاتورة ${mStr(invoice['invoiceNumber'])}',
+                  active:
+                      _reviewInvoiceId == mInt(invoice['invoiceId']),
+                  onTap: () {
+                    setState(() =>
+                        _reviewInvoiceId = mInt(invoice['invoiceId']));
+                    _loadReview();
+                  },
+                ),
+            ],
+          ),
+          if (_ctxInvoices.isEmpty) ...[
+            const SizedBox(height: 8),
+            const Text('لا فواتير لهذا العميل لمراجعة تنفيذها.'),
+          ] else if (_review.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            for (final product in mList(_review['products']))
+              mInfoLine(
+                context,
+                isDark,
+                mStr(product['productName'], 'منتج'),
+                'الكمية ${mQty(product['quantity'])}'
+                '${mStr(product['alternativeName']).isEmpty ? '' : ' · بديل: ${mStr(product['alternativeName'])}'}',
+              ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final step in steps)
+                  StatusBadge(
+                    label: step.$1,
+                    color: step.$2
+                        ? AppColors.classicSuccess(isDark)
+                        : AppColors.classicInfo(isDark),
+                    icon: step.$2
+                        ? Icons.play_circle_fill_rounded
+                        : Icons.circle_outlined,
+                    small: true,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            mInfoLine(context, isDark, 'دورك',
+                mBool(_review['yourTurn']) ? 'دورك الآن' : 'ليس دورك الآن'),
+            mInfoLine(context, isDark, 'المطلوب الآن',
+                mStr(_review['requiredNow'])),
+            mInfoLine(context, isDark, 'المسؤول',
+                mStr(_review['responsible'])),
+            mInfoLine(context, isDark, 'إغلاق مدير المصنع',
+                mStr(_review['factoryCloseText'], 'لم يغلق بعد')),
+            mInfoLine(context, isDark, 'إغلاق مدير الإنتاج',
+                mStr(_review['productionCloseText'], 'لم يغلق بعد')),
+            mInfoLine(
+              context,
+              isDark,
+              'الصور الجاهزة',
+              '${mInt(gallery['readyCount'])} من '
+              '${mInt(gallery['requiredCount'])}'
+              '${missing > 0 ? ' · ناقص $missing: ${mStr(gallery['missingText'])}' : ''}',
+            ),
+            if (_review['lastEntry'] is Map)
+              mInfoLine(
+                context,
+                isDark,
+                'آخر حركة',
+                '${mStr(mMap(_review['lastEntry'])['kindText'])} · '
+                '${mStr(mMap(_review['lastEntry'])['createdBy'])} · '
+                '${mDateTimeText(mMap(_review['lastEntry'])['createdAt'])}',
+              ),
+            _sectionTitle('سجل الجولة الحالية', Icons.history_rounded),
+            if (mList(_review['roundEntries']).isEmpty)
+              const Text('لا حركات في هذه الجولة بعد.'),
+            for (final e in mList(_review['roundEntries'])) ...[
+              Text(
+                '${mStr(e['kindText'])} · ${mStr(e['createdBy'])} · '
+                '${mDateTimeText(e['createdAt'])}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              if (mStr(e['body']).isNotEmpty)
+                Text(mStr(e['body']), style: const TextStyle(height: 1.6)),
+              if (mBool(e['affectsCost']))
+                Text(
+                  'له أثر على التكلفة',
+                  style: TextStyle(
+                    color: AppColors.classicWarning(isDark),
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              const SizedBox(height: 8),
+            ],
+            const SizedBox(height: 6),
+            TextField(
+              controller: _reviewText,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                hintText: 'نص الاستفسار أو الملاحظة أو طلب التعديل',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            if (mBool(actions['canMarkCost']))
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('له أثر على التكلفة'),
+                value: _affectsCost,
+                onChanged: (value) =>
+                    setState(() => _affectsCost = value == true),
+              ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (mBool(actions['canFinish']))
+                  action(
+                    'إنهاء المراجعة',
+                    Icons.task_alt_rounded,
+                    AppColors.classicSuccess(isDark),
+                    missing > 0
+                        ? () => jsSnack(
+                              context,
+                              'إنهاء المراجعة بعد اكتمال الصور '
+                              'المطلوبة. الناقص: '
+                              '${mStr(gallery['missingText'])}',
+                              error: true,
+                            )
+                        : () => entry('Finish', bodyRequired: false),
+                  ),
+                if (mBool(actions['canCloseFactory'])) ...[
+                  action(
+                    'اعتماد مبدئي للمصنع',
+                    Icons.verified_rounded,
+                    AppColors.classicSuccess(isDark),
+                    () => entry('Preliminary',
+                        seat: 'Factory', bodyRequired: false),
+                  ),
+                  action(
+                    'طلب تعديل من المصنع',
+                    Icons.edit_note_rounded,
+                    AppColors.classicWarning(isDark),
+                    () => entry('Change', seat: 'Factory'),
+                  ),
+                ],
+                if (mBool(actions['canCloseProduction'])) ...[
+                  action(
+                    'اعتماد مبدئي للإنتاج',
+                    Icons.verified_rounded,
+                    AppColors.classicSuccess(isDark),
+                    () => entry('Preliminary',
+                        seat: 'Production', bodyRequired: false),
+                  ),
+                  action(
+                    'طلب تعديل من الإنتاج',
+                    Icons.edit_note_rounded,
+                    AppColors.classicWarning(isDark),
+                    () => entry('Change', seat: 'Production'),
+                  ),
+                ],
+                if (mBool(actions['canInquire'])) ...[
+                  action(
+                    'استفسار للمبيعات',
+                    Icons.help_outline_rounded,
+                    AppColors.classicInfo(isDark),
+                    () => entry('Inquiry', target: 'Sales'),
+                  ),
+                  action(
+                    'استفسار للتصميم',
+                    Icons.help_outline_rounded,
+                    AppColors.classicInfo(isDark),
+                    () => entry('Inquiry', target: 'Design'),
+                  ),
+                ],
+                if (mBool(actions['canNote']))
+                  action('ملاحظة', Icons.note_alt_rounded,
+                      AppColors.classicInfo(isDark), () => entry('Note')),
+                if (mBool(actions['canComment']))
+                  action(
+                      'تعليق',
+                      Icons.comment_rounded,
+                      AppColors.classicInfo(isDark),
+                      () => entry('Comment')),
+                if (mBool(actions['canClientApprove']))
+                  action(
+                    'وافق العميل',
+                    Icons.thumb_up_alt_rounded,
+                    AppColors.classicSuccess(isDark),
+                    () => entry('ClientApproved', bodyRequired: false),
+                  ),
+                if (mBool(actions['canClientChange']))
+                  action(
+                    'طلب العميل تعديلًا',
+                    Icons.edit_note_rounded,
+                    AppColors.classicWarning(isDark),
+                    () => entry('ClientChange'),
+                  ),
+                if (mBool(actions['canReopen']) ||
+                    mBool(actions['canReopenClosed']))
+                  action(
+                    'إعادة المراجعة لمهندس التنفيذ',
+                    Icons.replay_circle_filled_rounded,
+                    AppColors.classicWarning(isDark),
+                    _reopenReview,
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _reopenReview() async {
+    String? reason;
+    if (mBool(_review['closed'])) {
+      reason = await _textDialog(
+        title: 'إعادة المراجعة لمهندس التنفيذ',
+        hint: 'سبب إعادة المراجعة بعد الإغلاق',
+        action: 'إعادة المراجعة',
+      );
+      if (reason == null || !mounted) return;
+    }
+    await _reviewAction(
+      () => _module.reopenReview(_reviewInvoiceId!, reason: reason),
+      'أُعيدت المراجعة لمهندس التنفيذ',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1055,6 +2201,14 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
                     ),
             ),
             const SizedBox(height: 12),
+            _topBar(isDark),
+            const SizedBox(height: 12),
+            if (_context.isNotEmpty) ...[
+              _seatsCard(isDark),
+              const SizedBox(height: 12),
+              _reviewSection(isDark),
+              const SizedBox(height: 12),
+            ],
             Row(
               children: [
                 Expanded(

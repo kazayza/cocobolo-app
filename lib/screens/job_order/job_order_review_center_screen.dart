@@ -672,7 +672,7 @@ class _JobOrderReviewCenterScreenState
               children: [
                 Expanded(
                   child: MActionButton(
-                    label: 'اعتماد مبدئي (المصنع)',
+                    label: 'اعتماد مبدئي للمصنع',
                     icon: Icons.factory_rounded,
                     color: AppColors.classicSuccess(isDark),
                     busy: busy,
@@ -687,7 +687,7 @@ class _JobOrderReviewCenterScreenState
                 const SizedBox(width: 8),
                 Expanded(
                   child: MActionButton(
-                    label: 'طلب تعديل (المصنع)',
+                    label: 'طلب تعديل من المصنع',
                     icon: Icons.edit_note_rounded,
                     color: AppColors.classicWarning(isDark),
                     busy: busy,
@@ -703,7 +703,7 @@ class _JobOrderReviewCenterScreenState
               children: [
                 Expanded(
                   child: MActionButton(
-                    label: 'اعتماد مبدئي (الإنتاج)',
+                    label: 'اعتماد مبدئي للإنتاج',
                     icon: Icons.precision_manufacturing_rounded,
                     color: AppColors.classicSuccess(isDark),
                     busy: busy,
@@ -718,7 +718,7 @@ class _JobOrderReviewCenterScreenState
                 const SizedBox(width: 8),
                 Expanded(
                   child: MActionButton(
-                    label: 'طلب تعديل (الإنتاج)',
+                    label: 'طلب تعديل من الإنتاج',
                     icon: Icons.edit_note_rounded,
                     color: AppColors.classicWarning(isDark),
                     busy: busy,
@@ -753,7 +753,7 @@ class _JobOrderReviewCenterScreenState
                 if (mBool(actions['canNote']))
                   Expanded(
                     child: MActionButton(
-                      label: 'إضافة ملاحظة',
+                      label: 'ملاحظة',
                       icon: Icons.sticky_note_2_rounded,
                       color: AppColors.classicGold(isDark),
                       busy: busy,
@@ -765,7 +765,7 @@ class _JobOrderReviewCenterScreenState
                 if (mBool(actions['canComment']))
                   Expanded(
                     child: MActionButton(
-                      label: 'إضافة تعليق',
+                      label: 'تعليق',
                       icon: Icons.comment_rounded,
                       color: AppColors.classicInfo(isDark),
                       busy: busy,
@@ -778,7 +778,7 @@ class _JobOrderReviewCenterScreenState
           if (mBool(actions['canReopen'])) ...[
             const SizedBox(height: 8),
             MActionButton(
-              label: 'إعادة الفتح لمهندس التنفيذ',
+              label: 'إعادة المراجعة لمهندس التنفيذ',
               icon: Icons.replay_circle_filled_rounded,
               color: AppColors.classicWarning(isDark),
               busy: busy,
