@@ -23,6 +23,7 @@ class JobOrderSheetPdf {
   Map<String, dynamic> get _customer => mMap(data['customer']);
   Map<String, dynamic> get _people => mMap(data['people']);
   List<Map<String, dynamic>> get _products => mList(data['products']);
+  bool get _isSelection => mBool(data['isSelection']);
 
   static final PdfColor _navy = PdfColor.fromHex('#102139');
   static final PdfColor _gold = PdfColor.fromHex('#C8A95E');
@@ -32,8 +33,10 @@ class JobOrderSheetPdf {
   static final PdfColor _ink = PdfColor.fromHex('#102139');
   static final PdfColor _muted = PdfColor.fromHex('#5B6577');
 
-  String get _fileName =>
-      'job-order-${mStr(_invoice['invoiceNumber'], 'sheet')}.pdf';
+  String get _fileName => _isSelection &&
+          mStr(_invoice['invoiceNumber']).isEmpty
+      ? 'job-order-selected-products.pdf'
+      : 'job-order-${mStr(_invoice['invoiceNumber'], 'sheet')}.pdf';
 
   Future<void> printPdf() async {
     final bytes = await build();
@@ -138,7 +141,11 @@ class JobOrderSheetPdf {
                 ),
               ),
               pw.Text(
-                '${mStr(_customer['name'])} · ${mStr(_customer['address'])}',
+                [
+                  mStr(_customer['name']),
+                  mStr(_customer['address']),
+                  if (_isSelection) 'منتجات مختارة',
+                ].where((part) => part.trim().isNotEmpty).join(' · '),
                 style: pw.TextStyle(color: _gold, fontSize: 9),
               ),
             ],
@@ -147,7 +154,9 @@ class JobOrderSheetPdf {
             crossAxisAlignment: pw.CrossAxisAlignment.end,
             children: [
               pw.Text(
-                mStr(_invoice['invoiceNumber']),
+                mStr(_invoice['invoiceNumber']).isEmpty
+                    ? '${_products.length} منتج'
+                    : mStr(_invoice['invoiceNumber']),
                 style: pw.TextStyle(
                   color: PdfColors.white,
                   fontSize: 11,
@@ -155,7 +164,9 @@ class JobOrderSheetPdf {
                 ),
               ),
               pw.Text(
-                'التسليم ${mDate(_invoice['deliveryDate'])}',
+                mStr(_invoice['deliveryDate']).isNotEmpty
+                    ? 'التسليم ${mDate(_invoice['deliveryDate'])}'
+                    : 'مدة التصنيع ${mInt(_invoice['manufacturingDays'])} يوم',
                 style: pw.TextStyle(color: _gold, fontSize: 9),
               ),
             ],
@@ -176,11 +187,16 @@ class JobOrderSheetPdf {
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
           pw.Text(
-            'أمر تشغيل · ${mStr(_invoice['invoiceNumber'])}',
+            mStr(_invoice['invoiceNumber']).isEmpty
+                ? 'أمر تشغيل · منتجات مختارة'
+                : 'أمر تشغيل · ${mStr(_invoice['invoiceNumber'])}',
             style: pw.TextStyle(color: _muted, fontSize: 9),
           ),
           pw.Text(
-            '${mStr(_customer['name'])} · ${mStr(_customer['address'])}',
+            [
+              mStr(_customer['name']),
+              mStr(_customer['address']),
+            ].where((part) => part.trim().isNotEmpty).join(' · '),
             style: pw.TextStyle(color: _muted, fontSize: 9),
           ),
           pw.Text(
@@ -292,11 +308,26 @@ class JobOrderSheetPdf {
   List<pw.Widget> _cover(Map<String, pw.MemoryImage> images) {
     final widgets = <pw.Widget>[
       _title('فهرس أمر التشغيل',
-          subtitle: '${_products.length} منتج · ${mStr(_customer['name'])}'),
+          subtitle: [
+            '${_products.length} منتج',
+            mStr(_customer['name']),
+            if (_isSelection) 'منتجات مختارة',
+          ].where((part) => part.trim().isNotEmpty).join(' · ')),
       _card([
+        if (_isSelection) _line('نوع الورقة', 'منتجات مختارة', strong: true),
         _line('رقم الفاتورة', mStr(_invoice['invoiceNumber']), strong: true),
-        _line('تاريخ الاعتماد', mDate(_invoice['approvalDate'])),
-        _line('تاريخ التسليم', mDate(_invoice['deliveryDate']), strong: true),
+        _line('العميل', mStr(_customer['name'])),
+        _line(
+            'تاريخ الاعتماد',
+            mStr(_invoice['approvalDate']).isEmpty
+                ? ''
+                : mDate(_invoice['approvalDate'])),
+        _line(
+            'تاريخ التسليم',
+            mStr(_invoice['deliveryDate']).isEmpty
+                ? ''
+                : mDate(_invoice['deliveryDate']),
+            strong: true),
         _line('العنوان', mStr(_customer['address'])),
         _line('الهاتف', mStr(_customer['phone'])),
         _line('مدة التصنيع', '${mInt(_invoice['manufacturingDays'])} يوم'),
@@ -315,6 +346,14 @@ class JobOrderSheetPdf {
           ),
         ),
         _line('الكود', mStr(product['code'])),
+        if (_isSelection) _line('العميل', mStr(product['customerName'])),
+        if (_isSelection) _line('الهاتف', mStr(product['customerPhone'])),
+        if (_isSelection)
+          _line(
+              'رقم الفاتورة',
+              mStr(product['invoiceNumber']).isEmpty
+                  ? 'بدون فاتورة'
+                  : mStr(product['invoiceNumber'])),
         _line('الكمية', mStr(product['quantityText'])),
         _line('المكونات', mStr(product['componentsText'])),
         _line('الصفحات', '$page - ${page + 3}'),
@@ -406,8 +445,18 @@ class JobOrderSheetPdf {
     return [
       _title(
         '${mInt(product['index'])}. ${mStr(product['name'])}',
-        subtitle:
-            '${mStr(product['code'])} · الكمية ${mStr(product['quantityText'])} · ${mStr(_invoice['invoiceNumber'])} · التسليم ${mDate(_invoice['deliveryDate'])}',
+        subtitle: [
+          mStr(product['code']),
+          'الكمية ${mStr(product['quantityText'])}',
+          if (_isSelection)
+            mStr(product['invoiceNumber']).isEmpty
+                ? 'بدون فاتورة'
+                : mStr(product['invoiceNumber'])
+          else
+            mStr(_invoice['invoiceNumber']),
+          if (!_isSelection && mStr(_invoice['deliveryDate']).isNotEmpty)
+            'التسليم ${mDate(_invoice['deliveryDate'])}',
+        ].where((part) => part.trim().isNotEmpty).join(' · '),
       ),
       _image(
         images['hero:${mInt(product['productId'])}'],
@@ -676,8 +725,13 @@ class JobOrderSheetPdf {
       _title('اعتماد أمر التشغيل'),
       _card([
         _line('العميل', mStr(_customer['name']), strong: true),
+        if (_isSelection) _line('نوع الورقة', 'منتجات مختارة'),
         _line('عنوان الاستلام', mStr(_customer['receiveAddress'])),
-        _line('تاريخ التسليم', mDate(_invoice['deliveryDate']),
+        _line(
+            'تاريخ التسليم',
+            mStr(_invoice['deliveryDate']).isEmpty
+                ? ''
+                : mDate(_invoice['deliveryDate']),
             strong: true),
       ]),
       _card([

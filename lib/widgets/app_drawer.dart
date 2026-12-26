@@ -31,6 +31,7 @@ import '../screens/crm/crm_interaction_log_screen.dart';
 import '../screens/crm/my_tasks_screen.dart';
 import '../screens/crm/crm_reports_screen.dart';
 import '../screens/job_order/execution_orders_screen.dart';
+import '../screens/job_order/job_order_sheet_picker_screen.dart';
 import '../screens/job_spec/job_spec_search_screen.dart';
 import '../screens/materials/material_catalog_screen.dart';
 import '../screens/materials/material_invoices_screen.dart';
@@ -445,6 +446,11 @@ class _AppDrawerState extends State<AppDrawer> {
     }
     if (formName == FormNames.executionOrders) {
       return perms.canViewExecutionOrders;
+    }
+    // طباعة الجوب أوردر باختيار المنتجات: مدير الحسابات
+    // والأدمن فقط كما يفرض الخادم.
+    if (formName == FormNames.jobOrderSheetPrint) {
+      return perms.canPrintJobOrderSheetSelection;
     }
     // تقارير CRM والتقويم وسجل التواصلات وملف العميل (Module J):
     // بوابات CrmSecurity في بلازور، والخادم يفرضها فعليًا.
@@ -1892,6 +1898,12 @@ class _AppDrawerState extends State<AppDrawer> {
       case 'frm_JobOrders/execution':
       case 'sales/execution-orders':
         screen = ExecutionOrdersScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'frm_JobOrderSheet/print':
+        screen = JobOrderSheetPickerScreen(
           userId: widget.userId,
           username: widget.username,
         );

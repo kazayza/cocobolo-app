@@ -22,6 +22,7 @@ import 'crm/crm_interaction_log_screen.dart';
 import 'crm/crm_reports_screen.dart';
 import 'manufacturing/stage_follow_screen.dart';
 import 'job_order/execution_orders_screen.dart';
+import 'job_order/job_order_sheet_picker_screen.dart';
 import 'job_spec/job_spec_search_screen.dart';
 import 'factory_purchases_screen.dart';
 import 'delivery_tracking_screen.dart';
@@ -80,6 +81,9 @@ class _AllAppsScreenState extends State<AllAppsScreen> {
     }
     if (formName == FormNames.executionOrders) {
       return permissions.canViewExecutionOrders;
+    }
+    if (formName == FormNames.jobOrderSheetPrint) {
+      return permissions.canPrintJobOrderSheetSelection;
     }
     if (formName == FormNames.productionDashboard) {
       return permissions.canViewProductionDashboard;
@@ -397,6 +401,10 @@ class _AllAppsScreenState extends State<AllAppsScreen> {
         break;
       case FormNames.executionOrders:
         screen = ExecutionOrdersScreen(
+            userId: widget.userId, username: widget.username);
+        break;
+      case FormNames.jobOrderSheetPrint:
+        screen = JobOrderSheetPickerScreen(
             userId: widget.userId, username: widget.username);
         break;
       case FormNames.productionDashboard:

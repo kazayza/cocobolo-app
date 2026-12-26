@@ -188,6 +188,36 @@ class JobOrderModuleService {
     return _map(_api.decode(res), 'ورقة الجوب أوردر');
   }
 
+  /// بحث منتجات الورقة لمدير الحسابات والأدمن: بالعميل أو
+  /// الهاتف أو اسم المنتج أو كوده (رقم المنتج نفسه) أو رقم
+  /// الفاتورة. الفلترة على الخادم قبل حد النتائج، وكل نتيجة
+  /// بكودها وعميلها وهاتفها وفاتورتها إن وُجدت.
+  Future<Map<String, dynamic>> searchSheetProducts({
+    String search = '',
+    int limit = 50,
+  }) async {
+    final res = await _api.get(
+      '$_base/sheet/products/search',
+      query: {'search': search.trim(), 'limit': limit},
+      forceRefresh: true,
+      timeout: const Duration(seconds: 45),
+    );
+    return _map(_api.decode(res), 'منتجات ورقة الجوب أوردر');
+  }
+
+  /// ورقة منتجات مختارة بلا ربط إلزامي بفاتورة: كل اختيار
+  /// منتج ومعه بند فاتورته إن جاء منها. الخادم يعيد قراءة
+  /// البنود والسياق بنفسه ولا يثق ببيانات الشاشة.
+  Future<Map<String, dynamic>> getSheetSelection(
+    List<Map<String, dynamic>> selections,
+  ) async {
+    final res = await _api.post(
+      '$_base/sheet/selection',
+      body: {'selections': selections},
+    );
+    return _map(_api.decode(res), 'ورقة المنتجات المختارة');
+  }
+
   // ═══ العينة الواحدة ═══
 
   /// العينة الموحدة لأمر تنفيذ: لقطة الأمر ودفعة القشرة والدهان.

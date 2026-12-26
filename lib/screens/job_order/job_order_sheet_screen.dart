@@ -12,7 +12,13 @@ import 'job_order_sheet_pdf.dart';
 /// المنتج التالي، وصفحة اعتماد أخيرة بنصها الحرفي. تنقّل
 /// بالأقسام مع عدّاد، وطباعة ومشاركة PDF. بلا أسعار ولا تكاليف.
 class JobOrderSheetScreen extends StatefulWidget {
-  final int invoiceId;
+  /// فاتورة الورقة، أو null عند اختيار منتجات بلا ربط إلزامي
+  /// بفاتورة (مدير الحسابات والأدمن — بند بيومى 3).
+  final int? invoiceId;
+
+  /// اختيارات المنتجات الحرة: كل اختيار منتج ومعه بند فاتورته
+  /// إن جاء منها، والخادم يعيد قراءة السياق بنفسه.
+  final List<Map<String, dynamic>>? selections;
   final int userId;
   final String username;
 
@@ -22,6 +28,7 @@ class JobOrderSheetScreen extends StatefulWidget {
   const JobOrderSheetScreen({
     super.key,
     required this.invoiceId,
+    this.selections,
     required this.userId,
     required this.username,
     this.debugSnapshot,
@@ -43,6 +50,8 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
 
   bool get _isDark => Theme.of(context).brightness == Brightness.dark;
   bool get _isDebug => widget.debugSnapshot != null;
+  bool get _isSelection =>
+      widget.selections != null || mBool(_data['isSelection']);
   Map<String, dynamic> get _invoice => mMap(_data['invoice']);
   Map<String, dynamic> get _customer => mMap(_data['customer']);
   Map<String, dynamic> get _people => mMap(_data['people']);
@@ -84,7 +93,9 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
       _error = null;
     });
     try {
-      final data = await _service.getSheet(widget.invoiceId);
+      final data = widget.selections != null
+          ? await _service.getSheetSelection(widget.selections!)
+          : await _service.getSheet(widget.invoiceId!);
       if (!mounted) return;
       setState(() {
         _data = data;
@@ -123,6 +134,47 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// سطر هاتف معزول الاتجاه LTR داخل البطاقة العربية.
+  Widget _phoneLine(bool isDark, String phone) {
+    if (phone.isEmpty) return const SizedBox.shrink();
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 2,
+            child: Text(
+              'الهاتف',
+              style: textTheme.bodyMedium?.copyWith(
+                color: AppColors.classicText2(isDark),
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 3,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Text(
+                phone,
+                textAlign: TextAlign.right,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: AppColors.classicText(isDark),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _imageBox(String url, String emptyText, {double height = 190}) {
@@ -252,14 +304,24 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
               accent: AppColors.classicGold(isDark),
             ),
             const SizedBox(height: 8),
-            mInfoLine(context, isDark, 'رقم الفاتورة',
-                mStr(_invoice['invoiceNumber']), strong: true),
-            mInfoLine(context, isDark, 'تاريخ الاعتماد',
-                mDate(_invoice['approvalDate'])),
-            mInfoLine(context, isDark, 'تاريخ التسليم',
-                mDate(_invoice['deliveryDate']), strong: true),
-            mInfoLine(context, isDark, 'العنوان', mStr(_customer['address'])),
-            mInfoLine(context, isDark, 'الهاتف', mStr(_customer['phone'])),
+            if (_isSelection)
+              mInfoLine(context, isDark, 'نوع الورقة', 'منتجات مختارة',
+                  strong: true),
+            if (mStr(_invoice['invoiceNumber']).isNotEmpty)
+              mInfoLine(context, isDark, 'رقم الفاتورة',
+                  mStr(_invoice['invoiceNumber']), strong: true),
+            if (mStr(_customer['name']).isNotEmpty)
+              mInfoLine(context, isDark, 'العميل', mStr(_customer['name'])),
+            if (mStr(_invoice['approvalDate']).isNotEmpty)
+              mInfoLine(context, isDark, 'تاريخ الاعتماد',
+                  mDate(_invoice['approvalDate'])),
+            if (mStr(_invoice['deliveryDate']).isNotEmpty)
+              mInfoLine(context, isDark, 'تاريخ التسليم',
+                  mDate(_invoice['deliveryDate']), strong: true),
+            if (mStr(_customer['address']).isNotEmpty)
+              mInfoLine(
+                  context, isDark, 'العنوان', mStr(_customer['address'])),
+            _phoneLine(isDark, mStr(_customer['phone'])),
             mInfoLine(context, isDark, 'مدة التصنيع',
                 '${mInt(_invoice['manufacturingDays'])} يوم'),
           ],
@@ -315,6 +377,18 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
             ),
             const SizedBox(height: 8),
             mInfoLine(context, isDark, 'الكود', mStr(product['code'])),
+            if (_isSelection &&
+                mStr(product['customerName']).isNotEmpty)
+              mInfoLine(context, isDark, 'العميل',
+                  mStr(product['customerName'])),
+            if (_isSelection)
+              _phoneLine(isDark, mStr(product['customerPhone'])),
+            if (_isSelection &&
+                mStr(product['invoiceNumber']).isNotEmpty)
+              mInfoLine(context, isDark, 'رقم الفاتورة',
+                  mStr(product['invoiceNumber'])),
+            if (_isSelection && mStr(product['invoiceNumber']).isEmpty)
+              mInfoLine(context, isDark, 'الفاتورة', 'بدون فاتورة'),
             mInfoLine(context, isDark, 'الكمية',
                 mStr(product['quantityText'])),
             mInfoLine(context, isDark, 'الصفحات', '$page - ${page + 3}'),
@@ -367,11 +441,37 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
             AppSectionHeader(
               title:
                   '${mInt(product['index'])}. ${mStr(product['name'])}',
-              subtitle:
-                  '${mStr(product['code'])} · الكمية ${mStr(product['quantityText'])} · ${mStr(_invoice['invoiceNumber'])} · التسليم ${mDate(_invoice['deliveryDate'])}',
+              subtitle: [
+                mStr(product['code']),
+                'الكمية ${mStr(product['quantityText'])}',
+                if (_isSelection)
+                  mStr(product['invoiceNumber']).isEmpty
+                      ? 'بدون فاتورة'
+                      : mStr(product['invoiceNumber'])
+                else
+                  mStr(_invoice['invoiceNumber']),
+                if (!_isSelection &&
+                    mStr(_invoice['deliveryDate']).isNotEmpty)
+                  'التسليم ${mDate(_invoice['deliveryDate'])}',
+              ].where((part) => part.trim().isNotEmpty).join(' · '),
               icon: Icons.chair_rounded,
               accent: AppColors.classicGold(isDark),
             ),
+            if (_isSelection) ...[
+              const SizedBox(height: 4),
+              if (mStr(product['customerName']).isNotEmpty)
+                mInfoLine(context, isDark, 'العميل',
+                    mStr(product['customerName'])),
+              _phoneLine(isDark, mStr(product['customerPhone'])),
+              mInfoLine(
+                context,
+                isDark,
+                'رقم الفاتورة',
+                mStr(product['invoiceNumber']).isEmpty
+                    ? 'بدون فاتورة'
+                    : mStr(product['invoiceNumber']),
+              ),
+            ],
             const SizedBox(height: 12),
             _imageBox(
               JobOrderModuleService.productImageUrl(product['heroImageId']),
@@ -768,12 +868,17 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
               accent: AppColors.classicGold(isDark),
             ),
             const SizedBox(height: 8),
-            mInfoLine(context, isDark, 'العميل', mStr(_customer['name']),
-                strong: true),
-            mInfoLine(context, isDark, 'عنوان الاستلام',
-                mStr(_customer['receiveAddress'])),
-            mInfoLine(context, isDark, 'تاريخ التسليم',
-                mDate(_invoice['deliveryDate']), strong: true),
+            if (mStr(_customer['name']).isNotEmpty)
+              mInfoLine(context, isDark, 'العميل', mStr(_customer['name']),
+                  strong: true),
+            if (_isSelection)
+              mInfoLine(context, isDark, 'نوع الورقة', 'منتجات مختارة'),
+            if (mStr(_customer['receiveAddress']).isNotEmpty)
+              mInfoLine(context, isDark, 'عنوان الاستلام',
+                  mStr(_customer['receiveAddress'])),
+            if (mStr(_invoice['deliveryDate']).isNotEmpty)
+              mInfoLine(context, isDark, 'تاريخ التسليم',
+                  mDate(_invoice['deliveryDate']), strong: true),
           ],
         ),
       ),
@@ -881,13 +986,20 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
                           mAnchor(
                             context,
                             icon: Icons.description_rounded,
-                            title:
-                                'أمر تشغيل ${mStr(_invoice['invoiceNumber'])}',
-                            subtitle:
-                                '${mStr(_customer['name'])} · ${mStr(_customer['address'])}',
+                            title: _isSelection
+                                ? 'أمر تشغيل · منتجات مختارة'
+                                : 'أمر تشغيل ${mStr(_invoice['invoiceNumber'])}',
+                            subtitle: [
+                              mStr(_customer['name']),
+                              mStr(_customer['address']),
+                              if (_isSelection) '${_products.length} منتج',
+                            ]
+                                .where((part) => part.trim().isNotEmpty)
+                                .join(' · '),
                             trailing: StatusBadge(
-                              label:
-                                  'التسليم ${mDate(_invoice['deliveryDate'])}',
+                              label: mStr(_invoice['deliveryDate']).isNotEmpty
+                                  ? 'التسليم ${mDate(_invoice['deliveryDate'])}'
+                                  : 'مدة التصنيع ${mInt(_invoice['manufacturingDays'])} يوم',
                               color: AppColors.gold,
                               small: true,
                             ),

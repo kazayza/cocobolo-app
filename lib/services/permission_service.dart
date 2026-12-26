@@ -881,8 +881,12 @@ class PermissionService {
       isExecutionEngineer ||
       canView(FormNames.jobOrders);
   bool get canViewJobOrderReview => canViewExecutionOrders;
+  // مدير الحسابات يعرض الورقة ويطبعها بقرار المالك (بند
+  // بيومى 3) بصيغة دوره الحرفية كما يفرضها الخادم، لا
+  // الصيغة الواسعة التي تشمل AccountsManager.
   bool get canViewJobOrderSheet =>
       isAdmin ||
+      isAccountManagerExact ||
       isProductionManager ||
       isFactoryManager ||
       isProductionOfficer ||
@@ -890,6 +894,12 @@ class PermissionService {
       isExecutionEngineer ||
       isSales ||
       canView(FormNames.jobOrderSheet);
+
+  /// اختيار منتجات ورقة الجوب أوردر وطباعتها بلا ربط إلزامي
+  /// بفاتورة: مدير الحسابات والأدمن فقط، والخادم يفرضها قبل
+  /// أي بحث أو بناء ورقة — هذه لإظهار المدخل فقط.
+  bool get canPrintJobOrderSheetSelection =>
+      isAdmin || isAccountManagerExact;
 
   /// كشف حساب العملاء والموردين (قرار المالك 2026-12-22،
   /// AppAuthorization.CanViewPartyStatement حرفيًا): الأدمن ومدير
@@ -1240,6 +1250,9 @@ class FormNames {
   // (صفحة بلازور بالأدوار بلا مطالبة)، والورقة بمطالبتها الحقيقية.
   static const String executionOrders = 'frm_JobOrders/execution';
   static const String jobOrderSheet = 'frm_JobOrderSheet';
+  // مفتاح مدخل طباعة الورقة مشتق لتمييز القائمة فقط، والبوابة
+  // بالأدوار (مدير الحسابات والأدمن) لا بمطالبة قابلة للمنح.
+  static const String jobOrderSheetPrint = 'frm_JobOrderSheet/print';
   static const String jobSpec = 'customers/job-spec';
   static const String stageFollow = 'frm_ProductionPlans/stage-follow';
 
@@ -1520,6 +1533,11 @@ class MenuStructure {
             'أوامر التنفيذ',
             FormNames.executionOrders,
             Icons.assignment_rounded,
+          ),
+          SubMenuItem(
+            'طباعة الجوب أوردر',
+            FormNames.jobOrderSheetPrint,
+            Icons.print_rounded,
           ),
         ],
       ),

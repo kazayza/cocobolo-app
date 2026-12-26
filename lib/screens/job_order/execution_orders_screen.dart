@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../../services/app_colors.dart';
 import '../../services/design_tokens.dart';
 import '../../services/job_order_module_service.dart';
+import '../../services/permission_service.dart';
 import '../../widgets/design_kit.dart';
 import '../manufacturing/manufacturing_common.dart';
 import 'execution_order_detail_screen.dart';
+import 'job_order_sheet_picker_screen.dart';
 
 /// قائمة أوامر التنفيذ — شرائح بلازور نفسها (الكل/جارٍ/جزئي/
 /// تم التسليم/بانتظار الاعتماد للمعتمِدين) بعدّادات حقيقية من
@@ -246,6 +248,22 @@ class _ExecutionOrdersScreenState extends State<ExecutionOrdersScreen> {
         title: 'أوامر التنفيذ',
         drawer: widget.partyId == null,
         actions: [
+          // اختيار منتجات الورقة وطباعتها لمدير الحسابات
+          // والأدمن فقط (الخادم يفرضها أيضًا).
+          if (PermissionService().canPrintJobOrderSheetSelection)
+            IconButton(
+              icon: const Icon(Icons.print_rounded),
+              tooltip: 'طباعة الجوب أوردر باختيار المنتجات',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => JobOrderSheetPickerScreen(
+                    userId: widget.userId,
+                    username: widget.username,
+                  ),
+                ),
+              ),
+            ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             tooltip: 'تحديث',
