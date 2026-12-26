@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
@@ -254,7 +253,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                 ),
                 const SizedBox(height: 14),
                 Text(editing ? 'تعديل الرسوم' : 'تسجيل رسوم أو دفعة مقدمة',
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                         color: AppColors.text(_isDark),
                         fontSize: 18,
                         fontWeight: FontWeight.w900)),
@@ -264,10 +263,10 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                     Expanded(
                       child: TextField(
                         controller: partySearch,
-                        style: GoogleFonts.cairo(),
+                        style: TextStyle(),
                         decoration: InputDecoration(
                           labelText: 'بحث عن العميل',
-                          labelStyle: GoogleFonts.cairo(),
+                          labelStyle: TextStyle(),
                           prefixIcon: const Icon(Icons.search_rounded),
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(14)),
@@ -289,7 +288,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                     isExpanded: true,
                     decoration: InputDecoration(
                       labelText: 'العميل *',
-                      labelStyle: GoogleFonts.cairo(),
+                      labelStyle: TextStyle(),
                       border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14)),
                     ),
@@ -298,7 +297,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                               value: _int(party['PartyID']),
                               child: Text('${party['PartyName'] ?? ''}',
                                   overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.cairo()),
+                                  style: TextStyle()),
                             ))
                         .toList(),
                     onChanged: (id) => setSheetState(() {
@@ -313,7 +312,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                   initialValue: type,
                   decoration: InputDecoration(
                     labelText: 'نوع الرسوم *',
-                    labelStyle: GoogleFonts.cairo(),
+                    labelStyle: TextStyle(),
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14)),
                   ),
@@ -321,7 +320,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                       .map((entry) => DropdownMenuItem(
                             value: entry.key,
                             child:
-                                Text(entry.value, style: GoogleFonts.cairo()),
+                                Text(entry.value, style: TextStyle()),
                           ))
                       .toList(),
                   onChanged: (value) {
@@ -338,10 +337,10 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                 const SizedBox(height: 10),
                 TextField(
                   controller: description,
-                  style: GoogleFonts.cairo(),
+                  style: TextStyle(),
                   decoration: InputDecoration(
                     labelText: 'الوصف *',
-                    labelStyle: GoogleFonts.cairo(),
+                    labelStyle: TextStyle(),
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14)),
                   ),
@@ -351,10 +350,10 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                   controller: amount,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
-                  style: GoogleFonts.cairo(),
+                  style: TextStyle(),
                   decoration: InputDecoration(
                     labelText: 'المبلغ *',
-                    labelStyle: GoogleFonts.cairo(),
+                    labelStyle: TextStyle(),
                     suffixText: 'ج.م',
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14)),
@@ -365,7 +364,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                   initialValue: cashBoxId,
                   decoration: InputDecoration(
                     labelText: 'الخزينة',
-                    labelStyle: GoogleFonts.cairo(),
+                    labelStyle: TextStyle(),
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14)),
                   ),
@@ -373,7 +372,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                       .map((cashbox) => DropdownMenuItem<int>(
                             value: _int(cashbox['CashBoxID']),
                             child: Text('${cashbox['CashBoxName'] ?? ''}',
-                                style: GoogleFonts.cairo()),
+                                style: TextStyle()),
                           ))
                       .toList(),
                   onChanged: (value) => setSheetState(() => cashBoxId = value),
@@ -382,10 +381,10 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                 TextField(
                   controller: notes,
                   maxLines: 3,
-                  style: GoogleFonts.cairo(),
+                  style: TextStyle(),
                   decoration: InputDecoration(
                     labelText: 'ملاحظات',
-                    labelStyle: GoogleFonts.cairo(),
+                    labelStyle: TextStyle(),
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14)),
                   ),
@@ -405,7 +404,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                     },
                     icon: const Icon(Icons.save_rounded),
                     label: Text('حفظ وتسجيل التحصيل',
-                        style: GoogleFonts.cairo(fontWeight: FontWeight.w700)),
+                        style: TextStyle(fontWeight: FontWeight.w700)),
                     style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(50)),
                   ),
@@ -438,17 +437,17 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('اعتماد رسم التعديل',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+            style: TextStyle(fontWeight: FontWeight.w800)),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text('${row['ChargeDescription'] ?? ''}',
-              style: GoogleFonts.cairo()),
+              style: TextStyle()),
           const SizedBox(height: 12),
           TextField(
             controller: amountCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
               labelText: 'المبلغ النهائي *',
-              labelStyle: GoogleFonts.cairo(),
+              labelStyle: TextStyle(),
               border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14)),
             ),
@@ -457,10 +456,10 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: Text('إلغاء', style: GoogleFonts.cairo())),
+              child: Text('إلغاء', style: TextStyle())),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: Text('اعتماد', style: GoogleFonts.cairo())),
+              child: Text('اعتماد', style: TextStyle())),
         ],
       ),
     );
@@ -481,14 +480,14 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('رفض رسم التعديل',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+            style: TextStyle(fontWeight: FontWeight.w800)),
         content: TextField(
           controller: reasonCtrl,
           maxLines: 3,
           autofocus: true,
           decoration: InputDecoration(
             labelText: 'سبب الرفض *',
-            labelStyle: GoogleFonts.cairo(),
+            labelStyle: TextStyle(),
             border:
                 OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),
@@ -496,10 +495,10 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: Text('إلغاء', style: GoogleFonts.cairo())),
+              child: Text('إلغاء', style: TextStyle())),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: Text('رفض', style: GoogleFonts.cairo())),
+              child: Text('رفض', style: TextStyle())),
         ],
       ),
     );
@@ -525,13 +524,13 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (_, setDialogState) => AlertDialog(
           title: Text('تحصيل رسم التعديل',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+              style: TextStyle(fontWeight: FontWeight.w800)),
           content: SizedBox(
             width: 440,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(
                 '${row['ChargeDescription'] ?? ''} — ${_money(row['ChargeAmount'])}',
-                style: GoogleFonts.cairo(),
+                style: TextStyle(),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
@@ -539,7 +538,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                 isExpanded: true,
                 decoration: InputDecoration(
                   labelText: 'الخزينة (افتراضية إن تُركت)',
-                  labelStyle: GoogleFonts.cairo(),
+                  labelStyle: TextStyle(),
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14)),
                 ),
@@ -547,7 +546,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                     .map((box) => DropdownMenuItem<int>(
                           value: _int(box['CashBoxID']),
                           child: Text('${box['CashBoxName'] ?? ''}',
-                              style: GoogleFonts.cairo(fontSize: 12)),
+                              style: TextStyle(fontSize: 12)),
                         ))
                     .toList(),
                 onChanged: (v) => setDialogState(() => cashBoxId = v),
@@ -557,10 +556,10 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: Text('إلغاء', style: GoogleFonts.cairo())),
+                child: Text('إلغاء', style: TextStyle())),
             FilledButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: Text('تحصيل', style: GoogleFonts.cairo())),
+                child: Text('تحصيل', style: TextStyle())),
           ],
         ),
       ),
@@ -582,13 +581,13 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
       builder: (dialogContext) => StatefulBuilder(
         builder: (_, setDialogState) => AlertDialog(
           title: Text('تطبيق على فاتورة',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+              style: TextStyle(fontWeight: FontWeight.w800)),
           content: SizedBox(
             width: 440,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(
                 '${row['ChargeDescription'] ?? ''} — ${_money(row['ChargeAmount'])}',
-                style: GoogleFonts.cairo(),
+                style: TextStyle(),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
@@ -596,7 +595,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                 isExpanded: true,
                 decoration: InputDecoration(
                   labelText: 'فاتورة العميل',
-                  labelStyle: GoogleFonts.cairo(),
+                  labelStyle: TextStyle(),
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14)),
                 ),
@@ -606,7 +605,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                           child: Text(
                             '${invoice['ReferenceNumber'] ?? '#${invoice['TransactionID']}'} — متبقي ${_money(invoice['RemainingAmount'])}',
                             overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.cairo(fontSize: 11),
+                            style: TextStyle(fontSize: 12.5),
                           ),
                         ))
                     .toList(),
@@ -618,13 +617,13 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text('إلغاء', style: GoogleFonts.cairo()),
+              child: Text('إلغاء', style: TextStyle()),
             ),
             FilledButton(
               onPressed: transactionId == null
                   ? null
                   : () => Navigator.pop(dialogContext, true),
-              child: Text('تطبيق', style: GoogleFonts.cairo()),
+              child: Text('تطبيق', style: TextStyle()),
             ),
           ],
         ),
@@ -644,25 +643,25 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('تحديد كغير مستردة',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+            style: TextStyle(fontWeight: FontWeight.w800)),
         content: TextField(
           controller: controller,
           maxLines: 3,
-          style: GoogleFonts.cairo(),
+          style: TextStyle(),
           decoration: InputDecoration(
             labelText: 'السبب *',
-            labelStyle: GoogleFonts.cairo(),
+            labelStyle: TextStyle(),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text('إلغاء', style: GoogleFonts.cairo()),
+            child: Text('إلغاء', style: TextStyle()),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text('تأكيد', style: GoogleFonts.cairo()),
+            child: Text('تأكيد', style: TextStyle()),
           ),
         ],
       ),
@@ -680,20 +679,20 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('حذف الرسوم',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+            style: TextStyle(fontWeight: FontWeight.w800)),
         content: Text(
           'سيتم حذف الرسوم وحركة التحصيل المرتبطة بها من الخزينة. هل تريد الاستمرار؟',
-          style: GoogleFonts.cairo(height: 1.5),
+          style: TextStyle(height: 1.5),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text('إلغاء', style: GoogleFonts.cairo()),
+            child: Text('إلغاء', style: TextStyle()),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.error),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text('حذف', style: GoogleFonts.cairo()),
+            child: Text('حذف', style: TextStyle()),
           ),
         ],
       ),
@@ -717,7 +716,8 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
         builder: (sheetContext) => Padding(
           padding: const EdgeInsets.all(18),
           child: SafeArea(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
               Container(
                 width: 48,
                 height: 4,
@@ -733,7 +733,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text('${data['ChargeDescription'] ?? 'تفاصيل الرسوم'}',
-                      style: GoogleFonts.cairo(
+                      style: TextStyle(
                           color: AppColors.text(_isDark),
                           fontSize: 17,
                           fontWeight: FontWeight.w900)),
@@ -756,20 +756,8 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                     data['AppliedToTransactionRef'] ?? data['TransactionRef']),
               if ((data['Notes'] ?? '').toString().isNotEmpty)
                 _detailLine('ملاحظات', data['Notes']),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: () {
-                    Navigator.pop(sheetContext);
-                    _receipt(data);
-                  },
-                  icon: const Icon(Icons.picture_as_pdf_rounded),
-                  label:
-                      Text('طباعة ومشاركة الإيصال', style: GoogleFonts.cairo()),
-                ),
-              ),
             ]),
+            ),
           ),
         ),
       );
@@ -786,14 +774,14 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(
-          width: 105,
+          width: 115,
           child: Text(label,
-              style: GoogleFonts.cairo(
-                  color: AppColors.textSecondary(_isDark), fontSize: 11)),
+              style: TextStyle(
+                  color: AppColors.textSecondary(_isDark), fontSize: 12.5)),
         ),
         Expanded(
           child: Text('${value ?? '—'}',
-              style: GoogleFonts.cairo(
+              style: TextStyle(
                   color: AppColors.text(_isDark),
                   fontWeight: FontWeight.w700,
                   fontSize: 12)),
@@ -971,7 +959,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
         title: Text('الرسوم والدفعات المقدمة',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+            style: TextStyle(fontWeight: FontWeight.w800)),
         actions: [
           IconButton(
               onPressed: _busy ? null : _load,
@@ -985,7 +973,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
               foregroundColor: AppColors.navy,
               icon: const Icon(Icons.add_rounded),
               label: Text(_advances ? 'دفعة مقدمة' : 'رسوم جديدة',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+                  style: TextStyle(fontWeight: FontWeight.w800)),
             )
           : null,
       body: Stack(children: [
@@ -1030,7 +1018,7 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                                         strokeWidth: 2))
                                 : const Icon(Icons.expand_more_rounded),
                             label: Text('تحميل المزيد',
-                                style: GoogleFonts.cairo()),
+                                style: TextStyle()),
                           ),
                         );
                       }
@@ -1081,13 +1069,13 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(_advances ? 'دفعات العملاء المقدمة' : 'الرسوم الإضافية',
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w900,
                       fontSize: 17)),
               Text('تحصيل خزينة، تطبيق على الفواتير، وإيصالات PDF',
                   style:
-                      GoogleFonts.cairo(color: Colors.white60, fontSize: 10.5)),
+                      TextStyle(color: Colors.white60, fontSize: 12)),
             ]),
           ),
         ]),
@@ -1143,9 +1131,9 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
 
   Widget _stat(String label, dynamic value, IconData icon, Color color) =>
       Container(
-        width: 118,
+        constraints: const BoxConstraints(minWidth: 140),
         margin: const EdgeInsetsDirectional.only(end: 8),
-        padding: const EdgeInsets.all(9),
+        padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.07),
           borderRadius: BorderRadius.circular(13),
@@ -1157,13 +1145,19 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
           Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              AmountText(
-                  value: _money(value),
-                  color: Colors.white,
-                  size: 10.5),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(_money(value),
+                    maxLines: 1,
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900)),
+              ),
               Text(label,
                   style:
-                      GoogleFonts.cairo(color: Colors.white60, fontSize: 8.5)),
+                      TextStyle(color: Colors.white60, fontSize: 11)),
             ]),
           ),
         ]),
@@ -1180,10 +1174,10 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
         TextField(
           controller: _searchController,
           onChanged: _searchChanged,
-          style: GoogleFonts.cairo(),
+          style: TextStyle(),
           decoration: InputDecoration(
             hintText: 'العميل، الهاتف، الوصف، أو رقم الفاتورة',
-            hintStyle: GoogleFonts.cairo(fontSize: 11),
+            hintStyle: TextStyle(fontSize: 12.5),
             prefixIcon: const Icon(Icons.search_rounded),
             filled: true,
             fillColor: AppColors.inputFill(_isDark),
@@ -1200,19 +1194,19 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                 initialValue: _type,
                 decoration: InputDecoration(
                   labelText: 'النوع',
-                  labelStyle: GoogleFonts.cairo(fontSize: 10),
+                  labelStyle: TextStyle(fontSize: 12),
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12)),
                 ),
                 items: [
                   DropdownMenuItem<String?>(
                       value: null,
-                      child: Text('كل الأنواع', style: GoogleFonts.cairo())),
+                      child: Text('كل الأنواع', style: TextStyle())),
                   ..._typeNames.entries
                       .map((entry) => DropdownMenuItem<String?>(
                             value: entry.key,
                             child:
-                                Text(entry.value, style: GoogleFonts.cairo()),
+                                Text(entry.value, style: TextStyle()),
                           )),
                 ],
                 onChanged: (value) {
@@ -1227,18 +1221,18 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
               initialValue: _status,
               decoration: InputDecoration(
                 labelText: 'الحالة',
-                labelStyle: GoogleFonts.cairo(fontSize: 10),
+                labelStyle: TextStyle(fontSize: 12),
                 border:
                     OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
               items: [
                 DropdownMenuItem<String?>(
                     value: null,
-                    child: Text('كل الحالات', style: GoogleFonts.cairo())),
+                    child: Text('كل الحالات', style: TextStyle())),
                 ..._statusNames.entries
                     .map((entry) => DropdownMenuItem<String?>(
                           value: entry.key,
-                          child: Text(entry.value, style: GoogleFonts.cairo()),
+                          child: Text(entry.value, style: TextStyle()),
                         )),
               ],
               onChanged: (value) {
@@ -1293,8 +1287,8 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
         onPressed: onTap,
         icon: const Icon(Icons.calendar_month_rounded, size: 16),
         label: Text(
-            date == null ? label : DateFormat('yyyy/MM/dd').format(date),
-            style: GoogleFonts.cairo(fontSize: 10)),
+            date == null ? label : DateFormat('d MMM yyyy', 'ar').format(date),
+            style: TextStyle(fontSize: 12)),
         style: OutlinedButton.styleFrom(
           padding: const EdgeInsets.symmetric(vertical: 13),
           shape:
@@ -1331,13 +1325,13 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${row['ChargeDescription'] ?? _typeName(type)}',
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                       color: AppColors.text(_isDark),
                       fontWeight: FontWeight.w800,
                       fontSize: 13.5)),
               Text('${row['PartyName'] ?? '—'}',
-                  style: GoogleFonts.cairo(
-                      color: AppColors.textSecondary(_isDark), fontSize: 10.5)),
+                  style: TextStyle(
+                      color: AppColors.textSecondary(_isDark), fontSize: 12)),
             ]),
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -1352,6 +1346,10 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
         Wrap(spacing: 8, runSpacing: 7, children: [
           _chip(_typeIcon(type), _typeName(type)),
           _chip(Icons.calendar_month_rounded, _date(row['CreatedAt'])),
+          if ((row['PartyPhone'] ?? '').toString().isNotEmpty)
+            _chip(Icons.phone_rounded, '${row['PartyPhone']}', ltr: true),
+          if ((row['CashBoxName'] ?? '').toString().isNotEmpty)
+            _chip(Icons.account_balance_rounded, '${row['CashBoxName']}'),
           if ((row['AppliedToTransactionRef'] ?? row['TransactionRef']) != null)
             _chip(Icons.receipt_long_rounded,
                 '${row['AppliedToTransactionRef'] ?? row['TransactionRef']}',
@@ -1359,22 +1357,23 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
           if ((row['CreatedBy'] ?? '').toString().isNotEmpty)
             _chip(Icons.person_outline_rounded, '${row['CreatedBy']}'),
         ]),
-        const SizedBox(height: 9),
-        Row(children: [
-          IconButton(
-            onPressed:
-                _busy ? null : () => _showChargeDetails(_int(row['ChargeID'])),
-            icon: const Icon(Icons.visibility_rounded),
-            tooltip: 'التفاصيل',
+        const SizedBox(height: 10),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          _action(
+            Icons.visibility_rounded,
+            'التفاصيل',
+            _busy ? null : () => _showChargeDetails(_int(row['ChargeID'])),
           ),
-          IconButton(
-            onPressed: _busy ? null : () => _receipt(row),
-            icon: const Icon(Icons.picture_as_pdf_rounded),
-            tooltip: 'الإيصال',
+          _action(
+            Icons.picture_as_pdf_rounded,
+            'الإيصال',
+            _busy ? null : () => _receipt(row),
           ),
           if ((row['AppliedToTransactionId'] ?? row['TransactionID']) != null)
-            IconButton(
-              onPressed: () => Navigator.push(
+            _action(
+              Icons.receipt_long_rounded,
+              'الفاتورة',
+              () => Navigator.push(
                 context,
                 MaterialPageRoute(
                   builder: (_) => InvoiceDetailsScreen(
@@ -1384,85 +1383,125 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
                   ),
                 ),
               ),
-              icon: const Icon(Icons.receipt_long_rounded),
-              tooltip: 'الفاتورة',
             ),
           if (!locked && status == 'Paid' && _can('canApply'))
-            IconButton(
-              onPressed: _busy ? null : () => _apply(row),
-              icon: const Icon(Icons.link_rounded, color: AppColors.success),
-              tooltip: 'تطبيق على فاتورة',
+            _action(
+              Icons.link_rounded,
+              'تطبيق على فاتورة',
+              _busy ? null : () => _apply(row),
+              color: AppColors.success,
             ),
           if (row['IsDeliveryModification'] == true &&
               status == 'PendingApproval' &&
               _can('canEdit')) ...[
-            IconButton(
-              onPressed: _busy ? null : () => _approveModification(row),
-              icon: const Icon(Icons.verified_rounded,
-                  color: AppColors.success),
-              tooltip: 'اعتماد رسم التعديل',
+            _action(
+              Icons.verified_rounded,
+              'اعتماد',
+              _busy ? null : () => _approveModification(row),
+              color: AppColors.success,
             ),
-            IconButton(
-              onPressed: _busy ? null : () => _rejectModification(row),
-              icon:
-                  const Icon(Icons.cancel_rounded, color: AppColors.error),
-              tooltip: 'رفض رسم التعديل',
+            _action(
+              Icons.cancel_rounded,
+              'رفض',
+              _busy ? null : () => _rejectModification(row),
+              color: AppColors.error,
             ),
           ],
           if (row['IsDeliveryModification'] == true &&
               status == 'Approved' &&
               _can('canEdit'))
-            IconButton(
-              onPressed: _busy ? null : () => _collectModification(row),
-              icon: const Icon(Icons.point_of_sale_rounded,
-                  color: AppColors.success),
-              tooltip: 'تحصيل رسم التعديل',
+            _action(
+              Icons.point_of_sale_rounded,
+              'تحصيل',
+              _busy ? null : () => _collectModification(row),
+              color: AppColors.success,
             ),
-          const Spacer(),
-          PopupMenuButton<String>(
-            onSelected: (value) {
-              if (value == 'edit') _openForm(row: row);
-              if (value == 'nonRefund') _markNonRefundable(row);
-              if (value == 'delete') _delete(row);
-            },
-            itemBuilder: (_) => [
-              if (!locked && _can('canEdit'))
-                PopupMenuItem(
-                  value: 'edit',
-                  child: ListTile(
-                    leading: const Icon(Icons.edit_rounded),
-                    title: Text('تعديل', style: GoogleFonts.cairo()),
+          if (!locked &&
+              (_can('canEdit') ||
+                  (status == 'Paid' && _can('canMarkNonRefundable')) ||
+                  _can('canDelete')))
+            PopupMenuButton<String>(
+              tooltip: 'إجراءات أخرى',
+              onSelected: (value) {
+                if (value == 'edit') _openForm(row: row);
+                if (value == 'nonRefund') _markNonRefundable(row);
+                if (value == 'delete') _delete(row);
+              },
+              itemBuilder: (_) => [
+                if (!locked && _can('canEdit'))
+                  PopupMenuItem(
+                    value: 'edit',
+                    child: ListTile(
+                      leading: const Icon(Icons.edit_rounded),
+                      title: Text('تعديل', style: TextStyle()),
+                    ),
                   ),
-                ),
-              if (!locked && status == 'Paid' && _can('canMarkNonRefundable'))
-                PopupMenuItem(
-                  value: 'nonRefund',
-                  child: ListTile(
-                    leading: const Icon(Icons.block_rounded),
-                    title: Text('غير مستردة', style: GoogleFonts.cairo()),
+                if (!locked && status == 'Paid' && _can('canMarkNonRefundable'))
+                  PopupMenuItem(
+                    value: 'nonRefund',
+                    child: ListTile(
+                      leading: const Icon(Icons.block_rounded),
+                      title: Text('غير مستردة', style: TextStyle()),
+                    ),
                   ),
-                ),
-              if (!locked && _can('canDelete'))
-                PopupMenuItem(
-                  value: 'delete',
-                  child: ListTile(
-                    leading: const Icon(Icons.delete_outline_rounded,
-                        color: AppColors.error),
-                    title: Text('حذف',
-                        style: GoogleFonts.cairo(color: AppColors.error)),
+                if (!locked && _can('canDelete'))
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: ListTile(
+                      leading: const Icon(Icons.delete_outline_rounded,
+                          color: AppColors.error),
+                      title: Text('حذف',
+                          style: TextStyle(color: AppColors.error)),
+                    ),
                   ),
+              ],
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  border: Border.all(
+                      color: AppColors.divider(_isDark).withValues(alpha: 0.9)),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-            ],
-          ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.more_horiz_rounded,
+                      size: 16, color: AppColors.textSecondary(_isDark)),
+                  const SizedBox(width: 4),
+                  Text('المزيد',
+                      style: TextStyle(
+                          color: AppColors.textSecondary(_isDark),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700)),
+                ]),
+              ),
+            ),
         ]),
       ]),
     );
   }
 
+  Widget _action(IconData icon, String label, VoidCallback? onPressed,
+          {Color? color}) =>
+      OutlinedButton.icon(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 16, color: color),
+        label: Text(label,
+            style: TextStyle(
+                color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+      );
+
   Widget _badge(String text, Color color, {IconData? icon}) =>
       StatusBadge(label: text, color: color, icon: icon, small: true);
 
-  Widget _chip(IconData icon, String text, {Color? color}) => Container(
+  Widget _chip(IconData icon, String text, {Color? color, bool ltr = false}) =>
+      Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(
           color: (color ?? AppColors.navy).withValues(alpha: 0.08),
@@ -1473,8 +1512,9 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
               size: 14, color: color ?? AppColors.textSecondary(_isDark)),
           const SizedBox(width: 5),
           Text(text,
-              style: GoogleFonts.cairo(
-                  color: AppColors.textSecondary(_isDark), fontSize: 9.5)),
+              textDirection: ltr ? TextDirection.ltr : null,
+              style: TextStyle(
+                  color: AppColors.textSecondary(_isDark), fontSize: 11.5)),
         ]),
       );
 
@@ -1496,7 +1536,8 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
         'NonRefundable' => AppColors.error,
         'Rejected' => AppColors.error,
         'PendingApproval' => AppColors.warning,
-        _ => AppColors.warning,
+        'Paid' => AppColors.goldDark,
+        _ => AppColors.textSecondary(_isDark),
       };
 
   IconData _statusIcon(String status) => switch (status) {
@@ -1513,6 +1554,6 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
 
   String _date(dynamic value) {
     final date = DateTime.tryParse('${value ?? ''}');
-    return date == null ? '—' : DateFormat('yyyy/MM/dd').format(date);
+    return date == null ? '—' : DateFormat('d MMMM yyyy', 'ar').format(date);
   }
 }
