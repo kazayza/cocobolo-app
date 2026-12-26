@@ -5,12 +5,17 @@ import '../widgets/app_snackbar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' hide TextDirection;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../constants.dart';
 import '../core/network/api_client.dart';
 import '../services/app_colors.dart';
 import '../services/design_tokens.dart';
+import '../services/permission_service.dart';
 import '../services/quotation_service.dart';
+import 'add_opportunity_screen.dart';
+import 'general_tasks_screen.dart';
+import 'opportunity_details_screen.dart';
 import '../widgets/design_kit.dart';
 import '../services/theme_service.dart';
 
@@ -38,6 +43,8 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
   final TextEditingController _discountController = TextEditingController(
     text: '0',
   );
+  final TextEditingController _discountPercentController =
+      TextEditingController(text: '0');
   final TextEditingController _notesController = TextEditingController();
   final List<_QuotationItem> _items = <_QuotationItem>[];
 
@@ -54,6 +61,25 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
   DateTime? _validUntil = DateUtils.dateOnly(DateTime.now())
       .add(const Duration(days: 15));
   String _status = 'Draft';
+  Map<String, dynamic> _capabilities = <String, dynamic>{};
+  int? _empId;
+  String? _empName;
+  String _pricingType = 'Premium';
+  double? _commercialPercent;
+  int? _invoiceId;
+  String? _invoiceReference;
+  String? _acceptedBy;
+  DateTime? _acceptedAt;
+  String? _rejectedBy;
+  DateTime? _rejectedAt;
+  String? _rejectionReason;
+  String? _designEngineerName;
+  String? _executionEngineerName;
+  Map<String, dynamic> _opportunitySummary = <String, dynamic>{};
+  String _discountMode = 'amount';
+  bool _locked = false;
+  bool _busyAction = false;
+  bool _programmaticPriceChange = false;
   List<Map<String, dynamic>> _warehouses = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _opportunities = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _products = <Map<String, dynamic>>[];
@@ -69,14 +95,83 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
     0,
     (double sum, _QuotationItem item) => sum + item.total,
   );
-  double get _discount {
+
+  // الخصم المكتوب (قيمة أو نسبة) مقابل الفعلي بعد تقريب الخادم
+  // لأقرب 100 (نصف إلى زوجي كما في بلازور) — يظهر الاثنان معًا.
+  double get _discountWritten {
+    if (_discountMode == 'percent') {
+      final percent =
+          double.tryParse(
+            _discountPercentController.text.replaceAll(',', ''),
+          ) ??
+          0;
+      return (_total * percent / 100).clamp(0, _total).toDouble();
+    }
     final value =
         double.tryParse(_discountController.text.replaceAll(',', '')) ?? 0;
     return value.clamp(0, _total).toDouble();
   }
 
+  static double _roundDiscount100(double amount) {
+    final cents = (amount.clamp(0, double.infinity) * 100).round();
+    final whole = cents ~/ 10000;
+    final remainder = cents - whole * 10000;
+    var units = whole;
+    if (remainder * 2 > 10000 || (remainder * 2 == 10000 && whole % 2 == 1)) {
+      units = whole + 1;
+    }
+    return (units * 100).toDouble();
+  }
+
+  double get _discount =>
+      _roundDiscount100(_discountWritten).clamp(0, _total).toDouble();
+
   double get _grand =>
       (_total - _discount).clamp(0, double.infinity).toDouble();
+
+  double get _baseTotal => _items.fold<double>(
+    0,
+    (double sum, _QuotationItem item) => sum + item.quantity * item.basePrice,
+  );
+  double get _totalCost => _items.fold<double>(
+    0,
+    (double sum, _QuotationItem item) => sum + item.quantity * item.unitCost,
+  );
+  double get _profit => _grand - _totalCost;
+
+  bool _can(String key) => _capabilities[key] == true;
+  bool get _converted => _invoiceId != null || _status == 'Converted';
+  bool get _masked => _isEdit && _can('isCostOnlyViewer');
+  bool get _readOnly => _isEdit && (_converted || !_can('canEdit'));
+  bool get _editable => !_readOnly && !_locked && !_masked;
+  bool get _canViewCost => _can('canViewCost');
+  bool get _canEditCost => _can('canEditCost');
+  bool get _canViewProfit => _can('canViewProfit');
+  bool get _canCommercial => _can('canCommercialPricing');
+  bool get _unlimitedDiscount =>
+      _capabilities['discountAuthorityRole'] == 'unlimited';
+  bool get _isSalesManager =>
+      _capabilities['discountAuthorityRole'] == 'salesManager';
+
+  double get _allowedDiscount {
+    final increase = (_total - _baseTotal).clamp(0, double.infinity);
+    if (_unlimitedDiscount) return _total;
+    if (_isSalesManager) {
+      final cap = increase + _baseTotal * 0.10;
+      return cap.clamp(0, _total).toDouble();
+    }
+    return increase.toDouble();
+  }
+
+  String get _discountAuthorityText {
+    if (_unlimitedDiscount) {
+      return 'صلاحيتك: خصم بلا حد عملي حتى إجمالي العرض (أدمن/مدير حسابات).';
+    }
+    if (_isSalesManager) {
+      return 'حد خصم مدير المبيعات: الزيادة فوق السعر الأساسي + ١٠٪ من الأساسي = ${_money(_allowedDiscount)} ج.';
+    }
+    return 'حد خصم البائع: الزيادة فوق السعر الأساسي فقط = ${_money(_allowedDiscount)} ج. فوقه يحتاج طلب خصم.';
+  }
 
   static String _safeInitial(String? text, [String fallback = 'ع']) {
     final clean = (text ?? '').trim();
@@ -88,6 +183,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
   void initState() {
     super.initState();
     _discountController.addListener(_refreshTotals);
+    _discountPercentController.addListener(_refreshTotals);
     _bootstrap();
   }
 
@@ -96,6 +192,9 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
     _partySearchController.dispose();
     _productSearchController.dispose();
     _discountController
+      ..removeListener(_refreshTotals)
+      ..dispose();
+    _discountPercentController
       ..removeListener(_refreshTotals)
       ..dispose();
     _notesController.dispose();
@@ -141,6 +240,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
       _warehouses = ((lookups['warehouses'] as List?) ?? const <dynamic>[])
           .map<Map<String, dynamic>>(_map)
           .toList();
+      _capabilities = _map(lookups['capabilities']);
       if (_isEdit) _fillQuotation(_map(results[1]));
       if (_partyId != null) await _loadPartyData();
       if (!mounted) return;
@@ -174,6 +274,53 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
             DateTime.tryParse('${data['ValidUntil']}') ?? DateTime.now(),
           );
     _status = '${data['Status'] ?? 'Draft'}';
+    _capabilities = _map(data['capabilities']);
+    _empId = _int(data['EmpId']) == 0 ? null : _int(data['EmpId']);
+    _empName = '${data['EmpName'] ?? ''}'.trim().isEmpty
+        ? null
+        : '${data['EmpName']}';
+    _pricingType = '${data['PricingType'] ?? data['pricingType'] ?? 'Premium'}';
+    if (!<String>[
+      'CClass',
+      'Premium',
+      'Elite',
+      'Mixed',
+    ].contains(_pricingType)) {
+      _pricingType = 'Premium';
+    }
+    _commercialPercent = data['CommercialPricingPercent'] == null
+        ? null
+        : _num(data['CommercialPricingPercent']);
+    _invoiceId = _int(data['InvoiceID']) == 0 ? null : _int(data['InvoiceID']);
+    _invoiceReference = '${data['InvoiceReference'] ?? ''}'.trim().isEmpty
+        ? null
+        : '${data['InvoiceReference']}';
+    _acceptedBy = '${data['AcceptedBy'] ?? ''}'.trim().isEmpty
+        ? null
+        : '${data['AcceptedBy']}';
+    _acceptedAt = DateTime.tryParse('${data['AcceptedAt'] ?? ''}');
+    _rejectedBy = '${data['RejectedBy'] ?? ''}'.trim().isEmpty
+        ? null
+        : '${data['RejectedBy']}';
+    _rejectedAt = DateTime.tryParse('${data['RejectedAt'] ?? ''}');
+    _rejectionReason = '${data['RejectionReason'] ?? ''}'.trim().isEmpty
+        ? null
+        : '${data['RejectionReason']}';
+    _designEngineerName = '${data['DesignEngineerName'] ?? ''}'.trim().isEmpty
+        ? null
+        : '${data['DesignEngineerName']}';
+    _executionEngineerName =
+        '${data['ExecutionEngineerName'] ?? ''}'.trim().isEmpty
+        ? null
+        : '${data['ExecutionEngineerName']}';
+    _opportunitySummary = <String, dynamic>{
+      'StageNameAr': data['OpportunityStageNameAr'],
+      'ExpectedValue': data['OpportunityExpectedValue'],
+      'EmployeeName': data['OpportunityEmployeeName'],
+      'InterestedProduct': data['OpportunityInterestedProduct'],
+      'NextFollowUpDate': data['OpportunityNextFollowUpDate'],
+    };
+    _discountMode = 'amount';
     _discountController.text = '${_num(data['DiscountAmount'])}';
     _notesController.text = '${data['Notes'] ?? ''}';
     for (final raw in (data['details'] as List?) ?? const <dynamic>[]) {
@@ -191,11 +338,58 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
           selectedAlternativeName: '${detail['AlternativeName'] ?? ''}',
           quantity: _num(detail['Quantity']),
           unitPrice: _num(detail['UnitPrice']),
+          unitCost: _num(detail['UnitCost']),
+          basePrices: _detailBasePrices(detail),
+          periodDays: _int(detail['AlternativePeriod'] ?? detail['Period']),
           notes: _stripTier('${detail['Notes'] ?? ''}'),
           onChanged: _refreshTotals,
+          onPriceEdited: _onManualPriceEdited,
         ),
       );
     }
+  }
+
+  static Map<String, double> _detailBasePrices(Map<String, dynamic> detail) {
+    if (_int(detail['SelectedAlternativeID']) > 0) {
+      return <String, double>{
+        'CClass': _num(detail['AlternativeSalePriceCClass']),
+        'Premium': _num(detail['AlternativeSalePricePremium']),
+        'Elite': _num(detail['AlternativeSalePriceElite']),
+      };
+    }
+    return <String, double>{
+      'CClass': _num(detail['SuggestedSalePriceCClass']),
+      'Premium': _num(detail['SuggestedSalePrice']),
+      'Elite': _num(detail['SuggestedSalePriceElite']),
+    };
+  }
+
+  // تعديل سعر يدويًا يُسقط نسبة التسعير التجاري من الملخص فورًا
+  // (والخادم يمسحها عند الحفظ) حتى لا تصف أسعارًا لم تعد ناتجة عنها.
+  void _onManualPriceEdited() {
+    if (_programmaticPriceChange || _commercialPercent == null) return;
+    if (mounted) setState(() => _commercialPercent = null);
+  }
+
+  void _setItemPrice(_QuotationItem item, double price) {
+    _programmaticPriceChange = true;
+    item.priceController.text = '$price';
+    _programmaticPriceChange = false;
+  }
+
+  Future<void> _reloadQuotation() async {
+    if (!_isEdit) return;
+    final data = await _service.getQuotation(widget.quotationId!);
+    if (!mounted) return;
+    final stale = List<_QuotationItem>.from(_items);
+    setState(() {
+      _items.clear();
+      _fillQuotation(data);
+    });
+    for (final item in stale) {
+      item.dispose();
+    }
+    await _loadPartyData();
   }
 
   String _stripTier(String notes) {
@@ -222,12 +416,16 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
     }
   }
 
-  Future<void> _loadProducts({String search = ''}) async {
+  Future<void> _loadProducts({
+    String search = '',
+    String source = 'all',
+  }) async {
     if (_partyId == null) return;
     final rows = await _service.getProducts(
       partyId: _partyId!,
       warehouseId: _warehouseId,
       search: search,
+      source: source,
     );
     if (!mounted) return;
     setState(() {
@@ -288,11 +486,12 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
       builder: (BuildContext sheetContext) => _QuotationProductPickerSheet(
         isDark: _isDark,
         initialProducts: _products,
-        onSearch: (String q) async {
+        onSearch: (String q, String source) async {
           final rows = await _service.getProducts(
             partyId: _partyId!,
             warehouseId: _warehouseId,
             search: q.trim(),
+            source: source,
           );
           return rows.map<Map<String, dynamic>>(_map).toList();
         },
@@ -339,6 +538,20 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
       final price = result['price'] as double;
       final notes = result['notes'] as String;
 
+      final basePrices = selectedAlternative != null
+          ? <String, double>{
+              'CClass': _num(selectedAlternative['SuggestedSalePriceCClass']),
+              'Premium': _num(selectedAlternative['SuggestedSalePricePremium']),
+              'Elite': _num(selectedAlternative['SuggestedSalePriceElite']),
+            }
+          : <String, double>{
+              'CClass': _num(product['SuggestedSalePriceCClass']),
+              'Premium': _num(product['SuggestedSalePrice']),
+              'Elite': _num(product['SuggestedSalePriceElite']),
+            };
+      final periodDays = _int(
+        selectedAlternative?['Period'] ?? product['Period'],
+      );
       if (existing == null) {
         final item = _QuotationItem(
           productId: _int(product['ProductID']),
@@ -352,8 +565,13 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
               selectedAlternative?['AlternativeName']?.toString() ?? '',
           quantity: quantity,
           unitPrice: price,
+          basePrices: basePrices,
+          periodDays: periodDays,
+          isCustomerSpecific:
+              product['IsCustomerSpecific'] == 1 || product['Customer'] != null,
           notes: notes,
           onChanged: _refreshTotals,
+          onPriceEdited: _onManualPriceEdited,
         );
         setState(() => _items.add(item));
       } else {
@@ -366,11 +584,14 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
             ..productDescription =
                 selectedAlternative?['SpecificationSummary']?.toString() ??
                 '${product['ProductDescription'] ?? existing.productDescription}'
+            ..basePrices = basePrices
+            ..periodDays = periodDays
             ..notes = notes
-            ..quantityController.text = '$quantity'
-            ..priceController.text = '$price';
+            ..quantityController.text = '$quantity';
+          _setItemPrice(existing, price);
         });
       }
+      _onManualPriceEdited();
     }
   }
 
@@ -388,6 +609,31 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
       _message('تاريخ الصلاحية يجب أن يكون بعد تاريخ العرض', error: true);
       return;
     }
+    for (final item in _items) {
+      if (item.selectedAlternativeId != null && item.basePrice <= 0) {
+        _message(
+          'البديل «${item.selectedAlternativeName}» للمنتج «${item.productName}» ليس له سعر بيع لباقة ${_tierLabel(item.pricingTier)} — حدّد سعر بيع البديل أولًا أو اختر باقة/بديلًا آخر',
+          error: true,
+        );
+        return;
+      }
+      if (!_unlimitedDiscount &&
+          item.basePrice > 0 &&
+          item.unitPrice < item.basePrice) {
+        _message(
+          'سعر «${item.productName}» (${_money(item.unitPrice)} ج) أقل من حد السعر الأساسي لباقته (${_money(item.basePrice)} ج) — النزول تحت الأساسي للأدمن ومدير الحسابات فقط',
+          error: true,
+        );
+        return;
+      }
+    }
+    if (_discount > _allowedDiscount + 0.001) {
+      _message(
+        'الخصم الفعلي (${_money(_discount)} ج) فوق حد صلاحيتك (${_money(_allowedDiscount)} ج). ${_can('canRequestDiscount') ? 'أرسل طلب خصم من ملخص العرض.' : ''}',
+        error: true,
+      );
+      return;
+    }
 
     setState(() => _saving = true);
     final body = <String, dynamic>{
@@ -396,6 +642,8 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
       'partyId': _partyId,
       'warehouseId': _warehouseId,
       'opportunityId': _opportunityId,
+      'employeeId': _empId,
+      'pricingType': _pricingType,
       'discountAmount': _discount,
       'notes': _notesController.text.trim(),
       'status': _status,
@@ -423,6 +671,662 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  // ===========================================================================
+  // إجراءات شاشة التعديل: وضع التسعير، الزيادة، الخصم، التكلفة،
+  // الفرصة، الإرسال، ورد العميل — بنفس مكونات الشاشة وألوانها.
+  // ===========================================================================
+
+  void _changePricingType(String mode) {
+    if (!_editable || mode == _pricingType) return;
+    if (mode == 'Mixed') {
+      setState(() => _pricingType = 'Mixed');
+      _message('الوضع المختلط: تبقى باقة كل بند كما هي');
+      return;
+    }
+    final missing = _items
+        .where((_QuotationItem item) => (item.basePrices[mode] ?? 0) <= 0)
+        .toList();
+    if (missing.isNotEmpty) {
+      _message(
+        'لا يمكن التحويل لباقة ${_tierLabel(mode)}: لا سعر لها في ${missing.map((_QuotationItem i) => '«${i.productName}»').join('، ')} — يبقى الوضع كما هو',
+        error: true,
+      );
+      return;
+    }
+    setState(() {
+      _pricingType = mode;
+      for (final item in _items) {
+        item.pricingTier = mode;
+        _setItemPrice(item, item.basePrices[mode]!);
+      }
+    });
+    _onManualPriceEdited();
+    _message('تم تحويل كل البنود لباقة ${_tierLabel(mode)} بأسعارها الأساسية');
+  }
+
+  Future<double?> _percentDialog({
+    required String title,
+    required String hint,
+    String? preview,
+  }) async {
+    final controller = TextEditingController();
+    final result = await showDialog<double>(
+      context: context,
+      builder: (BuildContext dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Text(title, style: TextStyle(fontWeight: FontWeight.w900)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              TextField(
+                controller: controller,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: <TextInputFormatter>[
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                ],
+                decoration: _modernInputDecoration(hint, Icons.percent_rounded),
+              ),
+              if (preview != null) ...<Widget>[
+                const SizedBox(height: 10),
+                Text(
+                  preview,
+                  style: TextStyle(fontSize: 12, color: _secondaryTextColor),
+                ),
+              ],
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.navy,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                final value = double.tryParse(
+                  controller.text.replaceAll(',', ''),
+                );
+                if (value == null || value <= 0) {
+                  _message('أدخل نسبة أكبر من صفر', error: true);
+                  return;
+                }
+                Navigator.pop(dialogContext, value);
+              },
+              child: const Text('تطبيق'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    return result;
+  }
+
+  Future<void> _increaseAllPrices() async {
+    if (!_editable || _items.isEmpty) return;
+    final percent = await _percentDialog(
+      title: 'زيادة كل المنتجات بنسبة',
+      hint: 'نسبة الزيادة على السعر الحالي %',
+      preview:
+          'تُطبق على سعر كل بند الحالي داخل العرض (${_items.length} بند، إجمالي ${_money(_total)} ج).',
+    );
+    if (percent == null || !mounted) return;
+    setState(() {
+      for (final item in _items) {
+        _setItemPrice(
+          item,
+          double.parse(
+            (item.unitPrice * (1 + percent / 100)).toStringAsFixed(2),
+          ),
+        );
+      }
+    });
+    _onManualPriceEdited();
+    _message('تمت زيادة كل المنتجات بنسبة $percent% على أسعارها الحالية');
+  }
+
+  Future<void> _increaseItemPrice(_QuotationItem item) async {
+    if (!_editable) return;
+    final percent = await _percentDialog(
+      title: 'زيادة سعر «${item.productName}»',
+      hint: 'نسبة الزيادة على السعر الحالي %',
+      preview: 'السعر الحالي داخل العرض: ${_money(item.unitPrice)} ج.',
+    );
+    if (percent == null || !mounted) return;
+    setState(() {
+      _setItemPrice(
+        item,
+        double.parse((item.unitPrice * (1 + percent / 100)).toStringAsFixed(2)),
+      );
+    });
+    _onManualPriceEdited();
+    _message('تمت زيادة سعر «${item.productName}» بنسبة $percent%');
+  }
+
+  Future<void> _commercialPricingDialog() async {
+    if (!_canCommercial || !_isEdit || _converted || _busyAction) return;
+    final controller = TextEditingController(
+      text: _commercialPercent?.toString() ?? '',
+    );
+    final percent = await showDialog<double>(
+      context: context,
+      builder: (BuildContext dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (BuildContext context, StateSetter setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: const Text(
+                'التسعير التجاري',
+                style: TextStyle(fontWeight: FontWeight.w900),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Text(
+                    'سعر كل منتج = تكلفة باقته + النسبة، مقربًا لأقرب 100. النسبة للأدمن ومدير الحسابات فقط ولا تظهر للمبيعات ولا في الطباعة.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      for (final preset in <int>[10, 15, 20, 25, 30, 35])
+                        ChoiceChip(
+                          label: Text('$preset%'),
+                          selected: controller.text == '$preset',
+                          selectedColor: AppColors.gold.withValues(alpha: 0.35),
+                          onSelected: (_) =>
+                              setDialogState(() => controller.text = '$preset'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: controller,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: <TextInputFormatter>[
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                    ],
+                    decoration: _modernInputDecoration(
+                      'نسبة يدوية حتى 35%',
+                      Icons.percent_rounded,
+                    ),
+                  ),
+                ],
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('إلغاء'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.navy,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () {
+                    final value = double.tryParse(
+                      controller.text.replaceAll(',', ''),
+                    );
+                    if (value == null || value <= 0 || value > 35) {
+                      _message(
+                        'نسبة التسعير التجاري أكبر من صفر وحتى 35%',
+                        error: true,
+                      );
+                      return;
+                    }
+                    Navigator.pop(dialogContext, value);
+                  },
+                  child: const Text('تطبيق التسعير'),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    controller.dispose();
+    if (percent == null || !mounted) return;
+    setState(() => _busyAction = true);
+    try {
+      final result = await _service.applyCommercialPricing(
+        id: widget.quotationId!,
+        percent: percent,
+      );
+      await _reloadQuotation();
+      if (mounted) {
+        _message('${result['message'] ?? 'تم تطبيق التسعير التجاري'}');
+      }
+    } on ApiException catch (error) {
+      _message(error.message, error: true);
+    } catch (error) {
+      _message('تعذر التسعير التجاري: $error', error: true);
+    } finally {
+      if (mounted) setState(() => _busyAction = false);
+    }
+  }
+
+  Future<void> _requestDiscountDialog() async {
+    if (!_can('canRequestDiscount') || !_isEdit || _converted) return;
+    var mode = _discountMode;
+    final valueController = TextEditingController(
+      text: mode == 'percent'
+          ? _discountPercentController.text
+          : _discountController.text,
+    );
+    final reasonController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (BuildContext context, StateSetter setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: const Text(
+                'طلب خصم',
+                style: TextStyle(fontWeight: FontWeight.w900),
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'حد صلاحيتك ${_money(_allowedDiscount)} ج من إجمالي ${_money(_total)} ج. الطلب يُرسل لمدير المبيعات ومدير الحسابات والأدمن.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: _secondaryTextColor,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SegmentedButton<String>(
+                      segments: const <ButtonSegment<String>>[
+                        ButtonSegment<String>(
+                          value: 'percent',
+                          label: Text('نسبة %'),
+                        ),
+                        ButtonSegment<String>(
+                          value: 'amount',
+                          label: Text('قيمة ج.م'),
+                        ),
+                      ],
+                      selected: <String>{mode},
+                      onSelectionChanged: (Set<String> value) =>
+                          setDialogState(() => mode = value.first),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: valueController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: <TextInputFormatter>[
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                      ],
+                      decoration: _modernInputDecoration(
+                        mode == 'percent'
+                            ? 'نسبة الخصم المطلوبة %'
+                            : 'قيمة الخصم المطلوبة ج.م',
+                        Icons.discount_rounded,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: reasonController,
+                      maxLines: 3,
+                      decoration: _modernInputDecoration(
+                        'سبب طلب الخصم *',
+                        Icons.notes_rounded,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('إلغاء'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.navy,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () {
+                    final value = double.tryParse(
+                      valueController.text.replaceAll(',', ''),
+                    );
+                    if (value == null || value <= 0) {
+                      _message('حدّد الخصم المطلوب أكبر من صفر', error: true);
+                      return;
+                    }
+                    if (reasonController.text.trim().isEmpty) {
+                      _message('سبب طلب الخصم إلزامي', error: true);
+                      return;
+                    }
+                    final amount = mode == 'percent'
+                        ? _total * value / 100
+                        : value;
+                    if (amount <= _allowedDiscount + 0.001) {
+                      _message(
+                        'الخصم المطلوب داخل حد صلاحيتك (${_money(_allowedDiscount)} ج) — طبّقه مباشرة عند الحفظ دون طلب',
+                        error: true,
+                      );
+                      return;
+                    }
+                    Navigator.pop(dialogContext, true);
+                  },
+                  child: const Text('إرسال الطلب'),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      valueController.dispose();
+      reasonController.dispose();
+      return;
+    }
+    final value = double.tryParse(valueController.text.replaceAll(',', ''));
+    final reason = reasonController.text.trim();
+    valueController.dispose();
+    reasonController.dispose();
+    setState(() => _busyAction = true);
+    try {
+      final result = await _service.requestDiscount(
+        id: widget.quotationId!,
+        discountAmount: mode == 'amount' ? value : null,
+        discountPercent: mode == 'percent' ? value : null,
+        reason: reason,
+      );
+      _message('${result['message'] ?? 'تم إرسال طلب الخصم'}');
+    } on ApiException catch (error) {
+      _message(error.message, error: true);
+    } catch (error) {
+      _message('تعذر إرسال طلب الخصم: $error', error: true);
+    } finally {
+      if (mounted) setState(() => _busyAction = false);
+    }
+  }
+
+  Future<void> _saveCosts() async {
+    if (!_canEditCost || !_isEdit || _busyAction) return;
+    final updates = <Map<String, dynamic>>[
+      for (final item in _items)
+        if (item.quotationDetailId > 0 && item.unitCost > 0)
+          <String, dynamic>{
+            'quotationDetailId': item.quotationDetailId,
+            'unitCost': item.unitCost,
+          },
+    ];
+    if (updates.isEmpty) {
+      _message('أدخل تكلفة أكبر من صفر لبند واحد على الأقل', error: true);
+      return;
+    }
+    setState(() => _busyAction = true);
+    try {
+      final result = await _service.saveCosts(
+        id: widget.quotationId!,
+        updates: updates,
+      );
+      await _reloadQuotation();
+      if (mounted) _message('${result['message'] ?? 'تم حفظ التكلفة'}');
+    } on ApiException catch (error) {
+      _message(error.message, error: true);
+    } catch (error) {
+      _message('تعذر حفظ التكلفة: $error', error: true);
+    } finally {
+      if (mounted) setState(() => _busyAction = false);
+    }
+  }
+
+  Future<void> _createOpportunity() async {
+    if (_partyId == null) {
+      _message('اختر العميل أولًا لإنشاء فرصة له', error: true);
+      return;
+    }
+    final created = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute<bool>(
+        builder: (_) => AddOpportunityScreen(
+          userId: widget.userId,
+          username: widget.username,
+          preSelectedPartyId: _partyId,
+          lockPreSelection: true,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await _loadPartyData();
+    if (created == true && mounted) {
+      _message(
+        'تم إنشاء الفرصة — اخترها من قائمة الربط، وموظف العرض يبقى كما هو',
+      );
+    }
+  }
+
+  void _openOpportunity() {
+    final id = _opportunityId;
+    if (id == null) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => OpportunityDetailsScreen(
+          opportunityId: id,
+          userId: widget.userId,
+          username: widget.username,
+        ),
+      ),
+    );
+  }
+
+  Future<String?> _freshShareLink() async {
+    if (!_isEdit || _converted || _masked) return null;
+    try {
+      final link = await _service.getShareLink(widget.quotationId!);
+      final url = '${link['publicUrl'] ?? ''}'.trim();
+      if (url.isNotEmpty) {
+        return url;
+      }
+    } on ApiException catch (error) {
+      _message(error.message, error: true);
+      return null;
+    } catch (error) {
+      _message('تعذر إنشاء رابط المشاركة: $error', error: true);
+      return null;
+    }
+    _message('رابط المشاركة غير متاح من الخادم', error: true);
+    return null;
+  }
+
+  Future<void> _sendWhatsApp() async {
+    if (_status != 'Draft' || _converted || _masked || _busyAction) return;
+    final phone = (_partyPhone ?? '').replaceAll(RegExp(r'\D'), '');
+    if (phone.isEmpty) {
+      _message('لا يوجد رقم هاتف للعميل لإرسال واتساب', error: true);
+      return;
+    }
+    setState(() => _busyAction = true);
+    try {
+      final url = await _freshShareLink();
+      if (url == null || !mounted) return;
+      var digits = phone;
+      if (digits.startsWith('0')) digits = '20${digits.substring(1)}';
+      final text = Uri.encodeComponent(
+        'عرض سعر ${_referenceNumber ?? ''} من COCOBOLO\n$url',
+      );
+      final uri = Uri.parse('https://wa.me/$digits?text=$text');
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened) {
+        _message('تعذر فتح واتساب', error: true);
+        return;
+      }
+      await _service.changeStatus(id: widget.quotationId!, status: 'Sent');
+      if (mounted) {
+        setState(() => _status = 'Sent');
+        _message('تم فتح واتساب بالرابط الموقّع وأصبحت الحالة «تم الإرسال»');
+      }
+    } on ApiException catch (error) {
+      _message(error.message, error: true);
+    } catch (error) {
+      _message('تعذر الإرسال: $error', error: true);
+    } finally {
+      if (mounted) setState(() => _busyAction = false);
+    }
+  }
+
+  Future<void> _copyShareLink() async {
+    if (_status != 'Draft' || _converted || _masked || _busyAction) return;
+    setState(() => _busyAction = true);
+    try {
+      final url = await _freshShareLink();
+      if (url == null) return;
+      await Clipboard.setData(ClipboardData(text: url));
+      _message('تم نسخ رابط المشاركة الموقّع');
+    } finally {
+      if (mounted) setState(() => _busyAction = false);
+    }
+  }
+
+  Future<void> _previewShareLink() async {
+    if (_status != 'Draft' || _converted || _masked || _busyAction) return;
+    setState(() => _busyAction = true);
+    try {
+      final url = await _freshShareLink();
+      if (url == null) return;
+      final opened = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened) _message('تعذر فتح معاينة الرابط', error: true);
+    } finally {
+      if (mounted) setState(() => _busyAction = false);
+    }
+  }
+
+  Future<void> _customerRespond(bool accepted) async {
+    if (!_isEdit ||
+        _converted ||
+        _masked ||
+        _status == 'Accepted' ||
+        _status == 'Rejected' ||
+        _busyAction) {
+      return;
+    }
+    final reasonController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Text(
+            accepted ? 'العميل وافق' : 'العميل رفض',
+            style: TextStyle(fontWeight: FontWeight.w900),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                accepted
+                    ? 'تسجيل موافقة العميل على عرض السعر ${_referenceNumber ?? ''}؟'
+                    : 'تسجيل رفض العميل لعرض السعر ${_referenceNumber ?? ''}؟',
+              ),
+              if (!accepted) ...<Widget>[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: reasonController,
+                  maxLines: 3,
+                  decoration: _modernInputDecoration(
+                    'سبب الرفض',
+                    Icons.notes_rounded,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: accepted ? AppColors.success : AppColors.error,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(accepted ? 'تسجيل الموافقة' : 'تسجيل الرفض'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final reason = reasonController.text.trim();
+    reasonController.dispose();
+    if (confirmed != true || !mounted) return;
+    setState(() => _busyAction = true);
+    try {
+      await _service.changeStatus(
+        id: widget.quotationId!,
+        status: accepted ? 'Accepted' : 'Rejected',
+        reason: accepted || reason.isEmpty ? null : reason,
+      );
+      await _reloadQuotation();
+      if (mounted) {
+        _message(accepted ? 'تم تسجيل موافقة العميل' : 'تم تسجيل رفض العميل');
+      }
+    } on ApiException catch (error) {
+      _message(error.message, error: true);
+    } catch (error) {
+      _message('تعذر تسجيل رد العميل: $error', error: true);
+    } finally {
+      if (mounted) setState(() => _busyAction = false);
+    }
+  }
+
+  void _newGeneralTask() {
+    if (!_isEdit || !PermissionService().canCreateGeneralTasks) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => GeneralTasksScreen(
+          userId: widget.userId,
+          username: widget.username,
+          presetLinkedType: 'Quotation',
+          presetLinkedId: widget.quotationId,
+          autoOpenCreate: true,
+        ),
+      ),
+    );
   }
 
   // ===========================================================================
@@ -480,6 +1384,15 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
             ],
           ),
           actions: <Widget>[
+            if (_isEdit && _can('canEdit') && !_converted && !_masked)
+              IconButton(
+                tooltip: _locked ? 'تعديل' : 'قفل للقراءة فقط',
+                onPressed: () => setState(() => _locked = !_locked),
+                icon: Icon(
+                  _locked ? Icons.edit_rounded : Icons.lock_open_rounded,
+                  color: AppColors.gold,
+                ),
+              ),
             Container(
               margin: const EdgeInsets.symmetric(
                 vertical: AppSpacing.sm + 2,
@@ -531,6 +1444,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
         AppSpacing.xxl,
       ),
       children: <Widget>[
+        _buildStatusAlerts(),
         _buildHeroDashboard(),
         const SizedBox(height: AppSpacing.lg),
         _buildPartyAndOpportunityCard(),
@@ -540,7 +1454,251 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
         _buildItemsModernSection(),
         const SizedBox(height: AppSpacing.lg),
         _buildReceiptTotalsCard(),
+        const SizedBox(height: AppSpacing.lg),
+        _buildActionsCard(),
       ],
+    );
+  }
+
+  Widget _alertRow(IconData icon, String text, Color color) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm + 2,
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: AppRadius.all(AppRadius.md),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: _textColor,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatusAlerts() {
+    if (!_isEdit) return const SizedBox.shrink();
+    final alerts = <Widget>[];
+    final today = DateUtils.dateOnly(DateTime.now());
+    if (_converted) {
+      alerts.add(
+        _alertRow(
+          Icons.receipt_long_rounded,
+          'تم تحويل العرض إلى فاتورة${_invoiceReference != null ? ' ${_invoiceReference!}' : ''} — الشاشة للقراءة فقط.',
+          AppColors.success,
+        ),
+      );
+    } else if (_readOnly) {
+      alerts.add(
+        _alertRow(
+          Icons.lock_rounded,
+          'ليس لديك صلاحية تعديل عرض السعر — الشاشة للقراءة فقط.',
+          AppColors.error,
+        ),
+      );
+    }
+    if (!_converted &&
+        _validUntil != null &&
+        (_status == 'Draft' || _status == 'Sent')) {
+      final days = _validUntil!.difference(today).inDays;
+      if (days < 0) {
+        alerts.add(
+          _alertRow(
+            Icons.timer_off_rounded,
+            'انتهت صلاحية العرض في ${_arabicDate(_validUntil!)}.',
+            AppColors.error,
+          ),
+        );
+      } else if (days <= 3) {
+        alerts.add(
+          _alertRow(
+            Icons.timer_rounded,
+            days == 0
+                ? 'صلاحية العرض تنتهي اليوم (${_arabicDate(_validUntil!)}).'
+                : 'قرب انتهاء صلاحية العرض: باقي $days ${days == 1 ? 'يوم' : 'أيام'} حتى ${_arabicDate(_validUntil!)}.',
+            AppColors.goldDark,
+          ),
+        );
+      }
+    }
+    if (_status == 'Accepted') {
+      final by = _acceptedBy ?? 'غير مسجل';
+      final at = _acceptedAt == null ? '' : ' في ${_arabicDate(_acceptedAt!)}';
+      final engineers = <String>[
+        if (_designEngineerName != null)
+          'مهندس التصميم: ${_designEngineerName!}',
+        if (_executionEngineerName != null)
+          'مهندس التنفيذ: ${_executionEngineerName!}',
+      ];
+      alerts.add(
+        _alertRow(
+          Icons.verified_rounded,
+          'وافق العميل — سجّلها $by$at.${engineers.isEmpty ? '' : ' ${engineers.join(' • ')}.'}',
+          AppColors.success,
+        ),
+      );
+    }
+    if (_status == 'Rejected') {
+      final by = _rejectedBy ?? 'غير مسجل';
+      final at = _rejectedAt == null ? '' : ' في ${_arabicDate(_rejectedAt!)}';
+      alerts.add(
+        _alertRow(
+          Icons.cancel_rounded,
+          'رفض العميل — سجّله $by$at.${_rejectionReason == null ? '' : ' السبب: ${_rejectionReason!}.'}',
+          AppColors.error,
+        ),
+      );
+    }
+    if (_masked) {
+      alerts.add(
+        _alertRow(
+          Icons.precision_manufacturing_rounded,
+          _canEditCost
+              ? 'وضع المصنع: أسعار البيع والخصم والإجمالي محجوبة — عدّل التكلفة ثم «حفظ التكلفة».'
+              : 'وضع المصنع: أسعار البيع والخصم والإجمالي محجوبة، والتكلفة للقراءة فقط لدورك.',
+          AppColors.navy,
+        ),
+      );
+    }
+    if (alerts.isEmpty) return const SizedBox.shrink();
+    return Column(
+      children: <Widget>[
+        for (var i = 0; i < alerts.length; i++) ...<Widget>[
+          if (i > 0) const SizedBox(height: AppSpacing.sm),
+          alerts[i],
+        ],
+        const SizedBox(height: AppSpacing.lg),
+      ],
+    );
+  }
+
+  Widget _actionButton({
+    required String label,
+    required IconData icon,
+    required VoidCallback? onPressed,
+    Color? background,
+    Color? foreground,
+  }) {
+    return FilledButton.icon(
+      style: FilledButton.styleFrom(
+        backgroundColor: background ?? AppColors.navy,
+        foregroundColor: foreground ?? Colors.white,
+        disabledBackgroundColor: AppColors.neutral.withValues(alpha: 0.25),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm + 4,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.all(AppRadius.sm),
+        ),
+      ),
+      onPressed: _busyAction ? null : onPressed,
+      icon: Icon(icon, size: 17, color: AppColors.gold),
+      label: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          label,
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionsCard() {
+    if (!_isEdit) return const SizedBox.shrink();
+    final surface = _isDark ? AppPalette.slate800 : Colors.white;
+    final canSend = _status == 'Draft' && !_converted && !_masked;
+    final canRespond =
+        !_converted &&
+        !_masked &&
+        _status != 'Accepted' &&
+        _status != 'Rejected' &&
+        _status != 'Converted';
+    final canTask = PermissionService().canCreateGeneralTasks;
+    if (!canSend && !canRespond && !canTask) {
+      return const SizedBox.shrink();
+    }
+    return AppCard(
+      color: surface,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      radius: AppRadius.xxl,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const AppSectionHeader(
+            title: 'إرسال العرض ورد العميل',
+            icon: Icons.send_rounded,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: <Widget>[
+              if (canSend) ...<Widget>[
+                _actionButton(
+                  label: 'إرسال واتساب',
+                  icon: Icons.chat_rounded,
+                  onPressed: _sendWhatsApp,
+                  background: AppColors.success,
+                ),
+                _actionButton(
+                  label: 'نسخ الرابط',
+                  icon: Icons.link_rounded,
+                  onPressed: _copyShareLink,
+                ),
+                _actionButton(
+                  label: 'معاينة الرابط',
+                  icon: Icons.visibility_rounded,
+                  onPressed: _previewShareLink,
+                ),
+              ],
+              if (canRespond) ...<Widget>[
+                _actionButton(
+                  label: 'العميل وافق',
+                  icon: Icons.verified_rounded,
+                  onPressed: () => _customerRespond(true),
+                  background: AppColors.success,
+                ),
+                _actionButton(
+                  label: 'العميل رفض',
+                  icon: Icons.cancel_rounded,
+                  onPressed: () => _customerRespond(false),
+                  background: AppColors.error,
+                ),
+              ],
+              if (canTask)
+                _actionButton(
+                  label: 'تكليف جديد',
+                  icon: Icons.assignment_add,
+                  onPressed: _newGeneralTask,
+                ),
+            ],
+          ),
+          if (canSend) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'رابط مشاركة موقّع للمسودة غير المحولة، وبعد إرسال واتساب تصبح الحالة «تم الإرسال».',
+              style: TextStyle(fontSize: 11.5, color: _secondaryTextColor),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -573,7 +1731,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      'صافي قيمة عرض السعر',
+                      _masked ? 'إجمالي تكلفة العرض' : 'صافي قيمة عرض السعر',
                       style: TextStyle(fontSize: 11.5, color: Colors.white70),
                     ),
                     const SizedBox(height: 2),
@@ -581,7 +1739,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
                         AmountText(
-                          value: _money(_grand),
+                          value: _money(_masked ? _totalCost : _grand),
                           size: 28,
                           color: AppColors.gold,
                         ),
@@ -649,11 +1807,14 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                       label: 'تاريخ إصدار العرض',
                       value: _arabicDate(_quotationDate),
                       onTap: () async {
+                        if (!_editable) return;
                         final selected = await showDatePicker(
                           context: context,
                           initialDate: _quotationDate,
                           firstDate: DateTime(2020),
-                          lastDate: DateTime.now().add(const Duration(days: 730)),
+                          lastDate: DateTime.now().add(
+                            const Duration(days: 730),
+                          ),
                         );
                         if (selected != null) {
                           setState(
@@ -672,15 +1833,18 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                           ? 'مفتوح الصلاحية'
                           : _arabicDate(_validUntil!),
                       isHighlighted: _validUntil != null,
-                      onClear: _validUntil != null
+                      onClear: _validUntil != null && _editable
                           ? () => setState(() => _validUntil = null)
                           : null,
                       onTap: () async {
+                        if (!_editable) return;
                         final selected = await showDatePicker(
                           context: context,
                           initialDate: _validUntil ?? DateTime.now(),
                           firstDate: DateTime(2020),
-                          lastDate: DateTime.now().add(const Duration(days: 730)),
+                          lastDate: DateTime.now().add(
+                            const Duration(days: 730),
+                          ),
                         );
                         if (selected != null) {
                           setState(
@@ -788,7 +1952,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
           const SizedBox(height: AppSpacing.lg),
           if (_partyId == null)
             InkWell(
-              onTap: _selectParty,
+              onTap: _editable ? _selectParty : null,
               borderRadius: AppRadius.all(AppRadius.lg),
               child: Row(
                 children: <Widget>[
@@ -936,7 +2100,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                           borderRadius: AppRadius.all(AppRadius.xs),
                         ),
                       ),
-                      onPressed: _selectParty,
+                      onPressed: _editable ? _selectParty : null,
                       icon: const Icon(Icons.swap_horiz_rounded, size: 16),
                       label: Text(
                         'تغيير',
@@ -963,14 +2127,87 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                     Icons.track_changes_rounded,
                   ),
                   items: _opportunityItems(),
-                  onChanged: (int? value) {
-                    if (!mounted) return;
-                    setState(() => _opportunityId = value);
-                  },
+                  onChanged: !_editable
+                      ? null
+                      : (int? value) {
+                          if (!mounted) return;
+                          setState(() => _opportunityId = value);
+                        },
+                ),
+                const SizedBox(height: 12),
+                if (_opportunityId == null)
+                  _alertRow(
+                    Icons.link_off_rounded,
+                    'العرض غير مرتبط بفرصة بيع — اربطه بفرصة أو أنشئ فرصة جديدة للعميل.',
+                    AppColors.goldDark,
+                  )
+                else
+                  _buildOpportunitySummary(),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: <Widget>[
+                    if (_editable)
+                      _actionButton(
+                        label: 'إنشاء فرصة',
+                        icon: Icons.add_circle_outline_rounded,
+                        onPressed: _createOpportunity,
+                      ),
+                    if (_opportunityId != null)
+                      _actionButton(
+                        label: 'فتح تفاصيل الفرصة',
+                        icon: Icons.track_changes_rounded,
+                        onPressed: _openOpportunity,
+                      ),
+                  ],
                 ),
               ],
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildOpportunitySummary() {
+    Map<String, dynamic> row = _opportunitySummary;
+    for (final opp in _opportunities) {
+      if (_int(opp['OpportunityID']) == _opportunityId) {
+        row = opp;
+        break;
+      }
+    }
+    final followUp = DateTime.tryParse('${row['NextFollowUpDate'] ?? ''}');
+    final parts = <String>[
+      'فرصة #$_opportunityId',
+      if ('${row['StageNameAr'] ?? ''}'.trim().isNotEmpty)
+        'المرحلة: ${row['StageNameAr']}',
+      if (_num(row['ExpectedValue']) > 0)
+        'القيمة المتوقعة: ${_money(row['ExpectedValue'])} ج',
+      if ('${row['EmployeeName'] ?? ''}'.trim().isNotEmpty)
+        'موظف الفرصة: ${row['EmployeeName']}',
+      if ('${row['InterestedProduct'] ?? ''}'.trim().isNotEmpty)
+        'المهتم به: ${row['InterestedProduct']}',
+      if (followUp != null) 'المتابعة: ${_arabicDate(followUp)}',
+    ];
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm + 2,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.gold.withValues(alpha: 0.10),
+        borderRadius: AppRadius.all(AppRadius.md),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        parts.join(' • '),
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: _textColor,
+        ),
       ),
     );
   }
@@ -1057,10 +2294,12 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                 );
               }),
             ],
-            onChanged: (int? value) async {
-              setState(() => _warehouseId = value);
-              if (_partyId != null) await _loadProducts();
-            },
+            onChanged: !_editable
+                ? null
+                : (int? value) async {
+                    setState(() => _warehouseId = value);
+                    if (_partyId != null) await _loadProducts();
+                  },
           ),
         ],
       ),
@@ -1082,6 +2321,8 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
             title: 'بنود وأصناف عرض السعر',
             subtitle: _items.isEmpty
                 ? 'لم تتم إضافة أصناف للعرض بعد'
+                : _masked
+                ? 'إجمالي ${_items.length} صنف بتكلفة ${_money(_totalCost)} ج'
                 : 'إجمالي ${_items.length} صنف بقيمة ${_money(_total)} ج',
             icon: Icons.inventory_2_rounded,
             trailing: ElevatedButton.icon(
@@ -1097,7 +2338,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                   borderRadius: AppRadius.all(AppRadius.sm),
                 ),
               ),
-              onPressed: _pickProduct,
+              onPressed: _editable ? _pickProduct : null,
               icon: const Icon(
                 Icons.add_circle_outline_rounded,
                 size: 17,
@@ -1110,9 +2351,11 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
             ),
           ),
           const SizedBox(height: AppSpacing.md + 2),
+          _buildPricingModeRow(),
+          const SizedBox(height: AppSpacing.md + 2),
           if (_items.isEmpty)
             InkWell(
-              onTap: _pickProduct,
+              onTap: _editable ? _pickProduct : null,
               borderRadius: AppRadius.all(AppRadius.lg),
               child: Container(
                 width: double.infinity,
@@ -1163,6 +2406,54 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _buildPricingModeRow() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            Text(
+              'وضع التسعير:',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w900,
+                color: _textColor,
+              ),
+            ),
+            for (final mode in <String>['CClass', 'Premium', 'Elite', 'Mixed'])
+              ChoiceChip(
+                label: Text(_tierLabel(mode)),
+                selected: _pricingType == mode,
+                selectedColor: AppColors.gold.withValues(alpha: 0.40),
+                labelStyle: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: _pricingType == mode
+                      ? AppColors.navy
+                      : _secondaryTextColor,
+                ),
+                onSelected: _editable ? (_) => _changePricingType(mode) : null,
+              ),
+            if (_editable && _items.isNotEmpty)
+              _actionButton(
+                label: 'زيادة كل المنتجات %',
+                icon: Icons.trending_up_rounded,
+                onPressed: _increaseAllPrices,
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'موظف العرض: ${_empName ?? widget.username} • تغيير الوضع يحوّل كل البنود للباقة المختارة بأسعارها الأساسية، و«مختلط» يبقي باقة كل بند كما هي.',
+          style: TextStyle(fontSize: 11.5, color: _secondaryTextColor),
+        ),
+      ],
     );
   }
 
@@ -1224,6 +2515,18 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                             'البديل: ${item.selectedAlternativeName}',
                             AppColors.info,
                           ),
+                        if (item.periodDays > 0)
+                          _buildBadge(
+                            'تصنيع ${item.periodDays} يوم',
+                            AppColors.goldDark,
+                          ),
+                        if (item.isCustomerSpecific != null)
+                          _buildBadge(
+                            item.isCustomerSpecific!
+                                ? 'مخصص للعميل'
+                                : 'من المخزن',
+                            AppColors.navy,
+                          ),
                       ],
                     ),
                     if (item.notes.isNotEmpty) ...<Widget>[
@@ -1255,10 +2558,12 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
               IconButton(
                 tooltip: 'تعديل الفئة أو البديل',
                 visualDensity: VisualDensity.compact,
-                onPressed: () => _configureProduct(
-                  _productDataForItem(item),
-                  existing: item,
-                ),
+                onPressed: _editable
+                    ? () => _configureProduct(
+                        _productDataForItem(item),
+                        existing: item,
+                      )
+                    : null,
                 icon: const Icon(
                   Icons.tune_rounded,
                   size: 19,
@@ -1268,10 +2573,12 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
               IconButton(
                 tooltip: 'حذف البند',
                 visualDensity: VisualDensity.compact,
-                onPressed: () {
-                  setState(() => _items.remove(item));
-                  item.dispose();
-                },
+                onPressed: !_editable
+                    ? null
+                    : () {
+                        setState(() => _items.remove(item));
+                        item.dispose();
+                      },
                 icon: const Icon(
                   Icons.delete_outline_rounded,
                   size: 19,
@@ -1297,6 +2604,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                     _buildStepBtn(
                       icon: Icons.remove_rounded,
                       onTap: () {
+                        if (!_editable) return;
                         if (item.quantity > 1) {
                           final next = item.quantity - 1;
                           item.quantityController.text = next % 1 == 0
@@ -1309,6 +2617,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                       width: 56,
                       child: TextField(
                         controller: item.quantityController,
+                        readOnly: !_editable,
                         textAlign: TextAlign.center,
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
@@ -1332,6 +2641,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                       icon: Icons.add_rounded,
                       isPlus: true,
                       onTap: () {
+                        if (!_editable) return;
                         final next = item.quantity + 1;
                         item.quantityController.text = next % 1 == 0
                             ? next.toInt().toString()
@@ -1341,85 +2651,180 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
-              // حقل السعر
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _isDark ? AppPalette.slate900 : Colors.white,
-                    borderRadius: AppRadius.all(AppRadius.sm),
-                    border: Border.all(color: AppColors.divider(_isDark)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        'سعر الوحدة (ج.م)',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: _secondaryTextColor,
+              if (!_masked) ...<Widget>[
+                const SizedBox(width: 10),
+                // حقل السعر
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _isDark ? AppPalette.slate900 : Colors.white,
+                      borderRadius: AppRadius.all(AppRadius.sm),
+                      border: Border.all(color: AppColors.divider(_isDark)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'سعر الوحدة (ج.م)',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: _secondaryTextColor,
+                          ),
                         ),
-                      ),
-                      TextField(
-                        controller: item.priceController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
+                        TextField(
+                          controller: item.priceController,
+                          readOnly: !_editable,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          inputFormatters: <TextInputFormatter>[
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9.,]'),
+                            ),
+                          ],
+                          style: TextStyle(
+                            color: _textColor,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w900,
+                          ),
+                          decoration: const InputDecoration(
+                            border: InputBorder.none,
+                            isDense: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
                         ),
-                        inputFormatters: <TextInputFormatter>[
-                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                        ],
-                        style: TextStyle(
-                          color: _textColor,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w900,
-                        ),
-                        decoration: const InputDecoration(
-                          border: InputBorder.none,
-                          isDense: true,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              // إجمالي البند
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.gold.withValues(alpha: 0.12),
-                    borderRadius: AppRadius.all(AppRadius.sm),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: <Widget>[
-                      Text(
-                        'الإجمالي',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: _secondaryTextColor,
+                const SizedBox(width: 10),
+                // إجمالي البند
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.gold.withValues(alpha: 0.12),
+                      borderRadius: AppRadius.all(AppRadius.sm),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: <Widget>[
+                        Text(
+                          'الإجمالي',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: _secondaryTextColor,
+                          ),
                         ),
-                      ),
-                      AmountText(
-                        value: '${_money(item.total)} ج',
-                        size: 13.5,
-                        color: AppColors.goldDark,
-                      ),
-                    ],
+                        AmountText(
+                          value: '${_money(item.total)} ج',
+                          size: 13.5,
+                          color: AppColors.goldDark,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
+          _buildItemExtras(item),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildItemExtras(_QuotationItem item) {
+    final belowBase =
+        !_masked && item.basePrice > 0 && item.unitPrice < item.basePrice;
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              if (!_masked && item.basePrice > 0)
+                Text(
+                  'حد السعر الأساسي لباقة ${_tierLabel(item.pricingTier)}: ${_money(item.basePrice)} ج${_unlimitedDiscount ? ' (تجاوزه متاح لك)' : ''}',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: belowBase ? AppColors.error : _secondaryTextColor,
+                  ),
+                ),
+              if (!_masked &&
+                  item.selectedAlternativeId != null &&
+                  item.basePrice <= 0)
+                Text(
+                  'البديل بلا سعر بيع لهذه الباقة — الحفظ ممنوع حتى تحديد سعره',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.error,
+                  ),
+                ),
+              if (_canViewCost && !_masked)
+                Text(
+                  'تكلفة البند: ${_money(item.unitCost)} ج × ${_money(item.quantity)} = ${_money(item.quantity * item.unitCost)} ج',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.goldDark,
+                  ),
+                ),
+              if (_editable)
+                TextButton.icon(
+                  onPressed: () => _increaseItemPrice(item),
+                  icon: const Icon(Icons.trending_up_rounded, size: 16),
+                  label: const Text('زيادة هذا المنتج %'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.navy,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+            ],
+          ),
+          if (_masked && _canViewCost) ...<Widget>[
+            const SizedBox(height: 8),
+            TextField(
+              controller: item.costController,
+              readOnly: !_canEditCost,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: <TextInputFormatter>[
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+              ],
+              style: TextStyle(color: _textColor, fontWeight: FontWeight.w900),
+              decoration: _modernInputDecoration(
+                _canEditCost
+                    ? 'تكلفة الوحدة لباقة ${_tierLabel(item.pricingTier)} (ج.م)'
+                    : 'تكلفة الوحدة (قراءة فقط)',
+                Icons.precision_manufacturing_rounded,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'إجمالي تكلفة البند: ${_money(item.quantity * item.unitCost)} ج',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.goldDark,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1499,67 +2904,220 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  'إجمالي قيمة الأصناف',
+                  _masked ? 'إجمالي تكلفة الأصناف' : 'إجمالي قيمة الأصناف',
                   style: TextStyle(fontSize: 12.5, color: _secondaryTextColor),
                 ),
               ),
               const SizedBox(width: 8),
               AmountText(
-                value: '${_money(_total)} ج.م',
+                value: '${_money(_masked ? _totalCost : _total)} ج.م',
                 size: 14,
                 weight: FontWeight.w800,
                 color: _textColor,
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _discountController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: <TextInputFormatter>[
-              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-            ],
-            style: TextStyle(color: _textColor, fontWeight: FontWeight.bold),
-            decoration: _modernInputDecoration(
-              'قيمة الخصم النقدي على العرض (ج.م)',
-              Icons.discount_rounded,
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Divider(),
-          ),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.navy,
-              borderRadius: AppRadius.all(AppRadius.md),
-            ),
-            child: Row(
+          if (_canCommercial && _commercialPercent != null) ...<Widget>[
+            const SizedBox(height: 8),
+            Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    'الإجمالي النهائي لعرض السعر',
+                    'نسبة التسعير التجاري',
                     style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13.5,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.goldDark,
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
                 AmountText(
-                  value: '${_money(_grand)} ج.م',
-                  size: 18,
-                  color: AppColors.gold,
+                  value: '${_money(_commercialPercent)}%',
+                  size: 14,
+                  weight: FontWeight.w900,
+                  color: AppColors.goldDark,
                 ),
               ],
             ),
+          ],
+          if (_canViewProfit && !_masked) ...<Widget>[
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'إجمالي التكلفة',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: _secondaryTextColor,
+                    ),
+                  ),
+                ),
+                AmountText(
+                  value: '${_money(_totalCost)} ج.م',
+                  size: 13,
+                  weight: FontWeight.w800,
+                  color: _textColor,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'الربح (الصافي − التكلفة)',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: _profit < 0 ? AppColors.error : AppColors.success,
+                    ),
+                  ),
+                ),
+                AmountText(
+                  value: '${_money(_profit)} ج.م',
+                  size: 13,
+                  weight: FontWeight.w900,
+                  color: _profit < 0 ? AppColors.error : AppColors.success,
+                ),
+              ],
+            ),
+          ],
+          if (!_masked) ...<Widget>[
+            const SizedBox(height: 12),
+            SegmentedButton<String>(
+              segments: const <ButtonSegment<String>>[
+                ButtonSegment<String>(value: 'amount', label: Text('خصم قيمة')),
+                ButtonSegment<String>(
+                  value: 'percent',
+                  label: Text('خصم نسبة %'),
+                ),
+              ],
+              selected: <String>{_discountMode},
+              onSelectionChanged: !_editable
+                  ? null
+                  : (Set<String> value) =>
+                        setState(() => _discountMode = value.first),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _discountMode == 'percent'
+                  ? _discountPercentController
+                  : _discountController,
+              readOnly: !_editable,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: <TextInputFormatter>[
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+              ],
+              style: TextStyle(color: _textColor, fontWeight: FontWeight.bold),
+              decoration: _modernInputDecoration(
+                _discountMode == 'percent'
+                    ? 'نسبة الخصم الكامل على العرض %'
+                    : 'قيمة الخصم الكامل على العرض (ج.م)',
+                Icons.discount_rounded,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                Text(
+                  'المكتوب: ${_money(_discountWritten)} ج ← الفعلي بعد التقريب لأقرب 100: ${_money(_discount)} ج',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: _discount > _allowedDiscount + 0.001
+                        ? AppColors.error
+                        : _secondaryTextColor,
+                  ),
+                ),
+                if (_editable && _discountWritten > 0)
+                  TextButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        _discountController.text = '0';
+                        _discountPercentController.text = '0';
+                      });
+                    },
+                    icon: const Icon(Icons.cancel_rounded, size: 16),
+                    label: const Text('إلغاء الخصم'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.error,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _discountAuthorityText,
+              style: TextStyle(fontSize: 11.5, color: _secondaryTextColor),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: <Widget>[
+                if (_canCommercial && _isEdit && !_converted)
+                  _actionButton(
+                    label: 'تسعير تجاري',
+                    icon: Icons.percent_rounded,
+                    onPressed: _commercialPricingDialog,
+                    background: AppColors.goldDark,
+                  ),
+                if (_can('canRequestDiscount') && _isEdit && !_converted)
+                  _actionButton(
+                    label: 'طلب خصم',
+                    icon: Icons.discount_rounded,
+                    onPressed: _requestDiscountDialog,
+                  ),
+              ],
+            ),
+          ],
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Divider(),
           ),
+          if (!_masked)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.navy,
+                borderRadius: AppRadius.all(AppRadius.md),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      'الإجمالي النهائي لعرض السعر',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  AmountText(
+                    value: '${_money(_grand)} ج.م',
+                    size: 18,
+                    color: AppColors.gold,
+                  ),
+                ],
+              ),
+            ),
           const SizedBox(height: 14),
           TextField(
             controller: _notesController,
+            readOnly: !_editable,
             maxLines: 3,
             style: TextStyle(color: _textColor, fontSize: 12.5),
             decoration: _modernInputDecoration(
@@ -1578,11 +3136,13 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(
-          'صافي العرض (${_items.length} أصناف)',
+          _masked
+              ? 'إجمالي التكلفة (${_items.length} أصناف)'
+              : 'صافي العرض (${_items.length} أصناف)',
           style: TextStyle(fontSize: 11, color: _secondaryTextColor),
         ),
         AmountText(
-          value: '${_money(_grand)} ج.م',
+          value: '${_money(_masked ? _totalCost : _grand)} ج.م',
           size: 18,
           color: _isDark ? AppColors.gold : AppColors.navy,
         ),
@@ -1597,9 +3157,7 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
                 foregroundColor: AppColors.navy,
                 disabledBackgroundColor: AppColors.gold,
                 disabledForegroundColor: AppColors.navy,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.xl,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
                 shape: RoundedRectangleBorder(
                   borderRadius: AppRadius.all(AppRadius.lg),
                 ),
@@ -1615,11 +3173,26 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
               ),
               label: Text(
                 'جاري الحفظ...',
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 14,
-                ),
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
               ),
+            )
+          : _masked
+          ? GoldButton(
+              label: _canEditCost ? 'حفظ التكلفة' : 'التكلفة للقراءة فقط',
+              icon: Icons.precision_manufacturing_rounded,
+              onPressed: _canEditCost && !_busyAction ? _saveCosts : null,
+            )
+          : _readOnly
+          ? GoldButton(
+              label: 'قراءة فقط',
+              icon: Icons.lock_rounded,
+              onPressed: null,
+            )
+          : _locked
+          ? GoldButton(
+              label: 'تعديل',
+              icon: Icons.edit_rounded,
+              onPressed: () => setState(() => _locked = false),
             )
           : GoldButton(
               label: _isEdit ? 'حفظ التعديلات' : 'اعتماد وحفظ العرض',
@@ -1699,9 +3272,12 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
       'ProductID': item.productId,
       'ProductName': item.productName,
       'ProductDescription': item.productDescription,
-      'SuggestedSalePrice': item.unitPrice,
-      'SuggestedSalePriceCClass': item.unitPrice,
-      'SuggestedSalePriceElite': item.unitPrice,
+      'SuggestedSalePrice': item.basePrices['Premium'] ?? item.unitPrice,
+      'SuggestedSalePriceCClass': item.basePrices['CClass'] ?? item.unitPrice,
+      'SuggestedSalePriceElite': item.basePrices['Elite'] ?? item.unitPrice,
+      'Period': item.periodDays,
+      'Customer': item.isCustomerSpecific == true ? _partyId : null,
+      'IsCustomerSpecific': item.isCustomerSpecific == true ? 1 : 0,
     };
   }
 
@@ -1716,10 +3292,13 @@ class _QuotationFormScreenState extends State<QuotationFormScreen> {
     };
   }
 
-  String _tierLabel(String tier) {
+  String _tierLabel(String tier) => _tierLabelStatic(tier);
+
+  static String _tierLabelStatic(String tier) {
     return switch (tier) {
       'CClass' => 'ستاندرد',
       'Elite' => 'إيليت',
+      'Mixed' => 'مختلط',
       _ => 'بريميوم',
     };
   }
@@ -1984,7 +3563,7 @@ class _QuotationPartySearchSheetState
 class _QuotationProductPickerSheet extends StatefulWidget {
   final bool isDark;
   final List<Map<String, dynamic>> initialProducts;
-  final Future<List<Map<String, dynamic>>> Function(String) onSearch;
+  final Future<List<Map<String, dynamic>>> Function(String, String) onSearch;
 
   const _QuotationProductPickerSheet({
     required this.isDark,
@@ -2003,6 +3582,7 @@ class _QuotationProductPickerSheetState
   Timer? _debounce;
   late List<Map<String, dynamic>> _displayProducts;
   bool _searching = false;
+  String _source = 'all';
 
   @override
   void initState() {
@@ -2022,7 +3602,7 @@ class _QuotationProductPickerSheetState
     setState(() => _searching = true);
     _debounce = Timer(const Duration(milliseconds: 350), () async {
       try {
-        final list = await widget.onSearch(value);
+        final list = await widget.onSearch(value, _source);
         if (mounted) {
           setState(() {
             _displayProducts = list;
@@ -2091,7 +3671,7 @@ class _QuotationProductPickerSheetState
               onChanged: _triggerSearch,
               style: TextStyle(color: textColor),
               decoration: InputDecoration(
-                hintText: 'ابحث بالاسم أو الوصف أو الكود...',
+                hintText: 'ابحث بالاسم أو الوصف أو رقم المنتج...',
                 hintStyle: TextStyle(color: subColor, fontSize: 12),
                 prefixIcon: const Icon(
                   Icons.search_rounded,
@@ -2104,6 +3684,27 @@ class _QuotationProductPickerSheetState
                   borderSide: BorderSide.none,
                 ),
               ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                for (final entry in <(String, String)>[
+                  ('all', 'الكل'),
+                  ('custom', 'مخصص للعميل'),
+                  ('stock', 'من المخزن'),
+                ])
+                  ChoiceChip(
+                    label: Text(entry.$2),
+                    selected: _source == entry.$1,
+                    selectedColor: AppColors.gold.withValues(alpha: 0.40),
+                    onSelected: (_) {
+                      setState(() => _source = entry.$1);
+                      _triggerSearch(_ctrl.text);
+                    },
+                  ),
+              ],
             ),
             const SizedBox(height: 10),
             if (_searching)
@@ -2125,7 +3726,14 @@ class _QuotationProductPickerSheetState
                         final stock = _QuotationFormScreenState._num(
                           row['AvailableStock'],
                         );
-                        final customerSpecific = row['Customer'] != null;
+                        final customerSpecific =
+                            row['IsCustomerSpecific'] == 1 ||
+                            row['Customer'] != null;
+                        final period = _QuotationFormScreenState._int(
+                          row['Period'],
+                        );
+                        String tierState(String label, String key) =>
+                            row[key] == 1 ? '$label ✓' : '$label ✗';
                         final imgId = _QuotationFormScreenState._int(
                           row['MainImageId'],
                         );
@@ -2172,9 +3780,10 @@ class _QuotationProductPickerSheetState
                             ),
                           ),
                           subtitle: Text(
-                            customerSpecific
-                                ? 'مخصص للعميل • ${_QuotationFormScreenState._money(price)} ج'
-                                : 'من المخزن (رصيد ${stock.toStringAsFixed(stock % 1 == 0 ? 0 : 2)}) • ${_QuotationFormScreenState._money(price)} ج',
+                            '${customerSpecific ? 'مخصص للعميل' : 'من المخزن (رصيد ${stock.toStringAsFixed(stock % 1 == 0 ? 0 : 2)})'}'
+                            ' • بريميوم ${_QuotationFormScreenState._money(price)} ج'
+                            '${period > 0 ? ' • تصنيع $period يوم' : ''}'
+                            '\nتوفر الباقات: ${tierState('ستاندرد', 'HasCClassPrice')} • ${tierState('بريميوم', 'HasPremiumPrice')} • ${tierState('إيليت', 'HasElitePrice')}',
                             style: TextStyle(
                               color: customerSpecific
                                   ? (widget.isDark
@@ -2182,6 +3791,7 @@ class _QuotationProductPickerSheetState
                                         : AppColors.goldDark)
                                   : subColor,
                               fontSize: 11,
+                              height: 1.5,
                             ),
                           ),
                           trailing: Container(
@@ -2302,6 +3912,32 @@ class _ConfigureProductSheetState extends State<_ConfigureProductSheet> {
     };
   }
 
+  double _tierPrice(String tier) {
+    final source = _selectedAlternative ?? widget.product;
+    if (_selectedAlternative != null) {
+      return switch (tier) {
+        'CClass' => _QuotationFormScreenState._num(
+          source['SuggestedSalePriceCClass'],
+        ),
+        'Elite' => _QuotationFormScreenState._num(
+          source['SuggestedSalePriceElite'],
+        ),
+        _ => _QuotationFormScreenState._num(
+          source['SuggestedSalePricePremium'],
+        ),
+      };
+    }
+    return switch (tier) {
+      'CClass' => _QuotationFormScreenState._num(
+        source['SuggestedSalePriceCClass'],
+      ),
+      'Elite' => _QuotationFormScreenState._num(
+        source['SuggestedSalePriceElite'],
+      ),
+      _ => _QuotationFormScreenState._num(source['SuggestedSalePrice']),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final cardColor = AppColors.card(widget.isDark);
@@ -2346,6 +3982,28 @@ class _ConfigureProductSheetState extends State<_ConfigureProductSheet> {
                     ),
                   ),
                   const SizedBox(height: 14),
+                  Builder(
+                    builder: (BuildContext context) {
+                      String state(String label, double value) => value > 0
+                          ? '$label: ${_QuotationFormScreenState._money(value)} ج'
+                          : '$label: غير متوفر';
+                      final period = _QuotationFormScreenState._int(
+                        _selectedAlternative?['Period'] ??
+                            widget.product['Period'],
+                      );
+                      return Text(
+                        'توفر الباقات — ${state('ستاندرد', _tierPrice('CClass'))} • ${state('بريميوم', _tierPrice('Premium'))} • ${state('إيليت', _tierPrice('Elite'))}'
+                        '${period > 0 ? '\nمدة التصنيع: $period يوم' : ''}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          height: 1.5,
+                          color: subColor,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
                   SegmentedButton<String>(
                     segments: const <ButtonSegment<String>>[
                       ButtonSegment<String>(
@@ -2398,7 +4056,11 @@ class _ConfigureProductSheetState extends State<_ConfigureProductSheet> {
                             value: _QuotationFormScreenState._int(
                               alt['AlternativeID'],
                             ),
-                            child: Text('${alt['AlternativeName'] ?? ''}'),
+                            child: Text(
+                              '${alt['AlternativeName'] ?? ''}'
+                              '${_QuotationFormScreenState._int(alt['Period']) > 0 ? ' • تصنيع ${_QuotationFormScreenState._int(alt['Period'])} يوم' : ''}',
+                              softWrap: true,
+                            ),
                           );
                         }),
                       ],
@@ -2529,6 +4191,12 @@ class _ConfigureProductSheetState extends State<_ConfigureProductSheet> {
                           widget.onValidationError('راجع الكمية والسعر');
                           return;
                         }
+                        if (_alternativeId != null && _defaultPrice() <= 0) {
+                          widget.onValidationError(
+                            'البديل «${_selectedAlternative?['AlternativeName'] ?? ''}» ليس له سعر بيع لباقة ${_QuotationFormScreenState._tierLabelStatic(_tier)} — حدّد سعر بيع البديل أولًا أو اختر باقة/بديلًا آخر',
+                          );
+                          return;
+                        }
                         FocusScope.of(context).unfocus();
                         Navigator.pop(context, <String, dynamic>{
                           'tier': _tier,
@@ -2573,9 +4241,14 @@ class _QuotationItem {
   int? selectedAlternativeId;
   String selectedAlternativeName;
   String notes;
+  Map<String, double> basePrices;
+  int periodDays;
+  bool? isCustomerSpecific;
   final TextEditingController quantityController;
   final TextEditingController priceController;
+  final TextEditingController costController;
   final VoidCallback onChanged;
+  final VoidCallback? onPriceEdited;
 
   _QuotationItem({
     this.quotationDetailId = 0,
@@ -2587,13 +4260,27 @@ class _QuotationItem {
     this.selectedAlternativeName = '',
     double quantity = 1,
     double unitPrice = 0,
+    double unitCost = 0,
+    this.basePrices = const <String, double>{},
+    this.periodDays = 0,
+    this.isCustomerSpecific,
     this.notes = '',
     required this.onChanged,
+    this.onPriceEdited,
   }) : quantityController = TextEditingController(text: '$quantity'),
-       priceController = TextEditingController(text: '$unitPrice') {
+       priceController = TextEditingController(text: '$unitPrice'),
+       costController = TextEditingController(text: '$unitCost') {
     quantityController.addListener(onChanged);
     priceController.addListener(onChanged);
+    priceController.addListener(_notifyPriceEdited);
+    costController.addListener(onChanged);
   }
+
+  void _notifyPriceEdited() => onPriceEdited?.call();
+
+  double get basePrice => basePrices[pricingTier] ?? 0;
+  double get unitCost =>
+      double.tryParse(costController.text.replaceAll(',', '')) ?? 0;
 
   double get quantity =>
       double.tryParse(quantityController.text.replaceAll(',', '')) ?? 0;
@@ -2618,6 +4305,10 @@ class _QuotationItem {
       ..removeListener(onChanged)
       ..dispose();
     priceController
+      ..removeListener(onChanged)
+      ..removeListener(_notifyPriceEdited)
+      ..dispose();
+    costController
       ..removeListener(onChanged)
       ..dispose();
   }

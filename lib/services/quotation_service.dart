@@ -64,6 +64,7 @@ class QuotationService {
     required int partyId,
     int? warehouseId,
     String search = '',
+    String source = 'all',
   }) async {
     final response = await _api.get(
       '/api/quotations/lookups/products',
@@ -71,6 +72,7 @@ class QuotationService {
         'partyId': partyId,
         'warehouseId': warehouseId,
         'search': search,
+        'source': source,
       },
     );
     return _list(_map(_api.decode(response))['data']);
@@ -88,10 +90,7 @@ class QuotationService {
     return _map(_api.decode(response));
   }
 
-  Future<Map<String, dynamic>> update(
-    int id,
-    Map<String, dynamic> body,
-  ) async {
+  Future<Map<String, dynamic>> update(int id, Map<String, dynamic> body) async {
     final response = await _api.put('/api/quotations/$id', body: body);
     return _map(_api.decode(response));
   }
@@ -158,13 +157,15 @@ class QuotationService {
 
   Future<Map<String, dynamic>> requestDiscount({
     required int id,
-    required double discountAmount,
+    double? discountAmount,
+    double? discountPercent,
     required String reason,
   }) async {
     final response = await _api.post(
       '/api/quotations/$id/request-discount',
       body: <String, dynamic>{
         'discountAmount': discountAmount,
+        'discountPercent': discountPercent,
         'reason': reason,
       },
     );
