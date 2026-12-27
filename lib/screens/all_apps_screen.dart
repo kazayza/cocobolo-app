@@ -29,6 +29,7 @@ import 'delivery_tracking_screen.dart';
 import 'maintenance/maintenance_orders_screen.dart';
 import 'purchase_receipts_screen.dart';
 import 'additional_charges_screen.dart';
+import 'payments_screen.dart';
 import 'customer_care_screen.dart';
 import 'customer_care_history_screen.dart';
 import 'executive_cockpit_screen.dart';
@@ -433,6 +434,10 @@ class _AllAppsScreenState extends State<AllAppsScreen> {
         break;
       case FormNames.purchaseReceiptStatus:
         screen = PurchaseReceiptsScreen(
+            userId: widget.userId, username: widget.username);
+        break;
+      case FormNames.payments:
+        screen = PaymentsScreen(
             userId: widget.userId, username: widget.username);
         break;
       case FormNames.additionalCharges:

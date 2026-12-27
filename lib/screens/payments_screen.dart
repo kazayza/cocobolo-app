@@ -1,10 +1,9 @@
+import 'dart:async';
 import 'dart:io';
-import '../widgets/app_snackbar.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -13,50 +12,95 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/network/api_client.dart';
 import '../services/app_colors.dart';
-import '../services/cashbox_service.dart';
 import '../services/design_tokens.dart';
 import '../services/payment_service.dart';
 import '../services/permission_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/app_drawer.dart';
+import '../widgets/app_snackbar.dart';
 import '../widgets/design_kit.dart';
+import 'invoice/invoice_details_screen.dart';
 
-/// المدفوعات — قائمة بلازور PaymentList بتبويبي بيع/شراء: بحث وفلاتر
-/// (تاريخ/طريقة/خزينة)، إحصائيات، نسبة تراكمية لكل دفعة، وسند قبض/صرف
-/// مع الطباعة والمشاركة. إجراءات الصف محكومة بمرآة بوابات الخادم:
-/// التعديل باتحاد frm_Payments:Edit والأدوار، والحذف بـ
-/// frm_Payments:Delete أو Admin حصرًا. كل فشل ظاهر برسالة الخادم.
+/// المدفوعات — مطابقة الويب (قائمة بيومى 2026-12-27):
+/// قائمة سندات قبض بيع افتراضيًا وتبويب صرف شراء ببوابته، بحث فوري
+/// وفلاتر وإحصاءات بنفس النطاق، سجل فاتورة كامل شامل السلفة مميزة،
+/// نموذج إضافة/تعديل كامل بشرائح 70/20/10 ومنتقي خزينة ضيق، وسند
+/// قبض/صرف بالطباعة والمشاركة. أعلام القدرة من الخادم والفرض خادمي.
 class PaymentsScreen extends StatefulWidget {
   final int userId;
   final String username;
   final String initialType;
+  final int? transactionId;
+  final String? invoiceReference;
 
   const PaymentsScreen({
     super.key,
     this.userId = 0,
     required this.username,
     this.initialType = 'Sale',
+    this.transactionId,
+    this.invoiceReference,
   });
 
   @override
   State<PaymentsScreen> createState() => _PaymentsScreenState();
 }
 
+const _monthNames = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+];
+
+String _arabicDateTime(dynamic v) {
+  if (v == null) return '—';
+  final dt = DateTime.tryParse(v.toString());
+  if (dt == null) return v.toString();
+  final hour = dt.hour == 0 ? 12 : (dt.hour > 12 ? dt.hour - 12 : dt.hour);
+  final period = dt.hour < 12 ? 'ص' : 'م';
+  final minute = dt.minute.toString().padLeft(2, '0');
+  return '${dt.day} ${_monthNames[dt.month - 1]} ${dt.year} • $hour:$minute $period';
+}
+
+String _arabicDate(dynamic v) {
+  if (v == null) return '—';
+  final dt = DateTime.tryParse(v.toString());
+  if (dt == null) return v.toString();
+  return '${dt.day} ${_monthNames[dt.month - 1]} ${dt.year}';
+}
+
+double _numOf(dynamic v) =>
+    v is num ? v.toDouble() : double.tryParse('${v ?? ''}') ?? 0;
+
 class _PaymentsScreenState extends State<PaymentsScreen> {
   final PaymentService _service = PaymentService.instance;
   final PermissionService _perms = PermissionService();
   final TextEditingController _searchCtrl = TextEditingController();
   final _moneyFmt = NumberFormat('#,##0.00');
+  Timer? _debounce;
 
   String _type = 'Sale';
+  int? _transactionId;
   List<dynamic> _items = [];
   Map<String, dynamic> _stats = {};
+  Map<String, dynamic>? _partySummary;
+  Map<String, dynamic> _capabilities = {};
   List<Map<String, dynamic>> _boxes = [];
   int _totalCount = 0;
   int _page = 1;
   static const int _pageSize = 25;
   bool _loading = true;
   String? _error;
+  String? _statsError;
 
   String? _method;
   int? _cashBoxId;
@@ -69,61 +113,75 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
   bool get _canViewPayments =>
       _perms.isAdmin || _perms.canView(FormNames.payments);
 
-  // مرآة payments.canEdit في الخادم (اتحاد بلازور)
-  bool _canEditPayment(bool isPurchase) =>
+  bool get _canViewPurchaseTab =>
+      _capabilities['canViewPurchaseTab'] == true ||
       _perms.isAdmin ||
-      _perms.canEdit(FormNames.payments) ||
-      _perms.isAccountManager ||
-      _perms.isAccount ||
-      (!isPurchase && _perms.isSales);
+      _perms.isAccountManagerExact ||
+      _perms.isAccountExact;
 
-  // مرآة payments.canDelete: Admin أو ادعاء الحذف فقط — بلا بديل أدوار
+  bool _cap(String key, bool fallback) =>
+      _capabilities.containsKey(key) ? _capabilities[key] == true : fallback;
+
+  bool get _canCreate => _cap(
+    _isPurchase ? 'canCreatePurchase' : 'canCreateSale',
+    _perms.isAdmin ||
+        _perms.canAdd(FormNames.payments) ||
+        _perms.isAccountManagerExact ||
+        _perms.isAccountExact ||
+        (!_isPurchase && _perms.isSales),
+  );
+
+  bool _canEditPayment(bool isPurchase) => _cap(
+    isPurchase ? 'canEditPurchase' : 'canEditSale',
+    _perms.isAdmin ||
+        _perms.canEdit(FormNames.payments) ||
+        _perms.isAccountManagerExact ||
+        _perms.isAccountExact ||
+        (!isPurchase && _perms.isSales),
+  );
+
   bool get _canDeletePayment =>
-      _perms.isAdmin || _perms.canDelete(FormNames.payments);
+      _cap('canDelete', _perms.isAdmin || _perms.canDelete(FormNames.payments));
 
-  double _num(dynamic v) =>
-      v is num ? v.toDouble() : double.tryParse('${v ?? ''}') ?? 0;
-
-  String _money(dynamic v) => _moneyFmt.format(_num(v));
-
-  String _date(dynamic v) {
-    if (v == null) return '—';
-    final dt = DateTime.tryParse(v.toString());
-    if (dt == null) return v.toString();
-    return DateFormat('yyyy/MM/dd').format(dt);
-  }
-
+  String _money(dynamic v) => _moneyFmt.format(_numOf(v));
   String _dayParam(DateTime? d) =>
       d == null ? '' : DateFormat('yyyy-MM-dd').format(d);
 
   @override
   void initState() {
     super.initState();
-    _type = widget.initialType == 'Purchase' ? 'Purchase' : 'Sale';
-    _loadBoxes();
-    _load();
+    _transactionId = widget.transactionId;
+    _type = widget.initialType == 'Purchase' && _canViewPurchaseTab
+        ? 'Purchase'
+        : 'Sale';
+    if (_canViewPayments) {
+      _loadBoxes();
+      _load();
+    } else {
+      _loading = false;
+    }
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _loadBoxes() async {
     try {
-      final boxes = (await CashboxService.getAllCashboxes())
-          .where((b) => b['IsActive'] != false)
-          .toList();
+      final boxes = await _service.getCashboxes(type: _type);
       if (mounted) setState(() => _boxes = boxes);
     } on ApiException catch (e) {
-      if (mounted) _showError(e.message);
+      if (mounted) _showMsg(e.message);
     } catch (_) {
-      // قائمة الخزائن مساعدة للفلاتر فقط؛ فشلها لا يمنع عرض المدفوعات
+      if (mounted) _showMsg('تعذر تحميل قائمة الخزائن');
     }
   }
 
   Future<void> _load() async {
+    if (!_canViewPayments) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -136,17 +194,46 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
         to: _to == null ? null : _dayParam(_to),
         method: _method,
         cashBoxId: _cashBoxId,
+        transactionId: _transactionId,
         page: _page,
         pageSize: _pageSize,
       );
-      final stats = await _service.getStats(type: _type);
       if (!mounted) return;
       setState(() {
         _items = (data['items'] as List?) ?? [];
         _totalCount = (data['totalCount'] as num?)?.toInt() ?? _items.length;
-        _stats = stats;
+        _partySummary = data['partySummary'] is Map
+            ? Map<String, dynamic>.from(data['partySummary'] as Map)
+            : null;
+        if (data['capabilities'] is Map) {
+          _capabilities = Map<String, dynamic>.from(
+            data['capabilities'] as Map,
+          );
+        }
         _loading = false;
       });
+      // فشل الإحصاءات لا يخفي القائمة
+      try {
+        final stats = await _service.getStats(
+          type: _type,
+          search: _searchCtrl.text,
+          from: _from == null ? null : _dayParam(_from),
+          to: _to == null ? null : _dayParam(_to),
+          method: _method,
+          cashBoxId: _cashBoxId,
+          transactionId: _transactionId,
+        );
+        if (mounted) {
+          setState(() {
+            _stats = stats;
+            _statsError = null;
+          });
+        }
+      } on ApiException catch (e) {
+        if (mounted) setState(() => _statsError = e.message);
+      } catch (_) {
+        if (mounted) setState(() => _statsError = 'تعذر تحميل الإحصاءات');
+      }
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -162,9 +249,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
     }
   }
 
-  void _showError(String message) {
-    AppSnackbar.show(context, message);
-  }
+  void _showMsg(String message) => AppSnackbar.show(context, message);
 
   void _applyFilters() {
     _page = 1;
@@ -183,36 +268,70 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
         elevation: 0,
         centerTitle: true,
         title: Text(
-          'المدفوعات',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-              ),
+          'مدفوعات الفواتير',
+          style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(fontWeight: FontWeight.w800, color: Colors.white),
         ),
         actions: [
-          IconButton(
-              icon: const Icon(Icons.refresh_rounded), onPressed: _load),
+          IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: _load),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        children: [
-          _anchorHeader(),
-          const SizedBox(height: 14),
-          _statsStrip(),
-          const SizedBox(height: 14),
-          _typeTabs(),
-          const SizedBox(height: 12),
-          _filtersCard(),
-          const SizedBox(height: 12),
-          _listBody(),
-          if (_totalCount > _pageSize) _pager(),
-        ],
-      ),
+      floatingActionButton: _canViewPayments && _canCreate
+          ? FloatingActionButton.extended(
+              backgroundColor: AppColors.gold,
+              foregroundColor: AppColors.navy,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text(
+                'تسجيل دفعة جديدة',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+              onPressed: _openAddForm,
+            )
+          : null,
+      body: !_canViewPayments
+          ? const Center(
+              child: AppEmpty(
+                icon: Icons.lock_rounded,
+                message: 'لا توجد صلاحية عرض المدفوعات',
+                hint: 'يلزم ادعاء عرض المدفوعات أو دور المدير',
+              ),
+            )
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                children: [
+                  _anchorHeader(),
+                  const SizedBox(height: 14),
+                  _statsStrip(),
+                  if (_statsError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'تعذر تحميل الإحصاءات: $_statsError',
+                      style: TextStyle(color: AppColors.error, fontSize: 12),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  _typeTabs(),
+                  if (_transactionId != null) ...[
+                    const SizedBox(height: 12),
+                    _invoiceFilterBanner(),
+                  ],
+                  const SizedBox(height: 12),
+                  _filtersCard(),
+                  if (_partySummary != null) ...[
+                    const SizedBox(height: 12),
+                    _partySummaryCard(),
+                  ],
+                  const SizedBox(height: 12),
+                  _listBody(),
+                  if (_totalCount > _pageSize) _pager(),
+                ],
+              ),
+            ),
     );
   }
 
-  // مرساة الهوية الكحلية: عنوان النوع الحالي وإجمالي الفترة
   Widget _anchorHeader() {
     return Container(
       width: double.infinity,
@@ -230,32 +349,42 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.payments_rounded,
-                  color: AppColors.gold, size: 22),
+              const Icon(
+                Icons.payments_rounded,
+                color: AppColors.gold,
+                size: 22,
+              ),
               const SizedBox(width: 8),
-              Text(
-                _isPurchase ? 'مدفوعات المشتريات' : 'مقبوضات المبيعات',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                    ),
+              Expanded(
+                child: Text(
+                  _isPurchase ? 'سندات صرف الشراء' : 'سندات قبض البيع',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          Text(
-            '${_money(_stats['TotalAmount'])} ج',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: AppColors.gold,
-                  fontWeight: FontWeight.w900,
-                ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              '${_money(_stats['TotalAmount'])} ج',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                color: AppColors.gold,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
           ),
           const SizedBox(height: 4),
           Text(
-            'إجمالي $_totalCount دفعة (باستثناء الدفعات المقدمة)',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.75),
-                ),
+            _transactionId != null
+                ? 'سجل مدفوعات الفاتورة الكامل شامل السلفة المطبقة — $_totalCount دفعة'
+                : 'إجمالي $_totalCount دفعة في النطاق الحالي (باستثناء السلف المطبقة)',
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: Colors.white.withValues(alpha: 0.75)),
           ),
         ],
       ),
@@ -267,27 +396,28 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
       children: [
         Expanded(
           child: AppStatCard(
-            label: 'اليوم',
+            label: 'اليوم (${(_stats['TodayCount'] as num?)?.toInt() ?? 0})',
             value: '${_money(_stats['TodayAmount'])} ج',
-            color: AppColors.info,
+            color: AppColors.navy,
             icon: Icons.today_rounded,
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
           child: AppStatCard(
-            label: 'هذا الشهر',
+            label:
+                'هذا الشهر (${(_stats['MonthCount'] as num?)?.toInt() ?? 0})',
             value: '${_money(_stats['MonthAmount'])} ج',
-            color: AppColors.success,
+            color: AppColors.goldDark,
             icon: Icons.calendar_month_rounded,
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
           child: AppStatCard(
-            label: 'عدد الخزائن',
+            label: 'خزائن في النطاق',
             value: '${(_stats['CashBoxesCount'] as num?)?.toInt() ?? 0}',
-            color: AppColors.gold,
+            color: AppColors.navy,
             icon: Icons.account_balance_wallet_rounded,
           ),
         ),
@@ -296,12 +426,14 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
   }
 
   Widget _typeTabs() {
+    if (!_canViewPurchaseTab) return const SizedBox.shrink();
     return Row(
       children: [
-        Expanded(child: _tabButton('Sale', 'مبيعات', Icons.receipt_rounded)),
+        Expanded(child: _tabButton('Sale', 'قبض بيع', Icons.receipt_rounded)),
         const SizedBox(width: 10),
         Expanded(
-            child: _tabButton('Purchase', 'مشتريات', Icons.shopping_bag_rounded)),
+          child: _tabButton('Purchase', 'صرف شراء', Icons.shopping_bag_rounded),
+        ),
       ],
     );
   }
@@ -310,9 +442,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
     final selected = _type == type;
     final isDark = _isDark;
     return Material(
-      color: selected
-          ? AppColors.navy
-          : AppColors.surface(isDark),
+      color: selected ? AppColors.navy : AppColors.surface(isDark),
       borderRadius: BorderRadius.circular(AppRadius.lg),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -321,7 +451,9 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
           setState(() {
             _type = type;
             _page = 1;
+            _transactionId = null;
           });
+          _loadBoxes();
           _load();
         },
         child: Padding(
@@ -329,24 +461,69 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon,
-                  size: 18,
-                  color: selected
-                      ? AppColors.gold
-                      : AppColors.textSecondary(isDark)),
+              Icon(
+                icon,
+                size: 18,
+                color: selected
+                    ? AppColors.gold
+                    : AppColors.textSecondary(isDark),
+              ),
               const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: selected
-                      ? Colors.white
-                      : AppColors.text(isDark),
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: selected ? Colors.white : AppColors.text(isDark),
+                  ),
                 ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _invoiceFilterBanner() {
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.filter_alt_rounded,
+            color: AppColors.goldDark,
+            size: 20,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'سجل مدفوعات فاتورة ${widget.invoiceReference ?? ''} فقط، شامل السلفة المطبقة مميزة',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          TextButton.icon(
+            icon: const Icon(Icons.close_rounded, size: 18),
+            label: const Text('إزالة الفلتر'),
+            onPressed: () {
+              setState(() => _transactionId = null);
+              _applyFilters();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  InputDecoration _fieldDeco(String label, {IconData? icon}) {
+    return InputDecoration(
+      labelText: label,
+      prefixIcon: icon == null ? null : Icon(icon),
+      filled: true,
+      fillColor: AppColors.inputFill(_isDark),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderSide: BorderSide.none,
       ),
     );
   }
@@ -374,22 +551,25 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                 });
                 _applyFilters();
               },
-              child: const Text('مسح الفلاتر'),
+              child: const Text('إعادة تعيين'),
             ),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _searchCtrl,
-            decoration: InputDecoration(
-              labelText: 'بحث بالعميل أو الهاتف أو مرجع الفاتورة',
-              prefixIcon: const Icon(Icons.search_rounded),
-              filled: true,
-              fillColor: AppColors.inputFill(isDark),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                borderSide: BorderSide.none,
-              ),
+            decoration: _fieldDeco(
+              _isPurchase
+                  ? 'بحث برقم الفاتورة أو المورد أو هاتفه أو العميل المرتبط'
+                  : 'بحث برقم الفاتورة أو العميل أو هاتفه',
+              icon: Icons.search_rounded,
             ),
+            onChanged: (_) {
+              _debounce?.cancel();
+              _debounce = Timer(
+                const Duration(milliseconds: 500),
+                _applyFilters,
+              );
+            },
             onSubmitted: (_) => _applyFilters(),
           ),
           const SizedBox(height: 12),
@@ -399,18 +579,12 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                 child: DropdownButtonFormField<String>(
                   initialValue: _method,
                   isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: 'طريقة الدفع',
-                    filled: true,
-                    fillColor: AppColors.inputFill(isDark),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
+                  decoration: _fieldDeco('طريقة الدفع'),
                   items: [
                     const DropdownMenuItem<String>(
-                        value: null, child: Text('الكل')),
+                      value: null,
+                      child: Text('الكل'),
+                    ),
                     ...PaymentService.selectableMethods.map(
                       (m) => DropdownMenuItem<String>(
                         value: m['value'],
@@ -429,22 +603,16 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                 child: DropdownButtonFormField<int>(
                   initialValue: _cashBoxId,
                   isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: 'الخزينة',
-                    filled: true,
-                    fillColor: AppColors.inputFill(isDark),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
+                  decoration: _fieldDeco('الخزينة'),
                   items: [
                     const DropdownMenuItem<int>(
-                        value: null, child: Text('الكل')),
+                      value: null,
+                      child: Text('الكل'),
+                    ),
                     ..._boxes.map(
                       (b) => DropdownMenuItem<int>(
                         value: (b['CashBoxID'] as num?)?.toInt(),
-                        child: Text('${b['CashBoxName'] ?? ''}'),
+                        child: Text(_boxLabel(b)),
                       ),
                     ),
                   ],
@@ -459,8 +627,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(
-                  child: _dateButton('من', _from, (d) => _from = d)),
+              Expanded(child: _dateButton('من', _from, (d) => _from = d)),
               const SizedBox(width: 12),
               Expanded(child: _dateButton('إلى', _to, (d) => _to = d)),
             ],
@@ -470,13 +637,25 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
     );
   }
 
-  Widget _dateButton(String label, DateTime? value,
-      void Function(DateTime?) assign) {
+  String _boxLabel(Map<String, dynamic> b) {
+    final branch = (b['BranchName'] ?? '').toString();
+    final name = '${b['CashBoxName'] ?? ''}';
+    return branch.isEmpty ? name : '$name — $branch';
+  }
+
+  Widget _dateButton(
+    String label,
+    DateTime? value,
+    void Function(DateTime?) assign,
+  ) {
     return OutlinedButton.icon(
       icon: const Icon(Icons.date_range_rounded, size: 18),
-      label: Text(value == null
-          ? '$label: الكل'
-          : '$label: ${DateFormat('yyyy/MM/dd').format(value)}'),
+      label: Flexible(
+        child: Text(
+          value == null ? '$label: الكل' : '$label: ${_arabicDate(value)}',
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
       onPressed: () async {
         final picked = await showDatePicker(
           context: context,
@@ -488,6 +667,72 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
         setState(() => assign(picked));
         _applyFilters();
       },
+    );
+  }
+
+  Widget _partySummaryCard() {
+    final s = _partySummary!;
+    final invoices = (s['invoices'] as List?) ?? [];
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const AppSectionHeader(
+            title: 'ملخص نتائج البحث (كل النتائج)',
+            icon: Icons.summarize_rounded,
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              StatusBadge(
+                label: 'فواتير: ${s['invoiceCount'] ?? 0}',
+                color: AppColors.navy,
+                small: true,
+              ),
+              StatusBadge(
+                label: 'الإجمالي: ${_money(s['grandTotal'])} ج',
+                color: AppColors.goldDark,
+                small: true,
+              ),
+              StatusBadge(
+                label: 'المدفوع: ${_money(s['paidAmount'])} ج',
+                color: AppColors.success,
+                small: true,
+              ),
+              StatusBadge(
+                label: 'المتبقي: ${_money(s['remaining'])} ج',
+                color: AppColors.error,
+                small: true,
+              ),
+            ],
+          ),
+          for (final raw in invoices) ...[
+            const SizedBox(height: 8),
+            Builder(
+              builder: (_) {
+                final inv = Map<String, dynamic>.from(raw as Map);
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'فاتورة ${inv['ReferenceNumber'] ?? '—'} — ${inv['PartyName'] ?? '—'}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    Text(
+                      '${_money(inv['PaidAmount'])} / ${_money(inv['GrandTotal'])} ج',
+                    ),
+                    const SizedBox(width: 8),
+                    InvoiceStatusBadge(status: '${inv['InvoiceStatus'] ?? ''}'),
+                  ],
+                );
+              },
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -523,13 +768,6 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
   }
 
   Widget _listBody() {
-    if (!_canViewPayments) {
-      return const AppEmpty(
-        icon: Icons.lock_rounded,
-        message: 'لا توجد صلاحية عرض المدفوعات',
-        hint: 'يلزم ادعاء عرض المدفوعات أو دور المدير',
-      );
-    }
     if (_loading) return const AppLoading();
     if (_error != null) {
       return AppEmpty(
@@ -557,214 +795,295 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
     );
   }
 
-  Widget _paymentCard(Map<String, dynamic> row) {
-    final isDark = _isDark;
-    final isPurchaseRow = row['TransactionType'] == 'Purchase';
-    final canEdit = _canEditPayment(isPurchaseRow);
-    return AppCard(
-      padding: const EdgeInsets.all(14),
+  Widget _infoCell(String label, String value, {Widget? child}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              StatusBadge(
-                label: '${row['ReceiptNumber'] ?? ''}',
-                color: AppColors.gold,
-                icon: Icons.receipt_long_rounded,
-                small: true,
-              ),
-              const Spacer(),
-              Text(
-                '${_money(row['Amount'])} ج',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.text(isDark),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
           Text(
-            '${row['PartyName'] ?? '—'} • فاتورة ${row['InvoiceReferenceNumber'] ?? '—'}',
+            label,
             style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: AppColors.text(isDark),
+              fontSize: 11,
+              color: AppColors.textSecondary(_isDark),
             ),
           ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              StatusBadge(
-                label: PaymentService.methodLabel(
-                    row['PaymentMethod']?.toString()),
-                color: AppColors.info,
-                small: true,
-              ),
-              StatusBadge(
-                label: 'تراكمي ${_num(row['Percentage']).toStringAsFixed(1)}%',
-                color: AppColors.success,
-                small: true,
-              ),
-              if ((row['CashBoxName'] ?? '').toString().isNotEmpty)
-                StatusBadge(
-                  label: '${row['CashBoxName']}',
-                  color: isDark ? AppColors.neutralLight : AppColors.neutral,
-                  small: true,
-                ),
-              StatusBadge(
-                label: _date(row['PaymentDate']),
-                color: isDark ? AppColors.neutralLight : AppColors.neutral,
-                small: true,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              IconButton(
-                tooltip: 'سند الدفعة',
-                icon: const Icon(Icons.receipt_rounded),
-                onPressed: () => _showReceipt(row),
-              ),
-              if (canEdit)
-                IconButton(
-                  tooltip: 'تعديل الدفعة',
-                  icon: const Icon(Icons.edit_rounded),
-                  onPressed: () => _editPayment(row),
-                ),
-              if (_canDeletePayment)
-                IconButton(
-                  tooltip: 'إلغاء الدفعة',
-                  icon: Icon(Icons.delete_rounded,
-                      color: AppColors.error),
-                  onPressed: () => _deletePayment(row),
-                ),
-            ],
-          ),
+          const SizedBox(height: 2),
+          child ??
+              Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
         ],
       ),
     );
   }
 
-  // ── تعديل دفعة: وحدات التحكم مملوكة للحوار وتُحرَّر بعد إغلاقه ──
-  Future<void> _editPayment(Map<String, dynamic> row) async {
-    final amountCtrl =
-        TextEditingController(text: _num(row['Amount']).toStringAsFixed(2));
-    final notesCtrl = TextEditingController(text: '${row['Notes'] ?? ''}');
-    int? boxId = (row['CashBoxID'] as num?)?.toInt();
-    boxId ??= _boxes.isNotEmpty
-        ? (_boxes.first['CashBoxID'] as num?)?.toInt()
-        : null;
-    String method = PaymentService.selectableMethods
-            .any((m) => m['value'] == '${row['PaymentMethod'] ?? ''}')
-        ? '${row['PaymentMethod']}'
-        : 'Cash';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('تعديل الدفعة'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+  Widget _paymentCard(Map<String, dynamic> row) {
+    final isDark = _isDark;
+    final isPurchaseRow = row['TransactionType'] == 'Purchase';
+    final isAdvance =
+        row['IsAdvance'] == true || row['PaymentMethod'] == 'Advance';
+    final canEdit = !isAdvance && _canEditPayment(isPurchaseRow);
+    final canDelete = !isAdvance && _canDeletePayment;
+    final phone = (row['PartyPhone'] ?? '').toString();
+    return AppCard(
+      padding: const EdgeInsets.all(14),
+      child: InkWell(
+        onTap: () => _showReceipt(row),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                TextField(
-                  controller: amountCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: 'المبلغ *',
-                    border: OutlineInputBorder(),
+                Flexible(
+                  child: StatusBadge(
+                    label: '${row['ReceiptNumber'] ?? ''}',
+                    color: AppColors.goldDark,
+                    icon: Icons.receipt_long_rounded,
+                    small: true,
                   ),
                 ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
-                  initialValue: boxId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'الخزينة *',
-                    border: OutlineInputBorder(),
+                const SizedBox(width: 8),
+                if (isAdvance)
+                  const StatusBadge(
+                    label: 'سلفة مطبقة على الفاتورة',
+                    color: AppColors.goldDark,
+                    small: true,
                   ),
-                  items: _boxes
-                      .map((b) => DropdownMenuItem<int>(
-                            value: (b['CashBoxID'] as num?)?.toInt(),
-                            child: Text('${b['CashBoxName'] ?? ''}'),
-                          ))
-                      .toList(),
-                  onChanged: (v) => setDialogState(() => boxId = v),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: method,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'طريقة الدفع *',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: PaymentService.selectableMethods
-                      .map((m) => DropdownMenuItem<String>(
-                            value: m['value'],
-                            child: Text(m['label']!),
-                          ))
-                      .toList(),
-                  onChanged: (v) =>
-                      setDialogState(() => method = v ?? 'Cash'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: notesCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'ملاحظات (اختياري)',
-                    border: OutlineInputBorder(),
+                const Spacer(),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${_money(row['Amount'])} ج',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.text(isDark),
+                    ),
                   ),
                 ),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('تراجع'),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _infoCell(
+                    isPurchaseRow ? 'المورد' : 'العميل',
+                    '${row['PartyName'] ?? '—'}',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _infoCell(
+                    'الفاتورة',
+                    '',
+                    child: InkWell(
+                      onTap: () => _openInvoice(row),
+                      child: Text(
+                        '${row['InvoiceReferenceNumber'] ?? '—'}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: isDark ? AppColors.gold : AppColors.navy,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('حفظ التعديل'),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _infoCell(
+                    'الهاتف',
+                    '',
+                    child: phone.isEmpty
+                        ? const Text(
+                            '—',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          )
+                        : Row(
+                            children: [
+                              const Icon(Icons.phone_rounded, size: 15),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Directionality(
+                                  textDirection: TextDirection.ltr,
+                                  child: Text(
+                                    phone,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _infoCell(
+                    'التاريخ والوقت',
+                    _arabicDateTime(row['PaymentDate']),
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _infoCell(
+                    'إجمالي الفاتورة',
+                    '${_money(row['InvoiceGrandTotal'])} ج',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _infoCell(
+                    'المدفوع / المتبقي',
+                    '${_money(row['InvoicePaidAmount'])} / ${_money(row['InvoiceRemaining'])} ج',
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _infoCell(
+                    'نسبة السداد التراكمية',
+                    '${_numOf(row['Percentage']).toStringAsFixed(1)}%',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _infoCell(
+                    'الطريقة',
+                    row['PaymentMethodAr']?.toString() ??
+                        PaymentService.methodLabel(
+                          row['PaymentMethod']?.toString(),
+                        ),
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _infoCell('الخزينة', '${row['CashBoxName'] ?? '—'}'),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _infoCell('المنشئ', '${row['CreatedBy'] ?? '—'}'),
+                ),
+              ],
+            ),
+            if (isPurchaseRow && (row['EmpName'] ?? '').toString().isNotEmpty)
+              _infoCell('العميل المرتبط', '${row['EmpName']}'),
+            if ((row['Notes'] ?? '').toString().trim().isNotEmpty)
+              _infoCell('ملاحظات', '${row['Notes']}'),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.receipt_rounded, size: 18),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('السند'),
+                    ),
+                    onPressed: () => _showReceipt(row),
+                  ),
+                ),
+                if (canEdit) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.edit_rounded, size: 18),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('تعديل'),
+                      ),
+                      onPressed: () => _openEditForm(row),
+                    ),
+                  ),
+                ],
+                if (canDelete) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.error,
+                      ),
+                      icon: const Icon(Icons.delete_rounded, size: 18),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('إلغاء'),
+                      ),
+                      onPressed: () => _deletePayment(row),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
         ),
       ),
     );
-    final amount = double.tryParse(amountCtrl.text.trim()) ?? 0;
-    final notes = notesCtrl.text.trim();
-    amountCtrl.dispose();
-    notesCtrl.dispose();
-    if (confirmed != true || !mounted) return;
-    if (amount <= 0 || boxId == null) {
-      _showError('أدخل مبلغًا صحيحًا واختر الخزينة');
-      return;
-    }
-    try {
-      await _service.updatePayment(
-        (row['PaymentID'] as num).toInt(),
-        amount: amount,
-        cashBoxId: boxId!,
-        paymentMethod: method,
-        notes: notes.isEmpty ? null : notes,
-      );
-      if (!mounted) return;
-      _showError('تم تعديل الدفعة بنجاح');
-      await _load();
-    } on ApiException catch (e) {
-      if (mounted) _showError(e.message);
+  }
+
+  void _openInvoice(Map<String, dynamic> row) {
+    final id = (row['TransactionID'] as num?)?.toInt();
+    if (id == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => InvoiceDetailsScreen(
+          transactionId: id,
+          username: widget.username,
+          invoiceType: row['TransactionType'] == 'Purchase'
+              ? 'Purchase'
+              : 'Sale',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openAddForm() async {
+    final paymentId = await Navigator.of(context).push<int>(
+      MaterialPageRoute(
+        builder: (_) =>
+            PaymentFormScreen(username: widget.username, type: _type),
+      ),
+    );
+    if (!mounted) return;
+    await _load();
+    if (paymentId != null && mounted) {
+      await _showReceiptById(paymentId);
     }
   }
 
-  // ── إلغاء دفعة: سبب إلزامي في حوار بوحدات تحكم مملوكة له ──
+  Future<void> _openEditForm(Map<String, dynamic> row) async {
+    final paymentId = await Navigator.of(context).push<int>(
+      MaterialPageRoute(
+        builder: (_) => PaymentFormScreen(
+          username: widget.username,
+          type: row['TransactionType'] == 'Purchase' ? 'Purchase' : 'Sale',
+          editing: row,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await _load();
+    if (paymentId != null && mounted) {
+      await _showReceiptById(paymentId);
+    }
+  }
+
   Future<void> _deletePayment(Map<String, dynamic> row) async {
     final reasonCtrl = TextEditingController();
     String? reasonError;
@@ -796,8 +1115,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
               child: const Text('تراجع'),
             ),
             FilledButton(
-              style:
-                  FilledButton.styleFrom(backgroundColor: AppColors.error),
+              style: FilledButton.styleFrom(backgroundColor: AppColors.error),
               onPressed: () {
                 if (reasonCtrl.text.trim().isEmpty) {
                   setDialogState(() => reasonError = 'سبب الإلغاء مطلوب');
@@ -815,29 +1133,38 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
     reasonCtrl.dispose();
     if (confirmed != true || !mounted) return;
     try {
-      await _service.deletePayment((row['PaymentID'] as num).toInt(),
-          reason: reason);
+      await _service.deletePayment(
+        (row['PaymentID'] as num).toInt(),
+        reason: reason,
+      );
       if (!mounted) return;
-      _showError('تم إلغاء الدفعة ورد قيمتها للخزينة');
+      _showMsg('تم إلغاء الدفعة ورد قيمتها للخزينة');
       await _load();
     } on ApiException catch (e) {
-      if (mounted) _showError(e.message);
+      if (mounted) _showMsg(e.message);
+    } catch (_) {
+      if (mounted) _showMsg('تعذر إلغاء الدفعة');
     }
   }
 
-  // ── سند الدفعة: عرض + طباعة/مشاركة PDF (نمط قسيمة الراتب) ──
-  Future<void> _showReceipt(Map<String, dynamic> row) async {
+  Future<void> _showReceipt(Map<String, dynamic> row) =>
+      _showReceiptById((row['PaymentID'] as num).toInt());
+
+  Future<void> _showReceiptById(int paymentId) async {
     Map<String, dynamic> receipt;
     try {
-      receipt = await _service
-          .getReceipt((row['PaymentID'] as num).toInt());
+      receipt = await _service.getReceipt(paymentId);
     } on ApiException catch (e) {
-      if (mounted) _showError(e.message);
+      if (mounted) _showMsg(e.message);
+      return;
+    } catch (_) {
+      if (mounted) _showMsg('تعذر تحميل السند');
       return;
     }
     if (!mounted) return;
-    final payment =
-        Map<String, dynamic>.from((receipt['Payment'] as Map?) ?? row);
+    final payment = Map<String, dynamic>.from(
+      (receipt['Payment'] as Map?) ?? {},
+    );
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -847,27 +1174,76 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              _receiptLine('الشركة', '${receipt['CompanyName'] ?? 'COCOBOLO'}'),
+              if ((receipt['CompanyTaxNumber'] ?? '').toString().isNotEmpty)
+                _receiptLine('الرقم الضريبي', '${receipt['CompanyTaxNumber']}'),
               _receiptLine('رقم السند', '${receipt['ReceiptNumber'] ?? ''}'),
-              _receiptLine('التاريخ', _date(payment['PaymentDate'])),
-              _receiptLine('الطرف', '${payment['PartyName'] ?? '—'}'),
               _receiptLine(
-                  'الفاتورة', '${payment['InvoiceReferenceNumber'] ?? '—'}'),
-              _receiptLine('طريقة الدفع',
-                  PaymentService.methodLabel(payment['PaymentMethod']?.toString())),
+                'التاريخ والوقت',
+                _arabicDateTime(payment['PaymentDate']),
+              ),
+              _receiptLine('الطرف', '${payment['PartyName'] ?? '—'}'),
+              if ((payment['PartyPhone'] ?? '').toString().isNotEmpty)
+                _receiptLine('الهاتف', '${payment['PartyPhone']}'),
+              if ((receipt['CustomerCity'] ?? '').toString().isNotEmpty)
+                _receiptLine('المدينة', '${receipt['CustomerCity']}'),
+              if ((receipt['CustomerEmail'] ?? '').toString().isNotEmpty)
+                _receiptLine('البريد', '${receipt['CustomerEmail']}'),
+              _receiptLine(
+                'الفاتورة',
+                '${payment['InvoiceReferenceNumber'] ?? '—'}',
+              ),
+              _receiptLine(
+                'نسبة هذه الدفعة',
+                '${_numOf(payment['Percentage']).toStringAsFixed(1)}% من الإجمالي',
+              ),
+              _receiptLine(
+                'إجمالي الفاتورة',
+                '${_money(payment['InvoiceGrandTotal'])} ج',
+              ),
+              _receiptLine(
+                'المسدد شاملًا الدفعة',
+                '${_money(payment['InvoicePaidAmount'])} ج',
+              ),
+              _receiptLine(
+                'المتبقي',
+                '${_money(payment['InvoiceRemaining'])} ج',
+              ),
+              _receiptLine(
+                'طريقة الدفع',
+                payment['PaymentMethodAr']?.toString() ??
+                    PaymentService.methodLabel(
+                      payment['PaymentMethod']?.toString(),
+                    ),
+              ),
               _receiptLine('الخزينة', '${payment['CashBoxName'] ?? '—'}'),
+              _receiptLine('المنشئ', '${payment['CreatedBy'] ?? '—'}'),
+              if ((payment['Notes'] ?? '').toString().trim().isNotEmpty)
+                _receiptLine('ملاحظات', '${payment['Notes']}'),
               const SizedBox(height: 10),
-              Text(
-                '${_money(payment['Amount'])} ج',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.text(_isDark),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  '${_money(payment['Amount'])} ج',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.text(_isDark),
+                  ),
                 ),
               ),
               const SizedBox(height: 6),
               Text(
                 '${receipt['AmountInWords'] ?? ''}',
                 style: TextStyle(color: AppColors.textSecondary(_isDark)),
+              ),
+              const SizedBox(height: 14),
+              const Row(
+                children: [
+                  Expanded(child: Text('توقيع المستلم: ................')),
+                  Expanded(child: Text('توقيع المحاسب: ................')),
+                ],
               ),
             ],
           ),
@@ -890,8 +1266,12 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
             label: const Text('طباعة'),
             onPressed: () async {
               Navigator.pop(ctx);
-              final bytes = await _receiptPdfBytes(receipt, payment);
-              await Printing.layoutPdf(onLayout: (_) async => bytes);
+              try {
+                final bytes = await _receiptPdfBytes(receipt, payment);
+                await Printing.layoutPdf(onLayout: (_) async => bytes);
+              } catch (_) {
+                if (mounted) _showMsg('تعذر تجهيز طباعة السند');
+              }
             },
           ),
         ],
@@ -906,13 +1286,17 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 90,
-            child: Text(label,
-                style: TextStyle(color: AppColors.textSecondary(_isDark))),
+            width: 120,
+            child: Text(
+              label,
+              style: TextStyle(color: AppColors.textSecondary(_isDark)),
+            ),
           ),
           Expanded(
-            child: Text(value,
-                style: const TextStyle(fontWeight: FontWeight.w700)),
+            child: Text(
+              value,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
           ),
         ],
       ),
@@ -920,50 +1304,126 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
   }
 
   Future<Uint8List> _receiptPdfBytes(
-      Map<String, dynamic> receipt, Map<String, dynamic> payment) async {
-    final regularData =
-        await rootBundle.load('assets/fonts/Cairo-Regular.ttf');
-    final boldData = await rootBundle.load('assets/fonts/Cairo-Bold.ttf');
-    final regular = pw.Font.ttf(regularData);
-    final bold = pw.Font.ttf(boldData);
+    Map<String, dynamic> receipt,
+    Map<String, dynamic> payment,
+  ) async {
+    final regular = await PdfGoogleFonts.tajawalRegular();
+    final bold = await PdfGoogleFonts.tajawalBold();
     final document = pw.Document();
-    document.addPage(pw.Page(
-      pageFormat: PdfPageFormat.a5,
-      margin: const pw.EdgeInsets.all(26),
-      textDirection: pw.TextDirection.rtl,
-      theme: pw.ThemeData.withFont(base: regular, bold: bold),
-      build: (_) => pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+    pw.Widget line(String label, String value) => pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 6),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          pw.Text('${receipt['CompanyName'] ?? 'COCOBOLO'}',
-              style: pw.TextStyle(font: bold, fontSize: 16)),
-          pw.Text('${receipt['ReceiptTypeAr'] ?? ''} — ${receipt['ReceiptNumber'] ?? ''}',
-              style: pw.TextStyle(font: bold, fontSize: 13)),
-          pw.SizedBox(height: 14),
-          pw.Text('الطرف: ${payment['PartyName'] ?? '—'}',
-              style: pw.TextStyle(font: regular, fontSize: 11)),
-          pw.Text('الفاتورة: ${payment['InvoiceReferenceNumber'] ?? '—'}',
-              style: pw.TextStyle(font: regular, fontSize: 11)),
-          pw.Text('التاريخ: ${_date(payment['PaymentDate'])}',
-              style: pw.TextStyle(font: regular, fontSize: 11)),
-          pw.Text(
-              'طريقة الدفع: ${PaymentService.methodLabel(payment['PaymentMethod']?.toString())}',
-              style: pw.TextStyle(font: regular, fontSize: 11)),
-          pw.Text('الخزينة: ${payment['CashBoxName'] ?? '—'}',
-              style: pw.TextStyle(font: regular, fontSize: 11)),
-          pw.SizedBox(height: 14),
-          pw.Text('${_money(payment['Amount'])} ج',
-              style: pw.TextStyle(font: bold, fontSize: 20)),
-          pw.Text('${receipt['AmountInWords'] ?? ''}',
-              style: pw.TextStyle(font: regular, fontSize: 11)),
+          pw.SizedBox(
+            width: 130,
+            child: pw.Text(
+              label,
+              style: pw.TextStyle(font: regular, fontSize: 11),
+            ),
+          ),
+          pw.Expanded(
+            child: pw.Text(
+              value,
+              style: pw.TextStyle(font: bold, fontSize: 11),
+            ),
+          ),
         ],
       ),
-    ));
+    );
+    document.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a5,
+        margin: const pw.EdgeInsets.all(26),
+        textDirection: pw.TextDirection.rtl,
+        theme: pw.ThemeData.withFont(base: regular, bold: bold),
+        build: (_) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Text(
+              '${receipt['CompanyName'] ?? 'COCOBOLO'}',
+              style: pw.TextStyle(font: bold, fontSize: 16),
+            ),
+            if ((receipt['CompanyTaxNumber'] ?? '').toString().isNotEmpty)
+              pw.Text(
+                'الرقم الضريبي: ${receipt['CompanyTaxNumber']}',
+                style: pw.TextStyle(font: regular, fontSize: 11),
+              ),
+            pw.Text(
+              '${receipt['ReceiptTypeAr'] ?? ''} — ${receipt['ReceiptNumber'] ?? ''}',
+              style: pw.TextStyle(font: bold, fontSize: 13),
+            ),
+            pw.SizedBox(height: 14),
+            line('التاريخ والوقت', _arabicDateTime(payment['PaymentDate'])),
+            line('الطرف', '${payment['PartyName'] ?? '—'}'),
+            if ((payment['PartyPhone'] ?? '').toString().isNotEmpty)
+              line('الهاتف', '${payment['PartyPhone']}'),
+            if ((receipt['CustomerCity'] ?? '').toString().isNotEmpty)
+              line('المدينة', '${receipt['CustomerCity']}'),
+            if ((receipt['CustomerEmail'] ?? '').toString().isNotEmpty)
+              line('البريد', '${receipt['CustomerEmail']}'),
+            line('الفاتورة', '${payment['InvoiceReferenceNumber'] ?? '—'}'),
+            line(
+              'نسبة هذه الدفعة',
+              '${_numOf(payment['Percentage']).toStringAsFixed(1)}% من الإجمالي',
+            ),
+            line(
+              'إجمالي الفاتورة',
+              '${_money(payment['InvoiceGrandTotal'])} ج',
+            ),
+            line(
+              'المسدد شاملًا الدفعة',
+              '${_money(payment['InvoicePaidAmount'])} ج',
+            ),
+            line('المتبقي', '${_money(payment['InvoiceRemaining'])} ج'),
+            line(
+              'طريقة الدفع',
+              payment['PaymentMethodAr']?.toString() ??
+                  PaymentService.methodLabel(
+                    payment['PaymentMethod']?.toString(),
+                  ),
+            ),
+            line('الخزينة', '${payment['CashBoxName'] ?? '—'}'),
+            line('المنشئ', '${payment['CreatedBy'] ?? '—'}'),
+            if ((payment['Notes'] ?? '').toString().trim().isNotEmpty)
+              line('ملاحظات', '${payment['Notes']}'),
+            pw.SizedBox(height: 14),
+            pw.Text(
+              '${_money(payment['Amount'])} ج',
+              style: pw.TextStyle(font: bold, fontSize: 20),
+            ),
+            pw.Text(
+              '${receipt['AmountInWords'] ?? ''}',
+              style: pw.TextStyle(font: regular, fontSize: 11),
+            ),
+            pw.SizedBox(height: 24),
+            pw.Row(
+              children: [
+                pw.Expanded(
+                  child: pw.Text(
+                    'توقيع المستلم: ................',
+                    style: pw.TextStyle(font: regular, fontSize: 11),
+                  ),
+                ),
+                pw.Expanded(
+                  child: pw.Text(
+                    'توقيع المحاسب: ................',
+                    style: pw.TextStyle(font: regular, fontSize: 11),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
     return document.save();
   }
 
   Future<void> _shareReceiptPdf(
-      Map<String, dynamic> receipt, Map<String, dynamic> payment) async {
+    Map<String, dynamic> receipt,
+    Map<String, dynamic> payment,
+  ) async {
     try {
       final bytes = await _receiptPdfBytes(receipt, payment);
       final directory = await getApplicationDocumentsDirectory();
@@ -971,16 +1431,815 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
           receipt['ReceiptNumber'] ?? 'payment_${payment['PaymentID']}';
       final file = File('${directory.path}/$fileName.pdf');
       await file.writeAsBytes(bytes, flush: true);
-      await SharePlus.instance.share(ShareParams(
-        files: [XFile(file.path, mimeType: 'application/pdf')],
-        subject: '${receipt['ReceiptTypeAr'] ?? 'سند دفعة'}',
-        text:
-            '${receipt['ReceiptTypeAr'] ?? 'سند دفعة'} — ${payment['PartyName'] ?? ''}',
-      ));
-    } on ApiException catch (e) {
-      if (mounted) _showError(e.message);
-    } catch (e) {
-      if (mounted) _showError('تعذر مشاركة السند: $e');
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path, mimeType: 'application/pdf')],
+          subject: '${receipt['ReceiptTypeAr'] ?? 'سند دفعة'}',
+          text:
+              '${receipt['ReceiptTypeAr'] ?? 'سند دفعة'} — ${payment['PartyName'] ?? ''}',
+        ),
+      );
+    } catch (_) {
+      if (mounted) _showMsg('تعذر مشاركة السند');
     }
+  }
+}
+
+/// نموذج تسجيل/تعديل دفعة — شاشة كاملة بلغة تعديل عرض السعر:
+/// بحث فاتورة، ملخص، شرائح 70/20/10، دفع سريع، تاريخ ووقت،
+/// خزينة من المنتقي الضيق، تحذير تكرار، تأكيد قبل الحفظ.
+class PaymentFormScreen extends StatefulWidget {
+  final String username;
+  final String type;
+  final Map<String, dynamic>? editing;
+  final int? preselectedTransactionId;
+
+  const PaymentFormScreen({
+    super.key,
+    required this.username,
+    required this.type,
+    this.editing,
+    this.preselectedTransactionId,
+  });
+
+  @override
+  State<PaymentFormScreen> createState() => _PaymentFormScreenState();
+}
+
+class _PaymentFormScreenState extends State<PaymentFormScreen> {
+  final PaymentService _service = PaymentService.instance;
+  final _moneyFmt = NumberFormat('#,##0.00');
+  final TextEditingController _searchCtrl = TextEditingController();
+  final TextEditingController _amountCtrl = TextEditingController();
+  final TextEditingController _notesCtrl = TextEditingController();
+  Timer? _debounce;
+
+  bool get _isDark => ThemeService().isDarkMode;
+  bool get _isPurchase => widget.type == 'Purchase';
+  bool get _isEdit => widget.editing != null;
+
+  List<Map<String, dynamic>> _results = [];
+  Map<String, dynamic>? _invoice;
+  Map<String, dynamic>? _analysis;
+  List<Map<String, dynamic>> _boxes = [];
+  int? _cashBoxId;
+  String _method = 'Cash';
+  DateTime _when = DateTime.now();
+  bool _loadingBoxes = true;
+  bool _searching = false;
+  bool _saving = false;
+  String? _error;
+
+  String _money(dynamic v) => _moneyFmt.format(_numOf(v));
+  double get _amount => double.tryParse(_amountCtrl.text.trim()) ?? 0;
+  double get _remaining => _numOf(_analysis?['Remaining']);
+  double get _grand => _numOf(_analysis?['GrandTotal']);
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isEdit) {
+      final row = widget.editing!;
+      _invoice = {
+        'TransactionID': row['TransactionID'],
+        'ReferenceNumber': row['InvoiceReferenceNumber'],
+        'PartyName': row['PartyName'],
+        'PartyPhone': row['PartyPhone'],
+        'GrandTotal': row['InvoiceGrandTotal'],
+        'PaidAmount': row['InvoicePaidAmount'],
+      };
+      _amountCtrl.text = _numOf(row['Amount']).toStringAsFixed(2);
+      _notesCtrl.text = '${row['Notes'] ?? ''}';
+      _cashBoxId = (row['CashBoxID'] as num?)?.toInt();
+      _method =
+          PaymentService.selectableMethods.any(
+            (m) => m['value'] == '${row['PaymentMethod'] ?? ''}',
+          )
+          ? '${row['PaymentMethod']}'
+          : 'Cash';
+      _when =
+          DateTime.tryParse('${row['PaymentDate'] ?? ''}') ?? DateTime.now();
+    }
+    _loadBoxes();
+    if (_invoice != null) {
+      _loadAnalysis();
+    } else if (widget.preselectedTransactionId != null) {
+      _selectInvoice({'TransactionID': widget.preselectedTransactionId});
+    } else {
+      _searchInvoices('');
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchCtrl.dispose();
+    _amountCtrl.dispose();
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadBoxes() async {
+    try {
+      final boxes = await _service.getCashboxes(type: widget.type);
+      if (!mounted) return;
+      setState(() {
+        _boxes = boxes;
+        _loadingBoxes = false;
+        // الافتراضية فقط تختار تلقائيًا — لا أول خزينة بصمت
+        if (!_isEdit && _cashBoxId == null) {
+          for (final b in boxes) {
+            if (b['IsDefault'] == true) {
+              _cashBoxId = (b['CashBoxID'] as num?)?.toInt();
+              break;
+            }
+          }
+        }
+      });
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _loadingBoxes = false;
+          _error = e.message;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loadingBoxes = false;
+          _error = 'تعذر تحميل قائمة الخزائن';
+        });
+      }
+    }
+  }
+
+  Future<void> _searchInvoices(String query) async {
+    setState(() => _searching = true);
+    try {
+      final results = await _service.searchInvoices(
+        type: widget.type,
+        search: query,
+      );
+      if (!mounted) return;
+      setState(() {
+        _results = results;
+        _searching = false;
+      });
+      if (results.length == 1 && _invoice == null) {
+        await _selectInvoice(results.first);
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _searching = false;
+          _error = e.message;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _searching = false;
+          _error = 'تعذر بحث الفواتير';
+        });
+      }
+    }
+  }
+
+  Future<void> _selectInvoice(Map<String, dynamic> invoice) async {
+    setState(() => _invoice = invoice);
+    await _loadAnalysis();
+  }
+
+  Future<void> _loadAnalysis() async {
+    final id = (_invoice?['TransactionID'] as num?)?.toInt();
+    if (id == null) return;
+    try {
+      final data = await _service.getAnalysis(
+        id,
+        amount: _amount > 0 ? _amount : null,
+        excludePaymentId: _isEdit
+            ? (widget.editing!['PaymentID'] as num).toInt()
+            : null,
+        date: DateFormat('yyyy-MM-dd').format(_when),
+      );
+      if (!mounted) return;
+      setState(() {
+        _analysis = data;
+        _error = null;
+        if (!_isEdit && _amountCtrl.text.trim().isEmpty) {
+          _amountCtrl.text = _remaining.toStringAsFixed(2);
+        }
+      });
+      // تحديث التوزيع بالمبلغ الافتراضي مرة واحدة
+      if (_amount > 0 && data['CurrentPaymentAnalysis'] == null) {
+        await _loadAnalysis();
+      }
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'تعذر تحميل تحليل الشرائح');
+    }
+  }
+
+  void _setAmount(double value) {
+    final capped = value > _remaining ? _remaining : value;
+    _amountCtrl.text = capped.toStringAsFixed(2);
+    _loadAnalysis();
+  }
+
+  Future<void> _pickWhen() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _when,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_when),
+    );
+    if (!mounted) return;
+    var picked = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time?.hour ?? _when.hour,
+      time?.minute ?? _when.minute,
+    );
+    if (picked.isAfter(DateTime.now())) picked = DateTime.now();
+    setState(() => _when = picked);
+    _loadAnalysis();
+  }
+
+  Future<void> _save() async {
+    final id = (_invoice?['TransactionID'] as num?)?.toInt();
+    if (id == null) {
+      AppSnackbar.show(context, 'اختر الفاتورة أولًا');
+      return;
+    }
+    if (_amount <= 0) {
+      AppSnackbar.show(context, 'أدخل مبلغًا أكبر من صفر');
+      return;
+    }
+    if (_amount > _remaining + 0.001) {
+      AppSnackbar.show(
+        context,
+        'المبلغ أكبر من المتبقي (${_money(_remaining)} ج)',
+      );
+      return;
+    }
+    if (_cashBoxId == null) {
+      AppSnackbar.show(context, 'اختر الخزينة');
+      return;
+    }
+    final duplicate = _analysis?['DuplicateSameDay'];
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(_isEdit ? 'تأكيد تعديل الدفعة' : 'تأكيد تسجيل الدفعة'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${_isPurchase ? 'صرف' : 'قبض'} ${_money(_amount)} ج — فاتورة ${_analysis?['ReferenceNumber'] ?? _invoice?['ReferenceNumber'] ?? ''}',
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'الطرف: ${_analysis?['PartyName'] ?? _invoice?['PartyName'] ?? '—'}',
+            ),
+            Text('التاريخ والوقت: ${_arabicDateTime(_when)}'),
+            if (duplicate is Map) ...[
+              const SizedBox(height: 10),
+              Text(
+                'تنبيه: توجد دفعة بنفس المبلغ لهذه الفاتورة في اليوم نفسه. المتابعة ممكنة إن لم تكن مكررة.',
+                style: TextStyle(color: AppColors.error),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('تراجع'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('تأكيد الحفظ'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      int paymentId;
+      if (_isEdit) {
+        paymentId = (widget.editing!['PaymentID'] as num).toInt();
+        await _service.updatePayment(
+          paymentId,
+          amount: _amount,
+          cashBoxId: _cashBoxId!,
+          paymentMethod: _method,
+          paymentDate: _when.toIso8601String(),
+          notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
+        );
+      } else {
+        final result = await _service.createPayment(
+          type: widget.type,
+          transactionId: id,
+          amount: _amount,
+          cashBoxId: _cashBoxId!,
+          paymentMethod: _method,
+          paymentDate: _when.toIso8601String(),
+          notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
+        );
+        paymentId = (result['paymentId'] as num?)?.toInt() ?? 0;
+      }
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        _isEdit ? 'تم تعديل الدفعة بنجاح' : 'تم تسجيل الدفعة بنجاح',
+      );
+      Navigator.of(context).pop(paymentId == 0 ? null : paymentId);
+    } on ApiException catch (e) {
+      if (mounted) AppSnackbar.show(context, e.message);
+    } catch (_) {
+      if (mounted) AppSnackbar.show(context, 'تعذر حفظ الدفعة');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  InputDecoration _deco(String label, {IconData? icon, String? helper}) {
+    return InputDecoration(
+      labelText: label,
+      helperText: helper,
+      prefixIcon: icon == null ? null : Icon(icon),
+      filled: true,
+      fillColor: AppColors.inputFill(_isDark),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderSide: BorderSide.none,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final analysis = _analysis;
+    final tierAnalysis = analysis?['CurrentPaymentAnalysis'];
+    final tiers = (analysis?['Tiers'] as List?) ?? [];
+    final previous = (analysis?['PreviousPayments'] as List?) ?? [];
+    final duplicate = analysis?['DuplicateSameDay'];
+    final paidAfter = _numOf(analysis?['PaidBefore']) + _amount;
+    final remainingAfter = _grand - paidAfter;
+    return Scaffold(
+      backgroundColor: AppColors.background(_isDark),
+      appBar: AppBar(
+        backgroundColor: AppColors.navy,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: true,
+        title: Text(
+          _isEdit
+              ? 'تعديل دفعة'
+              : (_isPurchase ? 'تسجيل دفعة صرف شراء' : 'تسجيل دفعة قبض بيع'),
+          style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(fontWeight: FontWeight.w800, color: Colors.white),
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        children: [
+          if (_error != null) ...[
+            AppCard(
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline_rounded, color: AppColors.error),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(_error!)),
+                  TextButton(
+                    onPressed: () {
+                      _loadBoxes();
+                      if (_invoice != null) _loadAnalysis();
+                    },
+                    child: const Text('إعادة المحاولة'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (!_isEdit) ...[
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const AppSectionHeader(
+                    title: 'اختيار الفاتورة',
+                    icon: Icons.receipt_long_rounded,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _searchCtrl,
+                    decoration: _deco(
+                      _isPurchase
+                          ? 'بحث برقم الفاتورة أو المورد أو هاتفه أو العميل المرتبط'
+                          : 'بحث برقم الفاتورة أو العميل أو هاتفه',
+                      icon: Icons.search_rounded,
+                    ),
+                    onChanged: (v) {
+                      _debounce?.cancel();
+                      _debounce = Timer(
+                        const Duration(milliseconds: 500),
+                        () => _searchInvoices(v),
+                      );
+                    },
+                    onSubmitted: _searchInvoices,
+                  ),
+                  const SizedBox(height: 10),
+                  if (_searching)
+                    const AppLoading()
+                  else if (_results.isEmpty)
+                    const Text('لا توجد فواتير بها متبقٍ مطابقة للبحث')
+                  else
+                    for (final inv in _results) ...[
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          _invoice?['TransactionID'] == inv['TransactionID']
+                              ? Icons.check_circle_rounded
+                              : Icons.receipt_rounded,
+                          color: AppColors.goldDark,
+                        ),
+                        title: Text(
+                          'فاتورة ${inv['ReferenceNumber'] ?? '—'} — ${inv['PartyName'] ?? '—'}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          'المتبقي ${_money(inv['Remaining'])} ج من ${_money(inv['GrandTotal'])} ج'
+                          '${(inv['PartyPhone'] ?? '').toString().isNotEmpty ? ' • ${inv['PartyPhone']}' : ''}'
+                          '${_isPurchase && (inv['EmpName'] ?? '').toString().isNotEmpty ? ' • العميل المرتبط: ${inv['EmpName']}' : ''}',
+                        ),
+                        onTap: () => _selectInvoice(inv),
+                      ),
+                      const Divider(height: 1),
+                    ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (_invoice != null && analysis != null) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: AppGradients.identityHeader,
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(AppRadius.xl),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'فاتورة ${analysis['ReferenceNumber'] ?? _invoice!['ReferenceNumber'] ?? '—'} — ${analysis['PartyName'] ?? _invoice!['PartyName'] ?? '—'}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      'المتبقي ${_money(_remaining)} ج',
+                      style: const TextStyle(
+                        color: AppColors.gold,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'الإجمالي ${_money(_grand)} ج • المدفوع ${_money(analysis['PaidBefore'])} ج'
+                    ' • رصيد الطرف ${_money(analysis['PartyBalance'])} ج',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.8),
+                    ),
+                  ),
+                  if (_isPurchase &&
+                      (analysis['EmpName'] ?? '').toString().isNotEmpty)
+                    Text(
+                      'العميل المرتبط: ${analysis['EmpName']}',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.8),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const AppSectionHeader(
+                    title: 'بيانات الدفعة',
+                    icon: Icons.payments_rounded,
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final pct in [70, 20, 10])
+                        ActionChip(
+                          label: Text('$pct% من الإجمالي'),
+                          onPressed: () => _setAmount(_grand * pct / 100),
+                        ),
+                      ActionChip(
+                        label: const Text('المتبقي كاملًا'),
+                        onPressed: () => _setAmount(_remaining),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _amountCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: _deco(
+                      'المبلغ *',
+                      helper: 'المتبقي: ${_money(_remaining)} ج',
+                    ),
+                    onChanged: (_) {
+                      setState(() {});
+                      _debounce?.cancel();
+                      _debounce = Timer(
+                        const Duration(milliseconds: 600),
+                        _loadAnalysis,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  if (_amount > 0) ...[
+                    LinearProgressIndicator(
+                      value: _grand == 0
+                          ? 0
+                          : (paidAfter / _grand).clamp(0, 1).toDouble(),
+                      color: AppColors.gold,
+                      backgroundColor: AppColors.inputFill(_isDark),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'بعد الدفعة: المسدد ${_money(paidAfter)} ج'
+                      ' (${_grand == 0 ? 0 : (paidAfter / _grand * 100).toStringAsFixed(1)}%)'
+                      ' • المتبقي ${_money(remainingAfter < 0 ? 0 : remainingAfter)} ج',
+                    ),
+                  ],
+                  if (duplicate is Map) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'تنبيه: توجد دفعة بنفس المبلغ لهذه الفاتورة في اليوم نفسه.',
+                      style: TextStyle(color: AppColors.error),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _method,
+                          isExpanded: true,
+                          decoration: _deco('طريقة الدفع *'),
+                          items: PaymentService.selectableMethods
+                              .map(
+                                (m) => DropdownMenuItem<String>(
+                                  value: m['value'],
+                                  child: Text(m['label']!),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) =>
+                              setState(() => _method = v ?? 'Cash'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: DropdownButtonFormField<int>(
+                          initialValue: _cashBoxId,
+                          isExpanded: true,
+                          decoration: _deco('الخزينة *'),
+                          items: _boxes
+                              .map(
+                                (b) => DropdownMenuItem<int>(
+                                  value: (b['CashBoxID'] as num?)?.toInt(),
+                                  child: Text(
+                                    '${b['CashBoxName'] ?? ''}'
+                                    '${(b['BranchName'] ?? '').toString().isNotEmpty ? ' — ${b['BranchName']}' : ''}',
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) => setState(() => _cashBoxId = v),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_loadingBoxes)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Text('جاري تحميل الخزائن...'),
+                    )
+                  else if (_boxes.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        'لا توجد خزينة نشطة متاحة — راجع إعدادات الخزائن',
+                        style: TextStyle(color: AppColors.error),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.schedule_rounded),
+                    label: Flexible(
+                      child: Text(
+                        'التاريخ والوقت: ${_arabicDateTime(_when)}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    onPressed: _pickWhen,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _notesCtrl,
+                    decoration: _deco('ملاحظات (اختياري)'),
+                    maxLines: 2,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const AppSectionHeader(
+                    title: 'شرائح السداد 70/20/10',
+                    icon: Icons.pie_chart_rounded,
+                  ),
+                  const SizedBox(height: 10),
+                  for (final raw in tiers) ...[
+                    Builder(
+                      builder: (_) {
+                        final tier = Map<String, dynamic>.from(raw as Map);
+                        final completion = _numOf(tier['CompletionPercentage']);
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${tier['TierName'] ?? ''}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    '${_money(tier['AmountPaid'])} / ${_money(tier['Amount'])} ج',
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              LinearProgressIndicator(
+                                value: (completion / 100)
+                                    .clamp(0, 1)
+                                    .toDouble(),
+                                color: AppColors.gold,
+                                backgroundColor: AppColors.inputFill(_isDark),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'المتبقي من الشريحة ${_money(tier['AmountRemaining'])} ج'
+                                ' • اكتمال ${completion.toStringAsFixed(1)}%'
+                                ' • ${tier['Status'] == 'Paid'
+                                    ? 'مكتملة'
+                                    : tier['Status'] == 'Partial'
+                                    ? 'جزئية'
+                                    : 'لم تبدأ'}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary(_isDark),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                  if (tierAnalysis is Map) ...[
+                    const Divider(),
+                    Text(
+                      '${tierAnalysis['Description'] ?? ''}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    for (final raw
+                        in (tierAnalysis['Allocations'] as List? ?? []))
+                      Builder(
+                        builder: (_) {
+                          final alloc = Map<String, dynamic>.from(raw as Map);
+                          return Text(
+                            '${alloc['TierName']}: يوزع ${_money(alloc['AmountAllocated'])} ج — ${alloc['Note'] ?? ''}',
+                          );
+                        },
+                      ),
+                  ],
+                ],
+              ),
+            ),
+            if (previous.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const AppSectionHeader(
+                      title: 'الدفعات السابقة',
+                      icon: Icons.history_rounded,
+                    ),
+                    const SizedBox(height: 8),
+                    for (final raw in previous) ...[
+                      Builder(
+                        builder: (_) {
+                          final pay = Map<String, dynamic>.from(raw as Map);
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              '${pay['ReceiptNumber'] ?? ''} — ${_money(pay['Amount'])} ج',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${_arabicDateTime(pay['PaymentDate'])} • ${pay['PaymentMethodAr'] ?? ''}'
+                              '${(pay['CashBoxName'] ?? '').toString().isNotEmpty ? ' • ${pay['CashBoxName']}' : ''}'
+                              ' • ${pay['CreatedBy'] ?? ''}',
+                            ),
+                          );
+                        },
+                      ),
+                      const Divider(height: 1),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+      bottomNavigationBar: _invoice == null
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.gold,
+                    foregroundColor: AppColors.navy,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.save_rounded),
+                  label: Text(
+                    _isEdit ? 'حفظ التعديل' : 'تسجيل الدفعة',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 16,
+                    ),
+                  ),
+                  onPressed: _saving ? null : _save,
+                ),
+              ),
+            ),
+    );
   }
 }

@@ -1530,11 +1530,7 @@ class MenuStructure {
             FormNames.b2bAdmin,
             Icons.business_center_rounded,
           ),
-          SubMenuItem(
-            'مدفوعات الفواتير',
-            FormNames.paymentsInvoicesNew,
-            Icons.payment,
-          ),
+          SubMenuItem('مدفوعات الفواتير', FormNames.payments, Icons.payment),
           // ── العملاء والإنتاج ──
           SubMenuItem.header('العملاء والإنتاج'),
           SubMenuItem('العملاء', FormNames.partiesList, Icons.people),
@@ -1709,8 +1705,6 @@ class MenuStructure {
             FormNames.personalAccounts,
             Icons.people_alt,
           ),
-          // ── مدفوعات ──
-          SubMenuItem('مدفوعات الفواتير', FormNames.payments, Icons.payment),
           SubMenuItem('سداد الرواتب', FormNames.payrollPayment, Icons.money),
           SubMenuItem(
             'رسوم المعاينة',

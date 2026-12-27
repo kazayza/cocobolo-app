@@ -23,7 +23,6 @@ import '../general_tasks_screen.dart';
 import '../../services/invoice_service.dart';
 import '../../services/payment_service.dart';
 import '../payments_screen.dart';
-import '../../services/cashbox_service.dart';
 import '../../core/network/api_client.dart';
 import 'add_invoice_screen.dart';
 import 'invoice_edit_history_sheet.dart';
@@ -2357,6 +2356,9 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                             builder: (_) => PaymentsScreen(
                               username: widget.username,
                               initialType: isPurchase ? 'Purchase' : 'Sale',
+                              transactionId: widget.transactionId,
+                              invoiceReference: header['ReferenceNumber']
+                                  ?.toString(),
                             ),
                           ),
                         ),
@@ -2500,9 +2502,9 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     final notesCtrl = TextEditingController();
     List<Map<String, dynamic>> boxes = [];
     try {
-      boxes = (await CashboxService.getAllCashboxes())
-          .where((b) => b['IsActive'] != false)
-          .toList();
+      boxes = await PaymentService.instance.getCashboxes(
+        type: isPurchase ? 'Purchase' : 'Sale',
+      );
     } on ApiException catch (e) {
       if (mounted) _showMsg(e.message, false);
       return;
@@ -2522,9 +2524,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         break;
       }
     }
-    selectedBoxId ??= boxes.isNotEmpty
-        ? (boxes.first['CashBoxID'] as num?)?.toInt()
-        : null;
+
     String selectedMethod = 'Cash';
     // تحليل شرائح السداد 70/20/10 من الخادم — يُجلب عند فتح الحوار
     // ويُحدَّث بزر التحليل عند تغيير المبلغ، وخطؤه ظاهر داخل الحوار.
@@ -2709,7 +2709,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       return;
     }
     try {
-      await InvoiceService.instance.addPayment(
+      final added = await InvoiceService.instance.addPayment(
         widget.transactionId,
         amount: amount,
         cashBoxId: selectedBoxId!,
@@ -2719,6 +2719,10 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       if (!mounted) return;
       AppSnackbar.show(context, 'تم إضافة الدفعة بنجاح');
       await _load();
+      final newPaymentId = (added['paymentId'] as num?)?.toInt();
+      if (newPaymentId != null && mounted) {
+        await _showPaymentReceipt({'PaymentID': newPaymentId});
+      }
     } on ApiException catch (e) {
       if (!mounted) return;
       AppSnackbar.show(context, e.message);
@@ -2730,9 +2734,9 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   Future<void> _editPaymentFromDetails(Map<String, dynamic> payment) async {
     List<Map<String, dynamic>> boxes = [];
     try {
-      boxes = (await CashboxService.getAllCashboxes())
-          .where((b) => b['IsActive'] != false)
-          .toList();
+      boxes = await PaymentService.instance.getCashboxes(
+        type: isPurchase ? 'Purchase' : 'Sale',
+      );
     } on ApiException catch (e) {
       if (mounted) {
         AppSnackbar.show(context, e.message);
@@ -2744,9 +2748,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       text: _numOf(payment['Amount']).toDouble().toStringAsFixed(2),
     );
     final notesCtrl = TextEditingController(text: '${payment['Notes'] ?? ''}');
-    int? boxId =
-        (payment['CashBoxID'] as num?)?.toInt() ??
-        (boxes.isNotEmpty ? (boxes.first['CashBoxID'] as num?)?.toInt() : null);
+    int? boxId = (payment['CashBoxID'] as num?)?.toInt();
     String method =
         PaymentService.selectableMethods.any(
           (m) => m['value'] == '${payment['PaymentMethod'] ?? ''}',
