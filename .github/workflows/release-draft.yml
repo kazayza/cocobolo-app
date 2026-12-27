@@ -1,0 +1,156 @@
+name: Build Android draft release
+
+# Draft only, by Ahmed's decision: this workflow never publishes a release.
+# It runs when started manually, when a v* tag is pushed, and when this
+# workflow file itself changes (so the first run verifies the pipeline).
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+    branches:
+      - main
+    paths:
+      - '.github/workflows/release-draft.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-draft-release
+  cancel-in-progress: false
+
+jobs:
+  build-draft:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter (pinned to Ahmed's toolchain)
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.8'
+          channel: stable
+          cache: true
+
+      - name: Read app version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          RAW="$(grep -E '^version:' pubspec.yaml | head -1 | awk '{print $2}')"
+          VERSION="${RAW%%+*}"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="v${VERSION}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Building Cocobolo ${VERSION} as draft ${TAG}"
+
+      - name: Configure release signing from GitHub Secrets (optional)
+        id: signing
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${ANDROID_KEYSTORE_BASE64}" && -n "${ANDROID_KEYSTORE_PASSWORD}" && -n "${ANDROID_KEY_ALIAS}" && -n "${ANDROID_KEY_PASSWORD}" ]]; then
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > android/app/release.keystore
+            {
+              echo "storePassword=${ANDROID_KEYSTORE_PASSWORD}"
+              echo "keyPassword=${ANDROID_KEY_PASSWORD}"
+              echo "keyAlias=${ANDROID_KEY_ALIAS}"
+              echo "storeFile=release.keystore"
+            } > android/key.properties
+            echo "mode=release-key" >> "$GITHUB_OUTPUT"
+            echo "Release signing key configured from GitHub Secrets."
+          else
+            echo "mode=debug-key" >> "$GITHUB_OUTPUT"
+            echo "::warning::No Android signing secrets configured. This draft will be debug-signed and must not be distributed as an update over a differently signed install."
+          fi
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze (errors fail, infos/warnings do not)
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Build split APKs (arm64-v8a and armeabi-v7a only, no x86)
+        run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
+
+      - name: Build universal APK (arm64-v8a + armeabi-v7a only, no x86)
+        run: flutter build apk --release --target-platform android-arm,android-arm64
+
+      - name: Collect and verify APKs
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/cocobolo-${VERSION}-arm64-v8a.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "dist/cocobolo-${VERSION}-armeabi-v7a.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/cocobolo-${VERSION}-universal.apk"
+          python3 - <<'PY'
+          import glob, sys, zipfile
+          for path in sorted(glob.glob('dist/*.apk')):
+              libs = sorted({n.split('/')[1] for n in zipfile.ZipFile(path).namelist() if n.startswith('lib/') and len(n.split('/')) > 2})
+              print(path, libs)
+              if any('x86' in lib for lib in libs):
+                  sys.exit(f'x86 library found in {path}')
+          universal = [p for p in glob.glob('dist/*universal.apk')][0]
+          libs = {n.split('/')[1] for n in zipfile.ZipFile(universal).namelist() if n.startswith('lib/') and len(n.split('/')) > 2}
+          if libs and not {'arm64-v8a', 'armeabi-v7a'}.issubset(libs):
+              sys.exit(f'universal APK missing an ARM ABI: {libs}')
+          PY
+          ls -lh dist
+
+      - name: Create or update the DRAFT release (never publish)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
+        run: |
+          set -euo pipefail
+          if [[ "${SIGNING_MODE}" == "release-key" ]]; then
+            SIGNING_NOTE="موقعة بمفتاح الريليز من GitHub Secrets."
+          else
+            SIGNING_NOTE="تنبيه: موقعة بمفتاح debug لعدم وجود أسرار توقيع بعد، فلا توزع كتحديث فوق نسخة موقعة بمفتاح مختلف."
+          fi
+          cat > release-notes.md <<EOF
+          نسخة Cocobolo ${VERSION} — Draft للمراجعة قبل النشر.
+
+          الملفات:
+          - cocobolo-${VERSION}-arm64-v8a.apk للموبايلات الحديثة
+          - cocobolo-${VERSION}-armeabi-v7a.apk للموبايلات القديمة
+          - cocobolo-${VERSION}-universal.apk نسخة شاملة من النسختين
+
+          لا توجد نسخة x86 بقرار أحمد. المحدّث داخل التطبيق يختار ملف معالج الجهاز، ويقع على الشاملة عند الحاجة.
+          ${SIGNING_NOTE}
+          EOF
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            IS_DRAFT="$(gh release view "${TAG}" --json isDraft --jq .isDraft)"
+            if [[ "${IS_DRAFT}" != "true" ]]; then
+              echo "::error::Release ${TAG} already exists and is published; refusing to overwrite it."
+              exit 1
+            fi
+            gh release upload "${TAG}" dist/*.apk --clobber
+            gh release edit "${TAG}" --draft --title "Cocobolo ${VERSION}" --notes-file release-notes.md
+          else
+            gh release create "${TAG}" dist/*.apk --draft --target "${GITHUB_SHA}" --title "Cocobolo ${VERSION}" --notes-file release-notes.md
+          fi
+          gh release view "${TAG}" --json tagName,isDraft,url,assets --jq '{tag:.tagName,draft:.isDraft,url:.url,assets:[.assets[].name]}'
