@@ -8,9 +8,11 @@ class ExemptionService {
 
   /// قائمة الاستثناءات — الخادم يقيّد غير المديرين بسجلاتهم هم.
   /// [status] إحدى: Pending / Approved / Rejected.
+  /// [reasonCode] نوع الطلب: إذن / مأمورية / مهمة رسمية / انصراف مبكر.
   Future<List<dynamic>> getList({
     String? status,
     String? employeeName,
+    String? reasonCode,
     String? date,
     String? dateFrom,
     String? dateTo,
@@ -21,6 +23,7 @@ class ExemptionService {
       query: {
         'status': status,
         'employeeName': employeeName,
+        'reasonCode': reasonCode,
         'date': date,
         'dateFrom': dateFrom,
         'dateTo': dateTo,
