@@ -292,6 +292,10 @@ class _ExecutionOrderDetailScreenState
   String _galleryButtonLabel() {
     final summary = mMap(_data['gallerySummary']);
     if (summary.isEmpty) return 'معرض صور الجوب أوردر — إضافة صور';
+    // التجميد بعد موافقة العميل من ملخص الخادم نفسه.
+    if (mBool(summary['frozen'])) {
+      return 'معرض صور الجوب أوردر — الصور مجمدة بعد موافقة العميل';
+    }
     final missing = mInt(summary['missingCount']);
     final required = mInt(summary['requiredCount']);
     return missing == 0
@@ -463,12 +467,15 @@ class _ExecutionOrderDetailScreenState
 
   Widget _lineCard(bool isDark, Map<String, dynamic> line) {
     final textTheme = Theme.of(context).textTheme;
-    // صورة 3D المعتمدة على هذا الجوب أوردر أولًا، وصورة
-    // الكتالوج اقتراح معنون فقط حتى يعتمدها المهندس.
-    final approvedUrl =
-        JobOrderModuleService.approvedThreeDUrl(line['approvedThreeD']);
-    final heroUrl = approvedUrl.isNotEmpty
-        ? approvedUrl
+    // صورة 3D الحية لهذا البند أولًا (جاهزة تكفي أو
+    // معتمدة)، وصورة الكتالوج اقتراح معنون فقط حتى
+    // تُتبنى على البند.
+    final model3D = line['model3D'] ?? line['approvedThreeD'];
+    final model3DUrl = JobOrderModuleService.model3DUrl(model3D);
+    final model3DLabel =
+        JobOrderModuleService.model3DStatusLabel(model3D);
+    final heroUrl = model3DUrl.isNotEmpty
+        ? model3DUrl
         : JobOrderModuleService.productImageUrl(line['heroImageId']);
     final specs = mStr(line['specSnapshot'])
         .split('|')
@@ -563,19 +570,26 @@ class _ExecutionOrderDetailScreenState
                             small: true,
                           ),
                         StatusBadge(
-                          label: approvedUrl.isNotEmpty
-                              ? 'صورة 3D معتمدة'
+                          label: model3D != null
+                              ? 'صورة 3D $model3DLabel'
                               : heroUrl.isNotEmpty
-                                  ? 'اقتراح كتالوج — بانتظار اعتماد المهندس'
+                                  ? 'اقتراح كتالوج — لم يُتبنَّ بعد'
                                   : 'صورة 3D ناقصة',
-                          color: approvedUrl.isNotEmpty
+                          color: model3D != null
                               ? AppColors.classicSuccess(isDark)
                               : AppColors.classicWarning(isDark),
-                          icon: approvedUrl.isNotEmpty
-                              ? Icons.verified_rounded
+                          icon: model3D != null
+                              ? Icons.check_circle_rounded
                               : Icons.warning_amber_rounded,
                           small: true,
                         ),
+                        if (mBool(mMap(_data['gallerySummary'])['frozen']))
+                          StatusBadge(
+                            label: 'الصور مجمدة بعد موافقة العميل',
+                            color: AppColors.classicWarning(isDark),
+                            icon: Icons.lock_rounded,
+                            small: true,
+                          ),
                       ],
                     ),
                   ],

@@ -481,19 +481,20 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
               ),
             ],
             const SizedBox(height: 12),
-            // صورة 3D المعتمدة على هذا الجوب أوردر أولًا،
-            // وصورة الكتالوج اقتراح معنون حتى يعتمدها المهندس.
+            // صورة 3D الحية لهذا البند أولًا (جاهزة تكفي أو
+            // معتمدة)، وصورة الكتالوج اقتراح معنون حتى
+            // تُتبنى على البند.
             _imageBox(
-              JobOrderModuleService.approvedThreeDUrl(
-                        product['approvedThreeD'],
+              JobOrderModuleService.model3DUrl(
+                        product['model3D'] ?? product['approvedThreeD'],
                       ).isNotEmpty
-                  ? JobOrderModuleService.approvedThreeDUrl(
-                      product['approvedThreeD'],
+                  ? JobOrderModuleService.model3DUrl(
+                      product['model3D'] ?? product['approvedThreeD'],
                     )
                   : JobOrderModuleService.productImageUrl(
                       product['heroImageId'],
                     ),
-              'لا توجد صورة 3D معتمدة للمنتج',
+              'لا توجد صورة 3D لهذا البند',
               height: 230,
             ),
             const SizedBox(height: 8),
@@ -502,25 +503,32 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
               runSpacing: 6,
               children: [
                 StatusBadge(
-                  label: JobOrderModuleService.approvedThreeDUrl(
-                            product['approvedThreeD'],
-                          ).isNotEmpty
-                      ? 'صورة 3D معتمدة'
+                  label: (product['model3D'] ??
+                              product['approvedThreeD']) !=
+                          null
+                      ? 'صورة 3D ${JobOrderModuleService.model3DStatusLabel(product['model3D'] ?? product['approvedThreeD'])}'
                       : product['heroImageId'] != null
-                          ? 'اقتراح كتالوج — بانتظار اعتماد المهندس'
+                          ? 'اقتراح كتالوج — لم يُتبنَّ بعد'
                           : 'صورة 3D ناقصة',
-                  color: JobOrderModuleService.approvedThreeDUrl(
-                            product['approvedThreeD'],
-                          ).isNotEmpty
+                  color: (product['model3D'] ??
+                              product['approvedThreeD']) !=
+                          null
                       ? AppColors.classicSuccess(isDark)
                       : AppColors.classicWarning(isDark),
-                  icon: JobOrderModuleService.approvedThreeDUrl(
-                            product['approvedThreeD'],
-                          ).isNotEmpty
-                      ? Icons.verified_rounded
+                  icon: (product['model3D'] ??
+                              product['approvedThreeD']) !=
+                          null
+                      ? Icons.check_circle_rounded
                       : Icons.warning_amber_rounded,
                   small: true,
                 ),
+                if (mBool(_gallerySummary['frozen']))
+                  StatusBadge(
+                    label: 'الصور مجمدة بعد موافقة العميل',
+                    color: AppColors.classicWarning(isDark),
+                    icon: Icons.lock_rounded,
+                    small: true,
+                  ),
               ],
             ),
           ],
@@ -1030,7 +1038,8 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
                 ? 'غير متاحة لورقة منتجات دون فاتورة'
                 : '${mInt(gallery['readyCount'])} من '
                     '${mInt(gallery['requiredCount'])}'
-                    '${mInt(gallery['missingCount']) > 0 ? ' · ناقص ${mInt(gallery['missingCount'])}' : ''}',
+                    '${mInt(gallery['missingCount']) > 0 ? ' · ناقص ${mInt(gallery['missingCount'])}' : ' · المطلوب مكتمل'}'
+                    '${mBool(gallery['frozen']) ? ' · الصور مجمدة بعد موافقة العميل' : ''}',
           ),
         ],
       ),
@@ -1220,8 +1229,8 @@ class _JobOrderSheetScreenState extends State<JobOrderSheetScreen> {
           ..writeln(
               '<p>${esc(mStr(product['manufacturingDescription']))}</p>');
         body.writeln(await imageTag(
-            JobOrderModuleService.approvedThreeDUrl(
-                product['approvedThreeD'])));
+            JobOrderModuleService.model3DUrl(
+                product['model3D'] ?? product['approvedThreeD'])));
         for (final piece in mList(product['pieces'])) {
           body.writeln('<h2>${esc(mStr(piece['name']))} × '
               '${esc(mStr(piece['quantityText']))}</h2>');

@@ -17,14 +17,15 @@ import 'job_order_sheet_screen.dart';
 /// التنفيذ، إغلاق المديرين، متابعة العميل، معتمد ومنتهى،
 /// وبحث وترشيح «مطلوب مني إجراء» و«صور ناقصة».
 /// داخل الأمر المفتوح أربع تبويبات تفاصيل: «المنتجات
-/// والصور» (منتج واحد مفتوح في كل مرة، وعدد الناقص واضح
-/// على الأمر وكل منتج ومكوّن، ومعرض الصور الحالي)،
+/// والصور» (بند واحد مفتوح في كل مرة من products[] لكل
+/// بند، وعدد الناقص من الخادم على الأمر وكل بند ومكوّن،
+/// وصورة 3D الحية بحالتها جاهزة/معتمدة وشارة التجميد)،
 /// «المراجعة والاستفسارات» (أزرار المراجعة الحالية بأعلام
 /// الخادم واستفسارات وطلبات تعديل الجولة الحالية)، «ورقة
 /// الجوب أوردر» (ملخص الأمر وفتح الورقة وأمر التنفيذ
 /// الحاليين)، «السجل» (حركات المراجعة وحركات الصور كما هي
-/// مسجلة فعلًا في مصدر المعرض الحالي: رفع/اعتماد/حذف/
-/// استبدال/لا ينطبق/إعفاء). تفاصيل الأمر تُجلب عند فتحه من
+/// مسجلة فعلًا في مصدر صور الويب الواحد: رفع/تبنّي/
+/// اعتماد مدير/استبدال/لا ينطبق/إعفاء/تجميد). تفاصيل الأمر تُجلب عند فتحه من
 /// مسار مراجعة الفاتورة الحالي ببوابته الخادمية نفسها.
 /// لا WebView ولا أسعار ولا تكاليف ولا حقول مخترعة.
 class JobOrderReviewCenterScreen extends StatefulWidget {
@@ -325,6 +326,21 @@ class _JobOrderReviewCenterScreenState
     );
   }
 
+  /// شارة «الصور مجمدة بعد موافقة العميل» عند frozen من
+  /// الخادم، وإلا لا شيء.
+  Widget _frozenBadge(bool isDark, Map<String, dynamic> row) {
+    if (!mBool(row['frozen'])) return const SizedBox.shrink();
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: StatusBadge(
+        label: 'الصور مجمدة بعد موافقة العميل',
+        color: AppColors.classicWarning(isDark),
+        icon: Icons.lock_rounded,
+        small: true,
+      ),
+    );
+  }
+
   Widget _tabsRow(bool isDark) {
     final tabs = _tabs.isEmpty
         ? const [
@@ -401,13 +417,17 @@ class _JobOrderReviewCenterScreenState
   ) {
     final textTheme = Theme.of(context).textTheme;
     final invoiceId = mInt(row['invoiceId']);
-    final key = '$invoiceId:${mInt(product['productId'])}';
+    // كل بند على حدة بمفتاح بندِه، فلا تندمج بنود المنتج
+    // الواحد ولا يُفتح بندان معًا بالخطأ.
+    final key = '$invoiceId:${mInt(product['detailId'])}';
     final expanded = _expandedProductKey == key;
     final missing = mInt(product['missingCount']);
     final required = mInt(product['requiredCount']);
-    final approvedUrl = JobOrderModuleService.approvedThreeDUrl(
-      product['approvedThreeD'],
-    );
+    // صورة 3D الحية للبند: جاهزة Ready تكفي أو معتمدة
+    // Approved، وحالتها كما يرسلها الخادم.
+    final model3D = product['model3D'] ?? product['approvedThreeD'];
+    final model3DUrl = JobOrderModuleService.model3DUrl(model3D);
+    final model3DLabel = JobOrderModuleService.model3DStatusLabel(model3D);
     final missingLabels = ((product['missingLabels'] as List?) ?? const [])
         .map((label) => label.toString())
         .toList();
@@ -428,7 +448,7 @@ class _JobOrderReviewCenterScreenState
           InkWell(
             borderRadius: BorderRadius.circular(AppRadius.md),
             onTap: () => setState(() {
-              // منتج واحد مفتوح في كل مرة.
+              // بند واحد مفتوح في كل مرة.
               _expandedProductKey = expanded ? null : key;
             }),
             child: Padding(
@@ -442,14 +462,14 @@ class _JobOrderReviewCenterScreenState
                       width: 52,
                       height: 52,
                       color: AppColors.classicCard(isDark),
-                      child: approvedUrl.isEmpty
+                      child: model3DUrl.isEmpty
                           ? Icon(
                               Icons.chair_rounded,
                               color: AppColors.classicGold(isDark),
                               size: 26,
                             )
                           : Image.network(
-                              approvedUrl,
+                              model3DUrl,
                               fit: BoxFit.cover,
                               headers: JobOrderModuleService.imageHeaders,
                               errorBuilder: (_, __, ___) => Icon(
@@ -466,7 +486,8 @@ class _JobOrderReviewCenterScreenState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${mStr(product['name'], 'منتج')} × ${mQty(product['quantity'])}',
+                          '${mStr(product['name'], 'منتج')} × ${mQty(product['quantity'])}'
+                          ' · بند ${mInt(product['detailId'])}',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: textTheme.titleSmall?.copyWith(
@@ -491,6 +512,7 @@ class _JobOrderReviewCenterScreenState
                           runSpacing: 6,
                           children: [
                             _missingBadge(isDark, missing, required),
+                            _frozenBadge(isDark, row),
                             FittedBox(
                               fit: BoxFit.scaleDown,
                               child: StatusBadge(
@@ -527,17 +549,18 @@ class _JobOrderReviewCenterScreenState
                   mInfoLine(
                     context,
                     isDark,
-                    'صورة 3D للمنتج',
-                    approvedUrl.isEmpty
-                        ? 'ناقصة — لا توجد صورة 3D معتمدة بعد'
-                        : 'معتمدة على هذا الجوب أوردر',
+                    'صورة 3D لهذا البند',
+                    model3DUrl.isEmpty && model3D == null
+                        ? 'ناقصة — لا توجد صورة 3D لهذا البند بعد'
+                        : '$model3DLabel على هذا الجوب أوردر'
+                              '${model3DLabel == 'جاهزة' ? ' وتكفي لاكتمال المطلوب' : ''}',
                     strong: true,
                   ),
                   if (missingLabels.isNotEmpty)
                     mInfoLine(
                       context,
                       isDark,
-                      'ناقص المنتج نفسه',
+                      'ناقص البند نفسه',
                       missingLabels.join('، '),
                     ),
                   const SizedBox(height: 6),
@@ -552,7 +575,7 @@ class _JobOrderReviewCenterScreenState
                   const SizedBox(height: 6),
                   if (mList(product['components']).isEmpty)
                     Text(
-                      'لا مكوّنات مسجلة لهذا المنتج.',
+                      'لا مكوّنات مسجلة لهذا البند؛ خاناته على المنتج نفسه في المعرض.',
                       style: textTheme.bodyMedium?.copyWith(
                         color: AppColors.classicText2(isDark),
                         fontSize: 12.5,
@@ -612,8 +635,10 @@ class _JobOrderReviewCenterScreenState
                       ),
                   const SizedBox(height: 4),
                   MActionButton(
-                    label: missing > 0
-                        ? 'معرض الصور — إضافة واعتماد الناقص ($missing)'
+                    label: mBool(row['frozen'])
+                        ? 'معرض الصور — مجمدة بعد موافقة العميل'
+                        : missing > 0
+                        ? 'معرض الصور — إضافة وتبنّي الناقص ($missing)'
                         : 'معرض صور الجوب أوردر',
                     icon: Icons.photo_library_rounded,
                     color: AppColors.classicGold(isDark),
@@ -622,6 +647,7 @@ class _JobOrderReviewCenterScreenState
                         invoiceId: invoiceId,
                         userId: widget.userId,
                         username: widget.username,
+                        focusDetailId: mInt(product['detailId']),
                       ),
                     ),
                   ),
@@ -946,10 +972,19 @@ class _JobOrderReviewCenterScreenState
       children: [
         AppSectionHeader(
           title: 'المنتجات وصورها',
-          subtitle: 'منتج واحد مفتوح في كل مرة، وعدد الناقص على كل منتج ومكوّن',
+          subtitle:
+              'بند واحد مفتوح في كل مرة، وعدد الناقص '
+              'من الخادم على كل بند ومكوّن',
           icon: Icons.inventory_2_rounded,
           accent: AppColors.classicGold(isDark),
         ),
+        if (mBool(row['frozen'])) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _frozenBadge(isDark, row),
+          ),
+        ],
         const SizedBox(height: 10),
         if (mList(row['products']).isEmpty)
           const AppEmpty(
@@ -963,8 +998,10 @@ class _JobOrderReviewCenterScreenState
           ],
         const SizedBox(height: 2),
         MActionButton(
-          label: missing > 0
-              ? 'معرض الصور — إضافة واعتماد الناقص ($missing)'
+          label: mBool(row['frozen'])
+              ? 'معرض الصور — مجمدة بعد موافقة العميل'
+              : missing > 0
+              ? 'معرض الصور — إضافة وتبنّي الناقص ($missing)'
               : 'معرض صور الجوب أوردر',
           icon: Icons.photo_library_rounded,
           color: AppColors.classicGold(isDark),
@@ -1143,7 +1180,7 @@ class _JobOrderReviewCenterScreenState
           title: 'ورقة الجوب أوردر',
           subtitle:
               'فاتورة ${mStr(row['invoiceNumber'])} · '
-              '${mInt(row['productCount'])} منتج · '
+              '${mInt(row['productCount'])} بند · '
               '${mInt(row['componentCount'])} مكوّن',
           icon: Icons.description_rounded,
           accent: AppColors.classicGold(isDark),
@@ -1193,9 +1230,13 @@ class _JobOrderReviewCenterScreenState
             mStatusLabel(row['orderStatus']),
           ),
         const SizedBox(height: 8),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: _missingBadge(isDark, missing, required),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            _missingBadge(isDark, missing, required),
+            _frozenBadge(isDark, row),
+          ],
         ),
         const SizedBox(height: 12),
         MActionButton(
@@ -1239,26 +1280,34 @@ class _JobOrderReviewCenterScreenState
 
   IconData _movementIcon(String action) {
     switch (action) {
-      case 'GalleryImageAdded':
+      case 'Upload':
         return Icons.add_photo_alternate_rounded;
-      case 'GalleryImageReplaced':
-        return Icons.find_replace_rounded;
-      case 'GalleryImageDeleted':
-        return Icons.delete_outline_rounded;
-      case 'GalleryImageApproved':
-      case 'GalleryCatalogApproved':
-      case 'GalleryCatalogApproveAll':
+      case 'Adopt':
+        return Icons.photo_library_rounded;
+      case 'Approve':
         return Icons.verified_rounded;
-      case 'GallerySlotNotApplicable':
+      case 'Supersede':
+        return Icons.find_replace_rounded;
+      case 'NotApplicable':
         return Icons.block_rounded;
-      case 'GallerySlotManagerExempt':
+      case 'Exception':
         return Icons.shield_rounded;
-      case 'GallerySlotStateCleared':
-        return Icons.restart_alt_rounded;
+      case 'Freeze':
+      case 'Unfreeze':
+        return Icons.lock_rounded;
       default:
         return Icons.photo_library_rounded;
     }
   }
+
+  String _movementStatusLabel(String status) => switch (status) {
+    'Ready' => 'جاهزة',
+    'Approved' => 'معتمدة',
+    'NotApplicable' => 'لا ينطبق',
+    'ExceptionApproved' => 'إعفاء المدير',
+    'Superseded' => 'مستبدلة',
+    _ => status,
+  };
 
   Widget _movementRow(bool isDark, Map<String, dynamic> movement) {
     final textTheme = Theme.of(context).textTheme;
@@ -1276,13 +1325,30 @@ class _JobOrderReviewCenterScreenState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                mStr(movement['text'], 'حركة صورة'),
+                // الحركة ونوعها وحالتها كما يرسلها الخادم
+                // من سجل حركات الصور.
+                [
+                  mStr(movement['actionLabel'], 'حركة صورة'),
+                  if (mStr(movement['kindLabel']).isNotEmpty)
+                    mStr(movement['kindLabel']),
+                  if (mStr(movement['toStatus']).isNotEmpty)
+                    'إلى ${_movementStatusLabel(mStr(movement['toStatus']))}',
+                ].join(': '),
                 style: textTheme.bodyMedium?.copyWith(
                   color: AppColors.classicText(isDark),
                   fontWeight: FontWeight.w700,
                   height: 1.6,
                 ),
               ),
+              if (mStr(movement['note']).isNotEmpty)
+                Text(
+                  mStr(movement['note']),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: AppColors.classicText2(isDark),
+                    fontSize: 12,
+                    height: 1.5,
+                  ),
+                ),
               Text(
                 '${mDateTimeText(movement['at'])} · '
                 'بواسطة ${mStr(movement['by'], 'غير مسجّل')}',
@@ -1349,8 +1415,8 @@ class _JobOrderReviewCenterScreenState
           const AppEmpty(
             message: 'لا حركات صور مسجلة بعد',
             hint:
-                'تظهر هنا حركات المعرض المسجلة: رفع واعتماد وحذف '
-                'واستبدال ولا ينطبق وإعفاء',
+                'تظهر هنا حركات المعرض المسجلة: رفع وتبنّي '
+                'واعتماد مدير واستبدال ولا ينطبق وإعفاء وتجميد',
             icon: Icons.photo_library_rounded,
           )
         else
@@ -1404,7 +1470,7 @@ class _JobOrderReviewCenterScreenState
                     const SizedBox(height: 2),
                     Text(
                       'فاتورة ${mStr(row['invoiceNumber'])} · '
-                      '${mInt(row['productCount'])} منتج · '
+                      '${mInt(row['productCount'])} بند · '
                       '${mInt(row['componentCount'])} مكوّن · '
                       'الجولة ${mInt(row['roundNo'])}',
                       style: textTheme.bodySmall?.copyWith(
@@ -1433,6 +1499,7 @@ class _JobOrderReviewCenterScreenState
             runSpacing: 6,
             children: [
               _missingBadge(isDark, missing, required),
+              _frozenBadge(isDark, row),
               if (mBool(row['hasAction']))
                 FittedBox(
                   fit: BoxFit.scaleDown,
@@ -1608,7 +1675,7 @@ class _JobOrderReviewCenterScreenState
               icon: Icons.rate_review_rounded,
               title: 'مركز مراجعة أوامر التشغيل',
               subtitle: _loading
-                  ? 'مراحل المراجعة الأربع، وعدد الصور الناقصة على كل أمر ومنتج ومكوّن'
+                  ? 'مراحل المراجعة الأربع، وعدد الصور الناقصة على كل أمر وبند ومكوّن'
                   : '${mInt(_totals['orders'])} أمر تشغيل · '
                         'صور ناقصة ${mInt(_totals['missingCount'])} من '
                         '${mInt(_totals['requiredCount'])} مطلوبة · '

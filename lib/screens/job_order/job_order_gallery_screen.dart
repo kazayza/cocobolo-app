@@ -8,16 +8,21 @@ import '../../widgets/design_kit.dart';
 import '../../widgets/identity_dialog.dart';
 import '../manufacturing/manufacturing_common.dart';
 
-/// معرض صور Job Order (بند بيومى 5) — صور معنونة بوضوح
-/// (عينة، رسم 2D، صورة 3D، تصميم تصنيع، صورة نهائية) مع
-/// المقاسات والملاحظات وشرح مساعدة وزر واضح «إضافة صور».
+/// معرض صور Job Order (بند بيومى 5) — مصدر صور الويب
+/// الواحد: كل بند فاتورة على حدة (products[] لكل بند، ولا
+/// تُدمج بنود المنتج الواحد) بخاناته من الخادم slots[]:
+/// صورة 3D مطلوبة ومعرض إضافي اختياري متعدد للمنتج، ولكل
+/// مكوّن رسم 2D وتصميم تصنيع مطلوبان وصورة نهائية
+/// اختيارية، والمنتج بلا مكونات خاناته الثلاث على المنتج
+/// نفسه. لا خانة عينة هنا؛ العينة على أمر التنفيذ كما هي.
 ///
-/// النموذج الثابت من الخادم: صورة 3D واحدة مطلوبة لكل منتج
-/// والمعرض الإضافي اختياري، ولكل مكوّن رسم 2D وتصميم تصنيع
-/// مطلوبان والصورة النهائية اختيارية. لا خانة «مرجع إضافي»
-/// ولا خانة صورة رئيسية مطلوبة منفصلة، وصور الكتالوج
-/// اقتراحات فقط حتى يعتمدها المهندس على هذا الجوب أوردر.
-/// الإضافة والاعتماد والحذف بصلاحية الخادم (canEdit) وحدها.
+/// الحالات من الخادم: Ready «جاهزة» وتكفي لاكتمال
+/// المطلوب، Approved «معتمدة» اعتماد مدير أعلى لا شرط،
+/// NotApplicable «لا ينطبق» وExceptionApproved «إعفاء
+/// المدير» بالسبب، والناقص غياب الصورة فقط. صور الكتالوج
+/// اقتراحات حتى تُتبنى على هذا البند بعينه. الأزرار
+/// بأعلام الخادم لكل خانة وصورة فقط، وبعد موافقة العميل
+/// الصور مجمدة فلا رفع ولا تبنّي ولا حذف ولا اعتماد.
 class JobOrderGalleryScreen extends StatefulWidget {
   final int invoiceId;
   final int userId;
@@ -25,6 +30,9 @@ class JobOrderGalleryScreen extends StatefulWidget {
 
   /// منتج يُفتح وحده عند الدخول من زر «إضافة صور المنتج».
   final int? focusProductId;
+
+  /// بند بعينه يُفتح وحده عند الدخول من مركز المراجعة.
+  final int? focusDetailId;
 
   /// لقطة ثابتة للاختبارات الذهبية فقط بدل الجلب من الشبكة.
   final Map<String, dynamic>? debugSnapshot;
@@ -35,6 +43,7 @@ class JobOrderGalleryScreen extends StatefulWidget {
     required this.userId,
     required this.username,
     this.focusProductId,
+    this.focusDetailId,
     this.debugSnapshot,
   });
 
@@ -50,7 +59,7 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
   String? _error;
   bool _busy = false;
   bool _missingOnly = false;
-  int? _openProductId;
+  int? _openDetailId;
 
   bool get _isDark => Theme.of(context).brightness == Brightness.dark;
   bool get _isDebug => widget.debugSnapshot != null;
@@ -62,11 +71,29 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
       _data['sample'] is Map ? mMap(_data['sample']) : null;
   List<Map<String, dynamic>> get _products => mList(_data['products']);
   bool get _canEdit => mBool(_permissions['canEdit']);
-  bool get _canAdd =>
-      _permissions.containsKey('canAdd')
-          ? mBool(_permissions['canAdd'])
-          : _canEdit;
-  bool get _canExempt => mBool(_permissions['canExempt']);
+  bool get _canAdd => _permissions.containsKey('canAdd')
+      ? mBool(_permissions['canAdd'])
+      : _canEdit;
+
+  /// التفعيل والتجميد من الخادم كما هما؛ ready:false تعرض
+  /// رسالة الخادم حرفيًا بلا اسم جدول أو سكربت.
+  bool get _ready => _data['ready'] != false;
+  bool get _frozen =>
+      mBool(_data['frozen']) ||
+      mBool(_permissions['frozen']) ||
+      mBool(_summary['frozen']);
+
+  /// هل لأي اقتراح في هذا البند أو مكوناته تبنٍّ مسموح
+  /// بعلم الخادم canAdopt؟ به يظهر زر «تبنّي الكل» للبند.
+  bool _productCanAdopt(Map<String, dynamic> product) {
+    bool anyAdopt(List<Map<String, dynamic>> suggestions) =>
+        suggestions.any((s) => mBool(s['canAdopt']) && !mBool(s['adopted']));
+    if (anyAdopt(mList(product['suggestions']))) return true;
+    return mList(product['components'])
+        .any((c) => anyAdopt(mList(c['suggestions'])));
+  }
+
+  bool get _anyCanAdopt => _products.any(_productCanAdopt);
   List<String> get _help => ((_data['help'] as List?) ?? const [])
       .map((line) => line.toString())
       .where((line) => line.trim().isNotEmpty)
@@ -75,11 +102,19 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
   @override
   void initState() {
     super.initState();
-    _openProductId = widget.focusProductId;
+    _openDetailId = widget.focusDetailId;
     final snapshot = widget.debugSnapshot;
     if (snapshot != null) {
       _data = snapshot;
       _loading = false;
+      if (_openDetailId == null && _products.isNotEmpty) {
+        final missing = _products
+            .where((p) => mInt(p['missingCount']) > 0)
+            .toList();
+        _openDetailId = mInt(
+          (missing.isNotEmpty ? missing.first : _products.first)['detailId'],
+        );
+      }
     } else {
       _load();
     }
@@ -97,13 +132,23 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
       setState(() {
         _data = data;
         _loading = false;
-        if (_openProductId == null && _products.isNotEmpty) {
+        if (_openDetailId == null && _products.isNotEmpty) {
+          // بند واحد مفتوح: المركّز عليه، وإلا أول بند به
+          // نقص، وإلا أول بند — بمعرف البند لا المنتج حتى
+          // لا تندمج بنود المنتج الواحد.
+          final focused = _products.where(
+            (p) => mInt(p['productId']) == widget.focusProductId,
+          );
           final missing = _products
               .where((p) => mInt(p['missingCount']) > 0)
               .toList();
-          _openProductId = mInt(
-              (missing.isNotEmpty ? missing.first : _products.first)
-                  ['productId']);
+          _openDetailId = mInt(
+            (focused.isNotEmpty
+                ? focused.first
+                : missing.isNotEmpty
+                ? missing.first
+                : _products.first)['detailId'],
+          );
         }
       });
     } catch (e) {
@@ -121,7 +166,16 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
     try {
       final res = await action();
       if (!mounted) return;
-      mSnack(context, mStr(res['message'], 'تم التسجيل.'));
+      var message = mStr(res['message'], 'تم التسجيل.');
+      // تبنّي الكل: العدّان من الخادم في الرسالة نفسها.
+      if (res.containsKey('adoptedCount')) {
+        final adopted = mInt(res['adoptedCount']);
+        final skipped = mInt(res['skippedCount']);
+        message =
+            'تُبنيت $adopted من مقترحات الكتالوج جاهزة'
+            '${skipped > 0 ? '، وتُخطي $skipped (مكتملة أو بلا صلاحية)' : ''}.';
+      }
+      mSnack(context, message);
       if (res['gallery'] is Map) {
         setState(() => _data = mMap(res['gallery']));
       } else {
@@ -134,31 +188,25 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
     }
   }
 
-  /// زر «إضافة صور»: اختيار المنتج أو المكوّن ونوع الصورة
-  /// المعنون ومقاساتها وملاحظاتها ومصدرها، ثم الرفع. الخانة
-  /// التي ضُغط منها الزر تأتي مختارة مسبقًا.
+  /// زر «إضافة صور»: اختيار البند أو المكوّن ونوع الصورة
+  /// المعنون ومقاساتها وملاحظاتها منفصلين ومصدرها، ثم
+  /// الرفع. الخانة التي ضُغط منها الزر تأتي مختارة
+  /// مسبقًا، واستبدال صورة معرض إضافي بعينها بمعرفها.
   Future<void> _addImages({
     Map<String, dynamic>? product,
     Map<String, dynamic>? component,
     String? kind,
-    bool replace = false,
+    int? replaceGalleryImageId,
   }) async {
-    if (!_canAdd) {
-      mSnack(
-        context,
-        'إضافة الصور للمهندسين المسندين ومديري المصنع '
-        'والإنتاج والأدمن فقط.',
-        error: true,
-      );
-      return;
-    }
+    if (!_ready || _frozen || !_canAdd) return;
     final choice = await showDialog<_AddChoice>(
       context: context,
       builder: (_) => _AddImageDialog(
         products: _products,
-        initialProductId: product == null ? null : mInt(product['productId']),
-        initialComponentId:
-            component == null ? null : mInt(component['componentId']),
+        initialDetailId: product == null ? null : mInt(product['detailId']),
+        initialComponentId: component == null
+            ? null
+            : mInt(component['componentId']),
         initialKind: kind,
       ),
     );
@@ -172,22 +220,25 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
     await _run(
       () => _service.addGalleryImage(
         widget.invoiceId,
+        detailId: choice.detailId,
         productId: choice.productId,
         componentId: choice.componentId,
         kind: choice.kind,
         filePath: picked.path,
         note: choice.note,
         dimensions: choice.dimensions,
-        replace: replace,
+        replaceGalleryImageId: replaceGalleryImageId,
       ),
     );
   }
 
-  Future<void> _approveAll({Map<String, dynamic>? product}) async {
-    if (!_canEdit) return;
+  /// تبنّي كل مقترحات الكتالوج للأمر أو لبند واحد بعينه.
+  Future<void> _adoptAll({Map<String, dynamic>? product}) async {
+    if (!_ready || _frozen) return;
     await _run(
-      () => _service.approveAllCatalog(
+      () => _service.adoptAllCatalog(
         widget.invoiceId,
+        detailId: product == null ? null : mInt(product['detailId']),
         productId: product == null ? null : mInt(product['productId']),
       ),
     );
@@ -231,18 +282,15 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
     required String kind,
     required String state,
   }) async {
-    final label = state == 'ManagerExempt' ? 'إعفاء المدير' : 'لا ينطبق';
-    final reason = await _reasonDialog(
-      label,
-      'سبب «$label» (إلزامي)',
-    );
+    final label = state == 'ExceptionApproved' ? 'إعفاء المدير' : 'لا ينطبق';
+    final reason = await _reasonDialog(label, 'سبب «$label» (إلزامي)');
     if (reason == null || !mounted) return;
     await _run(
       () => _service.setGallerySlotState(
         widget.invoiceId,
+        detailId: mInt(product['detailId']),
         productId: mInt(product['productId']),
-        componentId:
-            component == null ? null : mInt(component['componentId']),
+        componentId: component == null ? null : mInt(component['componentId']),
         kind: kind,
         state: state,
         reason: reason,
@@ -250,17 +298,20 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
     );
   }
 
-  Future<void> _approveSuggestion({
+  /// تبنّي اقتراح كتالوج على هذا البند بعينه بمقاسات
+  /// وملاحظات منفصلين؛ الصورة المتبناة «جاهزة» وتكفي.
+  Future<void> _adoptSuggestion({
     required Map<String, dynamic> product,
     Map<String, dynamic>? component,
     required Map<String, dynamic> suggestion,
     required String kindLabel,
     String? kind,
   }) async {
+    if (!_ready || _frozen || !mBool(suggestion['canAdopt'])) return;
     final fields = await showDialog<(String, String)>(
       context: context,
-      builder: (_) => _ApproveDialog(
-        title: 'اعتماد اقتراح الكتالوج — $kindLabel',
+      builder: (_) => _AdoptDialog(
+        title: 'تبنّي اقتراح الكتالوج — $kindLabel',
         subtitle: component == null
             ? mStr(product['name'], 'منتج')
             : '${mStr(product['name'])} — ${mStr(component['name'])}',
@@ -268,11 +319,11 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
     );
     if (fields == null || !mounted) return;
     await _run(
-      () => _service.approveCatalogImage(
+      () => _service.adoptCatalogImage(
         widget.invoiceId,
+        detailId: mInt(product['detailId']),
         productId: mInt(product['productId']),
-        componentId:
-            component == null ? null : mInt(component['componentId']),
+        componentId: component == null ? null : mInt(component['componentId']),
         catalogImageId: suggestion['catalogImageId'] == null
             ? null
             : mInt(suggestion['catalogImageId']),
@@ -292,9 +343,11 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
       icon: Icons.delete_outline_rounded,
       title: 'حذف صورة المعرض',
       subtitle: mStr(image['kindLabel'], 'صورة'),
-      message: 'سيتم حذف هذه الصورة من معرض هذا الجوب أوردر، '
-          'وصور الكتالوج الأصلية كما هي. إن كانت مطلوبة '
-          'ستعود ناقصة في العدّ وفي «مهامي». متابعة؟',
+      message:
+          'ستُحذف هذه الصورة من معرض هذا البند وتصبح '
+          'مستبدلة بسجل حركة، وصور الكتالوج الأصلية كما هي. '
+          'إن كانت مطلوبة ستعود ناقصة في العدّ وفي «مهامي». '
+          'متابعة؟',
       confirmLabel: 'حذف',
       danger: true,
     );
@@ -352,7 +405,8 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
               mAnchor(
                 context,
                 icon: Icons.photo_library_rounded,
-                title: 'معرض صور Job Order — '
+                title:
+                    'معرض صور Job Order — '
                     '${mStr(_invoice['invoiceNumber'])}',
                 subtitle: [
                   mStr(_invoice['partyName']),
@@ -371,6 +425,31 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
                   small: true,
                 ),
               ),
+              if (!_ready) ...[
+                const SizedBox(height: 12),
+                _noticeCard(
+                  isDark,
+                  icon: Icons.info_outline_rounded,
+                  // رسالة الخادم كما هي حرفيًا، بلا اسم جدول
+                  // أو سكربت.
+                  text: mStr(
+                    _data['message'],
+                    'معرض صور الجوب أوردر غير مفعّل بعد. '
+                    'تواصل مع الإدارة لتفعيله.',
+                  ),
+                ),
+              ],
+              if (_frozen) ...[
+                const SizedBox(height: 12),
+                _noticeCard(
+                  isDark,
+                  icon: Icons.lock_rounded,
+                  text:
+                      'الصور مجمدة بعد موافقة العميل: لا رفع '
+                      'ولا تبنّي ولا حذف ولا اعتماد ولا إعفاء '
+                      'حتى طلب تعديل يعيد فتح المراجعة.',
+                ),
+              ],
               const SizedBox(height: 12),
               _helpCard(isDark),
               const SizedBox(height: 12),
@@ -391,12 +470,17 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
                     icon: Icons.warning_amber_rounded,
                     onTap: () => setState(() => _missingOnly = true),
                   ),
-                  if (_canEdit)
-                    MChip(
-                      label: 'اعتماد كل مقترحات الكتالوج',
-                      active: false,
-                      icon: Icons.verified_rounded,
-                      onTap: _busy ? () {} : () => _approveAll(),
+                  if (_ready && !_frozen && _anyCanAdopt)
+                    // تصغير الشريحة عند خط كبير بدل فيضها.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: MChip(
+                        label: 'تبنّي كل مقترحات الكتالوج',
+                        active: false,
+                        icon: Icons.photo_library_rounded,
+                        onTap: _busy ? () {} : () => _adoptAll(),
+                      ),
                     ),
                 ],
               ),
@@ -406,8 +490,10 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
               ],
               const SizedBox(height: 16),
               AppSectionHeader(
-                title: 'منتجات الجوب أوردر ومكوناتها',
-                subtitle: 'كل صورة بعنوان نوعها ومقاساتها وملاحظاتها',
+                title: 'بنود الجوب أوردر ومكوناتها',
+                subtitle:
+                    'كل بند على حدة، وكل صورة بعنوان '
+                    'نوعها وحالتها ومقاساتها وملاحظاتها',
                 icon: Icons.chair_rounded,
                 accent: AppColors.classicGold(isDark),
               ),
@@ -420,13 +506,16 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
               else if (_missingOnly &&
                   _products.every((p) => mInt(p['missingCount']) == 0))
                 const AppEmpty(
-                  message: 'لا منتجات بها نقص',
-                  hint: 'كل الصور المطلوبة معتمدة أو معفاة',
+                  message: 'لا بنود بها نقص',
+                  hint:
+                      'كل الصور المطلوبة جاهزة أو معتمدة أو '
+                      'لا ينطبق أو بإعفاء المدير',
                   icon: Icons.check_circle_rounded,
                 )
               else
                 for (final product in _products.where(
-                    (p) => !_missingOnly || mInt(p['missingCount']) > 0)) ...[
+                  (p) => !_missingOnly || mInt(p['missingCount']) > 0,
+                )) ...[
                   _productCard(isDark, product),
                   const SizedBox(height: 12),
                 ],
@@ -441,33 +530,78 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
     );
   }
 
+  /// شريط تنبيه واضح: عدم التفعيل برسالة الخادم، أو
+  /// تجميد الصور بعد موافقة العميل.
+  Widget _noticeCard(
+    bool isDark, {
+    required IconData icon,
+    required String text,
+  }) {
+    return AppCard(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 22, color: AppColors.classicWarning(isDark)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: AppColors.classicWarning(isDark),
+                fontWeight: FontWeight.w800,
+                height: 1.6,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _movementsCard(bool isDark) {
     final movements = mList(_data['movements']);
+    final limit = mInt(_data['movementsLimit']);
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppSectionHeader(
             title: 'سجل حركات الصور',
-            subtitle: 'آخر ${movements.length} حركة على معرض هذا الأمر',
+            subtitle:
+                'آخر ${movements.length} حركة'
+                '${limit > 0 ? ' من أحدث $limit مسجلة' : ''}، الأحدث أولًا',
             icon: Icons.history_rounded,
             accent: AppColors.classicGold(isDark),
           ),
           const SizedBox(height: 8),
           for (final movement in movements) ...[
             Text(
-              mStr(movement['text']),
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    height: 1.6,
-                  ),
+              // الحركة ونوعها وحالتها كما يرسلها الخادم.
+              [
+                mStr(movement['actionLabel'], 'حركة صورة'),
+                if (mStr(movement['kindLabel']).isNotEmpty)
+                  mStr(movement['kindLabel']),
+                if (mStr(movement['toStatus']).isNotEmpty)
+                  'إلى ${_statusLabel(mStr(movement['toStatus']))}',
+              ].join(': '),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(fontWeight: FontWeight.w700, height: 1.6),
             ),
+            if (mStr(movement['note']).isNotEmpty)
+              Text(
+                mStr(movement['note']),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppColors.classicText2(isDark),
+                  height: 1.55,
+                ),
+              ),
             Text(
-              '${mStr(movement['by'])} · '
+              '${mStr(movement['by'], 'غير مسجّل')} · '
               '${mDateTimeText(movement['at'])}',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.classicText2(isDark),
-                    fontSize: 12,
-                  ),
+                color: AppColors.classicText2(isDark),
+                fontSize: 12,
+              ),
             ),
             const SizedBox(height: 8),
           ],
@@ -475,6 +609,17 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
       ),
     );
   }
+
+  /// تسمية حالة عربية من الخادم، والاحتياط خريطة الحالات
+  /// الأربع المعروفة فقط.
+  String _statusLabel(String status) => switch (status) {
+    'Ready' => 'جاهزة',
+    'Approved' => 'معتمدة',
+    'NotApplicable' => 'لا ينطبق',
+    'ExceptionApproved' => 'إعفاء المدير',
+    'Superseded' => 'مستبدلة',
+    _ => status,
+  };
 
   Widget _helpCard(bool isDark) {
     final textTheme = Theme.of(context).textTheme;
@@ -514,21 +659,33 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
               ),
             ),
           const SizedBox(height: 12),
-          if (_canAdd)
-            GoldButton(
+          if (_ready && !_frozen && _canAdd)
+            MActionButton(
               label: 'إضافة صور',
               icon: Icons.add_a_photo_rounded,
-              onPressed: _busy ? null : () => _addImages(),
+              color: AppColors.classicGold(isDark),
+              busy: _busy,
+              onTap: () => _addImages(),
             )
-          else
+          else if (_frozen)
             Text(
-              'العرض فقط لحسابك. الإضافة للمهندسين المسندين '
-              'ومديري المصنع والإنتاج والأدمن، واعتماد '
-              'اقتراحات الكتالوج لمهندس التصميم '
+              'الصور مجمدة بعد موافقة العميل، فلا إضافة ولا '
+              'تبنّي حتى طلب تعديل يعيد فتح المراجعة.',
+              style: textTheme.bodyMedium?.copyWith(
+                color: AppColors.classicWarning(isDark),
+                fontWeight: FontWeight.w700,
+                height: 1.6,
+              ),
+            )
+          else if (_ready)
+            Text(
+              'العرض فقط لحسابك. الإضافة والتبنّي للمهندسين '
+              'المسندين ومديري المصنع والإنتاج والأدمن: '
+              'مهندس التصميم '
               '(${mStr(_people['designName'], 'لم يُستلم')}) '
-              'أو مهندس التنفيذ '
-              '(${mStr(_people['executionName'], 'لم يُستلم')}) '
-              'المسند أو بالدور عند فراغ المقعد، أو الأدمن.',
+              'ومهندس التنفيذ '
+              '(${mStr(_people['executionName'], 'لم يُستلم')})، '
+              'واعتماد الصورة الجاهزة للمديرين والأدمن فقط.',
               style: textTheme.bodyMedium?.copyWith(
                 color: AppColors.classicWarning(isDark),
                 fontWeight: FontWeight.w700,
@@ -550,8 +707,10 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
           AppSectionHeader(
             title: 'اكتمال الصور المطلوبة',
             subtitle: missing == 0
-                ? 'كل المطلوب معتمد على هذا الجوب أوردر'
-                : 'الناقص يظهر في «مهامي» للمهندسين حتى يكتمل',
+                ? 'كل المطلوب مكتمل: جاهز أو معتمد أو لا '
+                      'ينطبق أو بإعفاء المدير'
+                : 'الناقص غياب الصورة فقط، ويظهر في «مهامي» '
+                      'للمهندسين حتى يكتمل',
             icon: Icons.fact_check_rounded,
             accent: AppColors.classicGold(isDark),
             trailing: StatusBadge(
@@ -563,10 +722,18 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          mInfoLine(context, isDark, 'مهندس التصميم',
-              mStr(_people['designName'], 'لم يُستلم')),
-          mInfoLine(context, isDark, 'مهندس التنفيذ',
-              mStr(_people['executionName'], 'لم يُستلم')),
+          mInfoLine(
+            context,
+            isDark,
+            'مهندس التصميم',
+            mStr(_people['designName'], 'لم يُستلم'),
+          ),
+          mInfoLine(
+            context,
+            isDark,
+            'مهندس التنفيذ',
+            mStr(_people['executionName'], 'لم يُستلم'),
+          ),
           if (mStr(_summary['missingText']).isNotEmpty)
             mInfoLine(
               context,
@@ -580,8 +747,8 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
     );
   }
 
-  /// عينة أمر التنفيذ القائمة معنونة «عينة» كما هي، بلا
-  /// ازدواج مع صور العينة الإضافية في معرض كل منتج.
+  /// عينة أمر التنفيذ معنونة «عينة» كما هي خارج المعرض؛
+  /// لا خانة عينة في خانات البنود إطلاقًا.
   Widget _sampleCard(bool isDark, Map<String, dynamic> sample) {
     final url = JobOrderModuleService.imageUrl(sample['imagePath']);
     return AppCard(
@@ -604,14 +771,26 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
           const SizedBox(height: 8),
           mInfoLine(context, isDark, 'الحالة', mStr(sample['stateText'])),
           mInfoLine(context, isDark, 'وصف العينة', mStr(sample['note'])),
-          mInfoLine(context, isDark, 'المسؤول',
-              mStr(sample['responsibleName'])),
+          mInfoLine(
+            context,
+            isDark,
+            'المسؤول',
+            mStr(sample['responsibleName']),
+          ),
           if (mStr(sample['dueAt']).isNotEmpty)
-            mInfoLine(context, isDark, 'موعد الاعتماد',
-                mDateTimeText(sample['dueAt'])),
+            mInfoLine(
+              context,
+              isDark,
+              'موعد الاعتماد',
+              mDateTimeText(sample['dueAt']),
+            ),
           if (mStr(sample['deliveredAt']).isNotEmpty)
-            mInfoLine(context, isDark, 'سُلّمت في',
-                mDateTimeText(sample['deliveredAt'])),
+            mInfoLine(
+              context,
+              isDark,
+              'سُلّمت في',
+              mDateTimeText(sample['deliveredAt']),
+            ),
           if (url.isNotEmpty) ...[
             const SizedBox(height: 8),
             _imageBox(
@@ -631,27 +810,28 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
     );
   }
 
+  /// بطاقة بند واحد بعينه: خاناته من slots[] كما يرسلها
+  /// الخادم، وعدّ ناقصه منه لا محسوبًا محليًا.
   Widget _productCard(bool isDark, Map<String, dynamic> product) {
     final textTheme = Theme.of(context).textTheme;
-    final images = mList(product['images']);
-    final threeD = product['threeD'] is Map ? mMap(product['threeD']) : null;
-    final extra = images.where((img) => mStr(img['kind']) != 'ThreeD').toList();
     final missing = mInt(product['missingCount']);
-    final productId = mInt(product['productId']);
-    final open = _openProductId == productId;
+    final detailId = mInt(product['detailId']);
+    final open = _openDetailId == detailId;
+    final slots = mList(product['slots']);
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InkWell(
-            onTap: () => setState(
-                () => _openProductId = open ? null : productId),
+            onTap: () => setState(() => _openDetailId = open ? null : detailId),
             borderRadius: BorderRadius.circular(AppRadius.md),
             child: AppSectionHeader(
               title: mStr(product['name'], 'منتج'),
-              subtitle: 'كود ${mStr(product['code'])} · '
-                  'الكمية ${mStr(product['quantityText'])}'
-                  '${open ? '' : ' · اضغط لفتح المنتج'}',
+              subtitle:
+                  'كود ${mStr(product['code'])} · '
+                  'الكمية ${mStr(product['quantityText'])} · '
+                  'بند $detailId'
+                  '${open ? '' : ' · اضغط لفتح البند'}',
               icon: Icons.chair_rounded,
               accent: AppColors.classicGold(isDark),
               trailing: Row(
@@ -674,80 +854,63 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
               ),
             ),
           ),
-          if (!open) const SizedBox.shrink() else ...[
-          const SizedBox(height: 8),
-          if (_canEdit) ...[
-            MActionButton(
-              label: 'اعتماد كل مقترحات الكتالوج',
-              icon: Icons.verified_rounded,
-              color: AppColors.classicSuccess(isDark),
-              busy: _busy,
-              onTap: () => _approveAll(product: product),
-            ),
-            const SizedBox(height: 10),
-          ],
-          mInfoLine(context, isDark, 'المقاس', mStr(product['size'])),
-          mInfoLine(context, isDark, 'المتغيرات', mStr(product['variables'])),
-          mInfoLine(context, isDark, 'الاستبعادات',
-              mStr(product['exclusions'])),
-          mInfoLine(context, isDark, 'الوصف', mStr(product['description'])),
-          mInfoLine(context, isDark, 'ملاحظات التصنيع',
-              mStr(product['manufacturingDescription'])),
-          if ((product['missingLabels'] as List?)?.isNotEmpty == true)
+          if (!open)
+            const SizedBox.shrink()
+          else ...[
+            const SizedBox(height: 8),
+            if (_ready && !_frozen && _productCanAdopt(product)) ...[
+              MActionButton(
+                label: 'تبنّي كل مقترحات الكتالوج لهذا البند',
+                icon: Icons.photo_library_rounded,
+                color: AppColors.classicSuccess(isDark),
+                busy: _busy,
+                onTap: () => _adoptAll(product: product),
+              ),
+              const SizedBox(height: 10),
+            ],
+            mInfoLine(context, isDark, 'المقاس', mStr(product['size'])),
+            mInfoLine(context, isDark, 'المتغيرات', mStr(product['variables'])),
             mInfoLine(
               context,
               isDark,
-              'ناقص المنتج',
-              (product['missingLabels'] as List).join('، '),
-              strong: true,
+              'الاستبعادات',
+              mStr(product['exclusions']),
             ),
-          const SizedBox(height: 12),
-          _slot(
-            isDark,
-            title: 'صورة 3D',
-            icon: Icons.view_in_ar_rounded,
-            required: true,
-            complete: threeD != null,
-            emptyText: 'لا توجد صورة 3D معتمدة لهذا المنتج بعد. '
-                'اعتمد اقتراحًا من الكتالوج أو أضف صورة 3D جديدة.',
-            images: threeD == null ? const [] : [threeD],
-            suggestions: mList(product['suggestions']),
-            suggestionKindLabel: 'صورة 3D',
-            onAdd: () => _addImages(product: product, kind: 'ThreeD'),
-            onApprove: (suggestion) => _approveSuggestion(
-              product: product,
-              suggestion: suggestion,
-              kindLabel: 'صورة 3D',
+            mInfoLine(context, isDark, 'الوصف', mStr(product['description'])),
+            mInfoLine(
+              context,
+              isDark,
+              'ملاحظات التصنيع',
+              mStr(product['manufacturingDescription']),
             ),
-            product: product,
-            kind: 'ThreeD',
-            slotState: product['threeDSlot'] is Map
-                ? mMap(product['threeDSlot'])
-                : null,
-          ),
-          const SizedBox(height: 14),
-          _slot(
-            isDark,
-            title: 'المعرض الإضافي — عينة وصورة نهائية',
-            icon: Icons.photo_library_rounded,
-            required: false,
-            complete: extra.isNotEmpty,
-            emptyText: 'لا صور إضافية معنونة لهذا المنتج. '
-                'العينة والصورة النهائية الإضافية اختياريتان.',
-            images: extra,
-            suggestions: const [],
-            suggestionKindLabel: '',
-            onAdd: () => _addImages(product: product, kind: 'Final'),
-            onApprove: null,
-            product: product,
-            kind: 'Final',
-          ),
-          for (final component in mList(product['components'])) ...[
-            const SizedBox(height: 16),
-            const Divider(height: 1),
-            const SizedBox(height: 12),
-            _componentSection(isDark, product, component, textTheme),
-          ],
+            if ((product['missingLabels'] as List?)?.isNotEmpty == true)
+              mInfoLine(
+                context,
+                isDark,
+                'ناقص البند نفسه',
+                (product['missingLabels'] as List).join('، '),
+                strong: true,
+              ),
+            // خانات البند من الخادم: منتج بمكونات صورة 3D
+            // ومعرض إضافي، وبلا مكونات تزيد رسم 2D وتصميم
+            // تصنيع وصورة نهائية على المنتج نفسه.
+            for (final slot in slots) ...[
+              const SizedBox(height: 14),
+              _slot(
+                isDark,
+                product: product,
+                slot: slot,
+                suggestions: mStr(slot['kind']) == 'Model3D'
+                    ? mList(product['suggestions'])
+                    : const [],
+              ),
+            ],
+            for (final component in mList(product['components'])) ...[
+              const SizedBox(height: 16),
+              const Divider(height: 1),
+              const SizedBox(height: 12),
+              _componentSection(isDark, product, component, textTheme),
+            ],
           ],
         ],
       ),
@@ -760,12 +923,7 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
     Map<String, dynamic> component,
     TextTheme textTheme,
   ) {
-    final images = mList(component['images']);
     final suggestions = mList(component['suggestions']);
-    List<Map<String, dynamic>> byKind(String kind) =>
-        images.where((img) => mStr(img['kind']) == kind).toList();
-    List<Map<String, dynamic>> suggestionsByKind(String kind) =>
-        suggestions.where((img) => mStr(img['kind']) == kind).toList();
     final missing = mInt(component['missingCount']);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -802,12 +960,24 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
         const SizedBox(height: 6),
         mInfoLine(context, isDark, 'المقاس', mStr(component['size'])),
         mInfoLine(context, isDark, 'المتغيرات', mStr(component['variables'])),
-        mInfoLine(context, isDark, 'الاستبعادات',
-            mStr(component['exclusions'])),
-        mInfoLine(context, isDark, 'المنتج المرتبط',
-            mStr(component['linkedProductName'])),
-        mInfoLine(context, isDark, 'ملاحظة المواصفات',
-            mStr(component['specNote'])),
+        mInfoLine(
+          context,
+          isDark,
+          'الاستبعادات',
+          mStr(component['exclusions']),
+        ),
+        mInfoLine(
+          context,
+          isDark,
+          'المنتج المرتبط',
+          mStr(component['linkedProductName']),
+        ),
+        mInfoLine(
+          context,
+          isDark,
+          'ملاحظة المواصفات',
+          mStr(component['specNote']),
+        ),
         if ((component['missingLabels'] as List?)?.isNotEmpty == true)
           mInfoLine(
             context,
@@ -816,119 +986,112 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
             (component['missingLabels'] as List).join('، '),
             strong: true,
           ),
-        const SizedBox(height: 12),
-        _slot(
-          isDark,
-          title: 'رسم 2D',
-          icon: Icons.architecture_rounded,
-          required: true,
-          complete: byKind('Drawing').isNotEmpty,
-          emptyText: 'لا يوجد رسم 2D معتمد لهذا المكوّن بعد. '
-              'اعتمد اقتراح الكتالوج أو أضف رسمًا جديدًا بمقاساته.',
-          images: byKind('Drawing'),
-          suggestions: suggestionsByKind('Drawing'),
-          suggestionKindLabel: 'رسم 2D',
-          onAdd: () => _addImages(
+        // خانات المكوّن من الخادم: رسم 2D وتصميم تصنيع
+        // مطلوبان وصورة نهائية اختيارية.
+        for (final slot in mList(component['slots'])) ...[
+          const SizedBox(height: 14),
+          _slot(
+            isDark,
             product: product,
             component: component,
-            kind: 'Drawing',
+            slot: slot,
+            suggestions: suggestions
+                .where((s) => mStr(s['kind']) == mStr(slot['kind']))
+                .toList(),
           ),
-          onApprove: (suggestion) => _approveSuggestion(
-            product: product,
-            component: component,
-            suggestion: suggestion,
-            kindLabel: 'رسم 2D',
-          ),
-          product: product,
-          component: component,
-          kind: 'Drawing',
-          slotState: component['drawingSlot'] is Map
-              ? mMap(component['drawingSlot'])
-              : null,
-        ),
-        const SizedBox(height: 14),
-        _slot(
-          isDark,
-          title: 'تصميم تصنيع',
-          icon: Icons.precision_manufacturing_rounded,
-          required: true,
-          complete: byKind('Manufacturing').isNotEmpty,
-          emptyText: 'لا يوجد تصميم تصنيع معتمد لهذا المكوّن بعد. '
-              'اعتمد اقتراح الكتالوج أو أضف تصميمًا جديدًا بملاحظاته.',
-          images: byKind('Manufacturing'),
-          suggestions: suggestionsByKind('Manufacturing'),
-          suggestionKindLabel: 'تصميم تصنيع',
-          onAdd: () => _addImages(
-            product: product,
-            component: component,
-            kind: 'Manufacturing',
-          ),
-          onApprove: (suggestion) => _approveSuggestion(
-            product: product,
-            component: component,
-            suggestion: suggestion,
-            kindLabel: 'تصميم تصنيع',
-          ),
-          product: product,
-          component: component,
-          kind: 'Manufacturing',
-          slotState: component['manufacturingSlot'] is Map
-              ? mMap(component['manufacturingSlot'])
-              : null,
-        ),
-        const SizedBox(height: 14),
-        _slot(
-          isDark,
-          title: 'صورة نهائية',
-          icon: Icons.photo_rounded,
-          required: false,
-          complete: byKind('Final').isNotEmpty,
-          emptyText: 'لا توجد صورة نهائية لهذا المكوّن. '
-              'الصورة النهائية اختيارية.',
-          images: byKind('Final'),
-          suggestions: suggestionsByKind('Final'),
-          suggestionKindLabel: 'صورة نهائية',
-          onAdd: () => _addImages(
-            product: product,
-            component: component,
-            kind: 'Final',
-          ),
-          onApprove: (suggestion) => _approveSuggestion(
-            product: product,
-            component: component,
-            suggestion: suggestion,
-            kindLabel: 'صورة نهائية',
-          ),
-          product: product,
-          component: component,
-          kind: 'Final',
-        ),
+        ],
       ],
     );
   }
 
-  /// خانة معنونة واحدة: عنوانها وحالتها وصورها المعتمدة
-  /// واقتراحات كتالوجها وزر «إضافة صور» واضح لها.
+  IconData _kindIcon(String kind) => switch (kind) {
+    'Model3D' => Icons.view_in_ar_rounded,
+    'Gallery' => Icons.photo_library_rounded,
+    'Drawing' => Icons.architecture_rounded,
+    'Manufacturing' => Icons.precision_manufacturing_rounded,
+    _ => Icons.photo_rounded,
+  };
+
+  /// خانة واحدة من slots[] الخادم: عنوانها وحالتها كما هي
+  /// وصورها واقتراحات كتالوجها وأزرارها بأعلام الخادم
+  /// فقط. Ready «جاهزة» مكتملة، والناقص غياب الصورة.
   Widget _slot(
     bool isDark, {
-    required String title,
-    required IconData icon,
-    required bool required,
-    required bool complete,
-    required String emptyText,
-    required List<Map<String, dynamic>> images,
-    required List<Map<String, dynamic>> suggestions,
-    required String suggestionKindLabel,
-    required VoidCallback onAdd,
-    required void Function(Map<String, dynamic> suggestion)? onApprove,
-    Map<String, dynamic>? product,
+    required Map<String, dynamic> product,
     Map<String, dynamic>? component,
-    String? kind,
-    Map<String, dynamic>? slotState,
+    required Map<String, dynamic> slot,
+    required List<Map<String, dynamic>> suggestions,
   }) {
     final textTheme = Theme.of(context).textTheme;
-    final pendingSuggestions =
-        suggestions.where((s) => !mBool(s['approved'])).toList();
+    final kind = mStr(slot['kind']);
+    final title = mStr(slot['kindLabel'], kind);
+    final required = mBool(slot['required']);
+    final complete = mBool(slot['complete']);
+    final status = mStr(slot['status']);
+    final images = mList(slot['images']);
+    final isGallery = kind == 'Gallery';
+    final pendingSuggestions = suggestions
+        .where((s) => !mBool(s['adopted']))
+        .toList();
+    final slotStateId = slot['slotStateId'];
+    final canEdit = _ready && !_frozen && mBool(slot['canEdit']);
+    final canNotApplicable =
+        _ready && !_frozen && mBool(slot['canNotApplicable']);
+    final canException = _ready && !_frozen && mBool(slot['canException']);
+    // شارة الحالة من الخادم: لا ينطبق/إعفاء بالسبب، أو
+    // جاهزة/معتمدة، أو ناقصة عند الغياب فقط.
+    final (badgeLabel, badgeColor, badgeIcon) = switch ((
+      status,
+      required,
+      complete,
+    )) {
+      ('NotApplicable', _, _) => (
+        'لا ينطبق',
+        AppColors.classicWarning(isDark),
+        Icons.block_rounded,
+      ),
+      ('ExceptionApproved', _, _) => (
+        'إعفاء المدير',
+        AppColors.classicInfo(isDark),
+        Icons.shield_rounded,
+      ),
+      (_, _, true) when isGallery => (
+        '${images.length} صورة في المعرض الإضافي',
+        AppColors.classicSuccess(isDark),
+        Icons.check_circle_rounded,
+      ),
+      (_, _, true) => (
+        mStr(slot['statusLabel'], _statusLabel(status)),
+        AppColors.classicSuccess(isDark),
+        Icons.check_circle_rounded,
+      ),
+      (_, true, _) => (
+        'ناقصة',
+        AppColors.classicError(isDark),
+        Icons.warning_amber_rounded,
+      ),
+      _ => (
+        'غير موجودة — اختيارية',
+        AppColors.classicInfo(isDark),
+        Icons.info_outline_rounded,
+      ),
+    };
+    final emptyText = switch (kind) {
+      'Model3D' =>
+        'لا توجد صورة 3D لهذا البند بعد. تبنَّ '
+            'اقتراحًا من الكتالوج أو ارفع صورة 3D جديدة، '
+            'والجاهزة تكفي لاكتمال المطلوب.',
+      'Gallery' =>
+        'لا صور في المعرض الإضافي لهذا البند. '
+            'المعرض الإضافي اختياري ومتعدد الصور.',
+      'Drawing' =>
+        'لا يوجد رسم 2D بعد. تبنَّ اقتراح '
+            'الكتالوج أو ارفع رسمًا جديدًا بمقاساته.',
+      'Manufacturing' =>
+        'لا يوجد تصميم تصنيع بعد. تبنَّ '
+            'اقتراح الكتالوج أو ارفع تصميمًا جديدًا بملاحظاته.',
+      _ => 'لا توجد صورة نهائية. الصورة النهائية اختيارية.',
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -937,7 +1100,11 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Icon(icon, size: 19, color: AppColors.classicGold(isDark)),
+            Icon(
+              _kindIcon(kind),
+              size: 19,
+              color: AppColors.classicGold(isDark),
+            ),
             Text(
               title,
               style: textTheme.titleSmall?.copyWith(
@@ -954,23 +1121,18 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
               small: true,
             ),
             StatusBadge(
-              label: slotState != null
-                  ? mStr(slotState['stateLabel'], 'معفاة')
-                  : complete
-                      ? 'موجودة ومعتمدة'
-                      : required
-                          ? 'ناقصة'
-                          : 'غير موجودة',
-              color: complete
-                  ? AppColors.classicSuccess(isDark)
-                  : required
-                      ? AppColors.classicError(isDark)
-                      : AppColors.classicInfo(isDark),
-              icon: complete
-                  ? Icons.check_circle_rounded
-                  : Icons.warning_amber_rounded,
+              label: badgeLabel,
+              color: badgeColor,
+              icon: badgeIcon,
               small: true,
             ),
+            if (_frozen)
+              StatusBadge(
+                label: 'مجمدة بعد موافقة العميل',
+                color: AppColors.classicWarning(isDark),
+                icon: Icons.lock_rounded,
+                small: true,
+              ),
           ],
         ),
         const SizedBox(height: 8),
@@ -993,13 +1155,22 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
         else
           _tiles(
             isDark,
-            images.map((image) => _imageTile(isDark, image)).toList(),
+            images
+                .map(
+                  (image) => _imageTile(
+                    isDark,
+                    image,
+                    product: product,
+                    component: component,
+                  ),
+                )
+                .toList(),
           ),
         if (pendingSuggestions.isNotEmpty) ...[
           const SizedBox(height: 10),
           Text(
-            'اقتراحات الكتالوج — $suggestionKindLabel '
-            '(لا تُحتسب مكتملة حتى يعتمدها المهندس)',
+            'اقتراحات الكتالوج — $title '
+            '(لا تُحتسب مكتملة حتى تُتبنى على هذا البند)',
             style: textTheme.bodyMedium?.copyWith(
               color: AppColors.classicText2(isDark),
               fontWeight: FontWeight.w800,
@@ -1010,24 +1181,24 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
           _tiles(
             isDark,
             pendingSuggestions
-                .map((suggestion) => _suggestionTile(
-                      isDark,
-                      suggestion,
-                      suggestionKindLabel,
-                      onApprove,
-                      product: product,
-                      component: component,
-                      slotKind: kind,
-                    ))
+                .map(
+                  (suggestion) => _suggestionTile(
+                    isDark,
+                    suggestion,
+                    title,
+                    product: product,
+                    component: component,
+                    slotKind: kind,
+                  ),
+                )
                 .toList(),
           ),
         ],
-        if (slotState != null) ...[
+        if (slotStateId != null) ...[
           const SizedBox(height: 8),
           Text(
-            '${mStr(slotState['stateLabel'])}: '
-            '${mStr(slotState['reason'])}'
-            '${mStr(slotState['createdBy']).isEmpty ? '' : ' · ${mStr(slotState['createdBy'])}'}',
+            '${mStr(slot['statusLabel'], _statusLabel(status))}: '
+            '${mStr(slot['reason'])}',
             style: textTheme.bodyMedium?.copyWith(
               color: AppColors.classicWarning(isDark),
               fontWeight: FontWeight.w700,
@@ -1035,28 +1206,30 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
             ),
           ),
         ],
-        if (_canAdd) ...[
+        // أزرار الخانة بأعلام الخادم فقط؛ التجميد أو عدم
+        // التفعيل يخفيها كلها فلا أزرار ميتة.
+        if (canEdit || canNotApplicable || canException) ...[
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              SizedBox(
-                width: 190,
-                child: MActionButton(
-                  label: images.isEmpty ? 'رفع صورة' : 'استبدال الصورة',
-                  icon: Icons.add_a_photo_rounded,
-                  color: AppColors.classicGold(isDark),
-                  busy: _busy,
-                  onTap: () => _addImages(
-                    product: product,
-                    component: component,
-                    kind: kind,
-                    replace: images.isNotEmpty,
+              if (canEdit && (isGallery || images.isEmpty))
+                SizedBox(
+                  width: 210,
+                  child: MActionButton(
+                    label: isGallery ? 'إضافة صورة للمعرض الإضافي' : 'رفع صورة',
+                    icon: Icons.add_a_photo_rounded,
+                    color: AppColors.classicGold(isDark),
+                    busy: _busy,
+                    onTap: () => _addImages(
+                      product: product,
+                      component: component,
+                      kind: kind,
+                    ),
                   ),
                 ),
-              ),
-              if (required && product != null && kind != null) ...[
+              if (canNotApplicable && status != 'NotApplicable')
                 SizedBox(
                   width: 190,
                   child: MActionButton(
@@ -1072,39 +1245,42 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
                     ),
                   ),
                 ),
-                if (_canExempt)
-                  SizedBox(
-                    width: 190,
-                    child: MActionButton(
-                      label: 'إعفاء المدير',
-                      icon: Icons.verified_user_rounded,
-                      color: AppColors.classicInfo(isDark),
-                      busy: _busy,
-                      onTap: () => _slotState(
-                        product: product,
-                        component: component,
-                        kind: kind,
-                        state: 'ManagerExempt',
+              if (canException && status != 'ExceptionApproved')
+                SizedBox(
+                  width: 190,
+                  child: MActionButton(
+                    label: 'إعفاء المدير',
+                    icon: Icons.verified_user_rounded,
+                    color: AppColors.classicInfo(isDark),
+                    busy: _busy,
+                    onTap: () => _slotState(
+                      product: product,
+                      component: component,
+                      kind: kind,
+                      state: 'ExceptionApproved',
+                    ),
+                  ),
+                ),
+              // إلغاء الحالة: الإعفاء للمديرين (canException)
+              // و«لا ينطبق» لمن يحرر الخانة (canEdit).
+              if (slotStateId != null &&
+                  ((status == 'ExceptionApproved' && canException) ||
+                      (status == 'NotApplicable' && canEdit)))
+                SizedBox(
+                  width: 190,
+                  child: MActionButton(
+                    label: 'إلغاء الحالة',
+                    icon: Icons.undo_rounded,
+                    color: AppColors.classicError(isDark),
+                    busy: _busy,
+                    onTap: () => _run(
+                      () => _service.clearGallerySlotState(
+                        widget.invoiceId,
+                        mInt(slotStateId),
                       ),
                     ),
                   ),
-                if (slotState != null)
-                  SizedBox(
-                    width: 190,
-                    child: MActionButton(
-                      label: 'إلغاء الحالة',
-                      icon: Icons.undo_rounded,
-                      color: AppColors.classicError(isDark),
-                      busy: _busy,
-                      onTap: () => _run(
-                        () => _service.clearGallerySlotState(
-                          widget.invoiceId,
-                          mInt(slotState['slotStateId']),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+                ),
             ],
           ),
         ],
@@ -1131,14 +1307,24 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
     );
   }
 
-  Widget _imageTile(bool isDark, Map<String, dynamic> image) {
+  Widget _imageTile(
+    bool isDark,
+    Map<String, dynamic> image, {
+    required Map<String, dynamic> product,
+    Map<String, dynamic>? component,
+  }) {
     final textTheme = Theme.of(context).textTheme;
     final url = JobOrderModuleService.imageUrl(image['url']);
+    final status = mStr(image['status']);
     final sourceLabel = switch (mStr(image['source'])) {
-      'catalog' => 'اقتراح كتالوج معتمد',
-      'componentCatalog' => 'اقتراح كتالوج مكوّن معتمد',
+      'catalog' => 'متبناة من كتالوج المنتج',
+      'componentCatalog' => 'متبناة من كتالوج المكوّن',
       _ => 'مرفوعة للمعرض',
     };
+    final canEdit = _ready && !_frozen && mBool(image['canEdit']);
+    // اعتماد الصورة للمديرين/الأدمن فقط بعلم الخادم،
+    // ولا يظهر للمهندس؛ الجاهزة مكتملة بلا اعتماد.
+    final canApprove = _ready && !_frozen && mBool(image['canApprove']);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1169,21 +1355,44 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
               small: true,
             ),
             StatusBadge(
-              label: image['approved'] == false
-                  ? 'بانتظار اعتماد المهندس'
-                  : sourceLabel,
-              color: image['approved'] == false
-                  ? AppColors.classicWarning(isDark)
-                  : AppColors.classicSuccess(isDark),
-              icon: Icons.verified_rounded,
+              label: mStr(image['statusLabel'], _statusLabel(status)),
+              color: status == 'Approved'
+                  ? AppColors.classicSuccess(isDark)
+                  : AppColors.classicInfo(isDark),
+              icon: status == 'Approved'
+                  ? Icons.verified_rounded
+                  : Icons.check_circle_rounded,
               small: true,
             ),
+            StatusBadge(
+              label: sourceLabel,
+              color: AppColors.classicText2(isDark),
+              small: true,
+            ),
+            if (_frozen || mBool(image['frozen']))
+              StatusBadge(
+                label: 'مجمدة',
+                color: AppColors.classicWarning(isDark),
+                icon: Icons.lock_rounded,
+                small: true,
+              ),
           ],
         ),
+        // المقاسات والملاحظات منفصلتان كما يرجعان من الخادم.
         if (mStr(image['dimensions']).isNotEmpty)
           _tileLine(isDark, 'المقاسات', mStr(image['dimensions'])),
         if (mStr(image['note']).isNotEmpty)
           _tileLine(isDark, 'ملاحظات', mStr(image['note'])),
+        if (mStr(image['uploadedBy']).isNotEmpty)
+          _tileLine(
+            isDark,
+            'أضافها',
+            [
+              mStr(image['uploadedBy']),
+              if (mStr(image['uploadedAt']).isNotEmpty)
+                mDateTimeText(image['uploadedAt']),
+            ].join(' · '),
+          ),
         if (mStr(image['approvedBy']).isNotEmpty)
           _tileLine(
             isDark,
@@ -1194,7 +1403,7 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
                 mDateTimeText(image['approvedAt']),
             ].join(' · '),
           ),
-        if (_canEdit && image['approved'] == false) ...[
+        if (canApprove) ...[
           const SizedBox(height: 6),
           MActionButton(
             label: 'اعتماد الصورة',
@@ -1209,7 +1418,24 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
             ),
           ),
         ],
-        if (_canEdit) ...[
+        if (canEdit) ...[
+          const SizedBox(height: 6),
+          MActionButton(
+            // استبدال هذه الصورة بعينها؛ المعرض الإضافي
+            // بمعرفها حتى لا تُستبدل صورة أخرى منه.
+            label: 'استبدال هذه الصورة',
+            icon: Icons.find_replace_rounded,
+            color: AppColors.classicGold(isDark),
+            busy: _busy,
+            onTap: () => _addImages(
+              product: product,
+              component: component,
+              kind: mStr(image['kind']),
+              replaceGalleryImageId: mStr(image['kind']) == 'Gallery'
+                  ? mInt(image['galleryImageId'])
+                  : null,
+            ),
+          ),
           const SizedBox(height: 6),
           MActionButton(
             label: 'حذف من المعرض',
@@ -1234,13 +1460,13 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
   Widget _suggestionTile(
     bool isDark,
     Map<String, dynamic> suggestion,
-    String kindLabel,
-    void Function(Map<String, dynamic> suggestion)? onApprove, {
-    Map<String, dynamic>? product,
+    String kindLabel, {
+    required Map<String, dynamic> product,
     Map<String, dynamic>? component,
     String? slotKind,
   }) {
     final url = JobOrderModuleService.imageUrl(suggestion['url']);
+    final canAdopt = _ready && !_frozen && mBool(suggestion['canAdopt']);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1252,10 +1478,10 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
           onTap: url.isEmpty
               ? null
               : () => _openViewer('اقتراح كتالوج — $kindLabel', {
-                    'kindLabel': kindLabel,
-                    'url': url,
-                    'note': suggestion['note'],
-                  }),
+                  'kindLabel': kindLabel,
+                  'url': url,
+                  'note': suggestion['note'],
+                }),
         ),
         const SizedBox(height: 6),
         Wrap(
@@ -1283,30 +1509,36 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
         ),
         if (mStr(suggestion['note']).isNotEmpty)
           _tileLine(isDark, 'ملاحظة الكتالوج', mStr(suggestion['note'])),
-        if (_canEdit && onApprove != null) ...[
+        if (canAdopt) ...[
           const SizedBox(height: 6),
           MActionButton(
-            label: slotKind == 'ThreeD'
-                ? 'استخدام كـ3D'
-                : 'اعتماد الاقتراح',
-            icon: Icons.verified_rounded,
+            label: slotKind == 'Model3D' ? 'تبنّي كصورة 3D' : 'تبنّي الاقتراح',
+            icon: Icons.photo_library_rounded,
             color: AppColors.classicSuccess(isDark),
             busy: _busy,
-            onTap: () => onApprove(suggestion),
+            onTap: () => _adoptSuggestion(
+              product: product,
+              component: component,
+              suggestion: suggestion,
+              kindLabel: kindLabel,
+              kind: slotKind,
+            ),
           ),
-          if (product != null && slotKind != 'Final') ...[
+          // اقتراح منتج يمكن تبنّيه أيضًا في المعرض
+          // الإضافي الاختياري بدل خانة 3D.
+          if (component == null && slotKind == 'Model3D') ...[
             const SizedBox(height: 6),
             MActionButton(
-              label: 'إضافة للمعرض',
+              label: 'تبنّي في المعرض الإضافي',
               icon: Icons.photo_library_rounded,
               color: AppColors.classicInfo(isDark),
               busy: _busy,
-              onTap: () => _approveSuggestion(
+              onTap: () => _adoptSuggestion(
                 product: product,
                 component: component,
                 suggestion: suggestion,
-                kindLabel: 'صورة نهائية',
-                kind: 'Final',
+                kindLabel: 'معرض إضافي',
+                kind: 'Gallery',
               ),
             ),
           ],
@@ -1320,10 +1552,8 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
       padding: const EdgeInsets.only(top: 4),
       child: Text(
         '$label: $value',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppColors.classicText2(isDark),
-              height: 1.55,
-            ),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: AppColors.classicText2(isDark), height: 1.55),
       ),
     );
   }
@@ -1342,37 +1572,13 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
         width: double.infinity,
         color: AppColors.classicInner(isDark),
         child: url.isEmpty
-            ? Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.image_not_supported_rounded,
-                    color: AppColors.classicHint(isDark),
-                    size: 30,
-                  ),
-                  const SizedBox(height: 6),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(
-                      'لا توجد صورة — $label',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.classicHint(isDark),
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                  ),
-                ],
-              )
-            : Image.network(
-                url,
-                fit: BoxFit.cover,
-                headers: JobOrderModuleService.imageHeaders,
-                errorBuilder: (_, __, ___) => Column(
+            ? FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
-                      Icons.broken_image_rounded,
+                      Icons.image_not_supported_rounded,
                       color: AppColors.classicHint(isDark),
                       size: 30,
                     ),
@@ -1380,15 +1586,46 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       child: Text(
-                        'تعذر تحميل الصورة — $label',
+                        'لا توجد صورة — $label',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: AppColors.classicHint(isDark),
-                              fontWeight: FontWeight.w700,
-                            ),
+                          color: AppColors.classicHint(isDark),
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
+                ),
+              )
+            : Image.network(
+                url,
+                fit: BoxFit.cover,
+                headers: JobOrderModuleService.imageHeaders,
+                errorBuilder: (_, __, ___) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.broken_image_rounded,
+                        color: AppColors.classicHint(isDark),
+                        size: 30,
+                      ),
+                      const SizedBox(height: 6),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(
+                          'تعذر تحميل الصورة — $label',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: AppColors.classicHint(isDark),
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
       ),
@@ -1403,6 +1640,7 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
 }
 
 class _AddChoice {
+  final int detailId;
   final int productId;
   final int? componentId;
   final String kind;
@@ -1411,6 +1649,7 @@ class _AddChoice {
   final ImageSource source;
 
   const _AddChoice({
+    required this.detailId,
     required this.productId,
     required this.componentId,
     required this.kind,
@@ -1420,17 +1659,18 @@ class _AddChoice {
   });
 }
 
-/// حوار «إضافة صور»: منتج أو مكوّن، نوع معنون مسموح لهدفه
-/// فقط، مقاسات وملاحظات، ومصدر الصورة كاميرا أو معرض.
+/// حوار «إضافة صور»: بند بعينه أو مكوّنه، نوع معنون من
+/// خانات الخادم لهدفه فقط (لا عينة هنا)، مقاسات وملاحظات
+/// منفصلتان، ومصدر الصورة كاميرا أو معرض.
 class _AddImageDialog extends StatefulWidget {
   final List<Map<String, dynamic>> products;
-  final int? initialProductId;
+  final int? initialDetailId;
   final int? initialComponentId;
   final String? initialKind;
 
   const _AddImageDialog({
     required this.products,
-    this.initialProductId,
+    this.initialDetailId,
     this.initialComponentId,
     this.initialKind,
   });
@@ -1442,37 +1682,57 @@ class _AddImageDialog extends StatefulWidget {
 class _AddImageDialogState extends State<_AddImageDialog> {
   final TextEditingController _noteController = TextEditingController();
   final TextEditingController _dimensionsController = TextEditingController();
-  int? _productId;
+  int? _detailId;
   int? _componentId;
-  String _kind = 'ThreeD';
+  String _kind = 'Model3D';
   ImageSource _source = ImageSource.gallery;
 
   static const Map<String, String> _kindLabels = {
-    'Sample': 'عينة',
-    'ThreeD': 'صورة 3D',
+    'Model3D': 'صورة 3D',
+    'Gallery': 'معرض إضافي',
     'Drawing': 'رسم 2D',
     'Manufacturing': 'تصميم تصنيع',
     'Final': 'صورة نهائية',
   };
 
-  List<String> get _kinds => _componentId == null
-      ? const ['ThreeD', 'Sample', 'Final']
-      : const ['Drawing', 'Manufacturing', 'Final'];
-
   Map<String, dynamic>? get _product {
     for (final product in widget.products) {
-      if (mInt(product['productId']) == _productId) return product;
+      if (mInt(product['detailId']) == _detailId) return product;
     }
     return null;
+  }
+
+  Map<String, dynamic>? get _component {
+    final product = _product;
+    if (product == null || _componentId == null) return null;
+    for (final component in mList(product['components'])) {
+      if (mInt(component['componentId']) == _componentId) {
+        return component;
+      }
+    }
+    return null;
+  }
+
+  /// الأنواع المسموحة من خانات الخادم للهدف المختار نفسه،
+  /// فلا عينة ولا نوع على هدف لا يقبله.
+  List<String> get _kinds {
+    final slots = _component != null
+        ? mList(_component!['slots'])
+        : _product == null
+        ? const <Map<String, dynamic>>[]
+        : mList(_product!['slots']);
+    final kinds = slots.map((slot) => mStr(slot['kind'])).toList();
+    return kinds.isEmpty ? const ['Model3D'] : kinds;
   }
 
   @override
   void initState() {
     super.initState();
-    _productId = widget.initialProductId ??
+    _detailId =
+        widget.initialDetailId ??
         (widget.products.isEmpty
             ? null
-            : mInt(widget.products.first['productId']));
+            : mInt(widget.products.first['detailId']));
     _componentId = widget.initialComponentId;
     final initialKind = widget.initialKind;
     if (initialKind != null && _kinds.contains(initialKind)) {
@@ -1516,19 +1776,20 @@ class _AddImageDialogState extends State<_AddImageDialog> {
           label: 'اختيار الصورة ورفعها',
           icon: Icons.upload_rounded,
           filled: true,
-          onPressed: _productId == null
+          onPressed: _detailId == null || _product == null
               ? null
               : () => Navigator.pop(
-                    context,
-                    _AddChoice(
-                      productId: _productId!,
-                      componentId: _componentId,
-                      kind: _kind,
-                      note: _noteController.text.trim(),
-                      dimensions: _dimensionsController.text.trim(),
-                      source: _source,
-                    ),
+                  context,
+                  _AddChoice(
+                    detailId: _detailId!,
+                    productId: mInt(_product!['productId']),
+                    componentId: _componentId,
+                    kind: _kind,
+                    note: _noteController.text.trim(),
+                    dimensions: _dimensionsController.text.trim(),
+                    source: _source,
                   ),
+                ),
         ),
       ],
       child: SingleChildScrollView(
@@ -1536,9 +1797,11 @@ class _AddImageDialogState extends State<_AddImageDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'لكل منتج صورة 3D واحدة مطلوبة، ولكل مكوّن رسم 2D '
-              'وتصميم تصنيع مطلوبان. العينة والصورة النهائية '
-              'اختياريتان، ولا توجد خانة مرجع إضافي.',
+              'لكل بند صورة 3D مطلوبة ومعرض إضافي اختياري '
+              'متعدد، ولكل مكوّن رسم 2D وتصميم تصنيع '
+              'مطلوبان وصورة نهائية اختيارية، والمنتج بلا '
+              'مكونات خاناته على المنتج نفسه. لا خانة عينة '
+              'هنا؛ العينة على أمر التنفيذ.',
               style: textTheme.bodyMedium?.copyWith(
                 color: AppColors.classicText2(isDark),
                 height: 1.6,
@@ -1547,20 +1810,22 @@ class _AddImageDialogState extends State<_AddImageDialog> {
             const SizedBox(height: 14),
             _dropdown<int>(
               isDark,
-              label: 'المنتج',
-              value: _productId,
+              label: 'البند',
+              value: _detailId,
               items: [
                 for (final product in widget.products)
                   DropdownMenuItem<int>(
-                    value: mInt(product['productId']),
+                    value: mInt(product['detailId']),
                     child: Text(
                       '${mStr(product['name'], 'منتج')} '
-                      '(كود ${mStr(product['code'])})',
+                      '(كود ${mStr(product['code'])} · '
+                      'كمية ${mStr(product['quantityText'])} · '
+                      'بند ${mInt(product['detailId'])})',
                     ),
                   ),
               ],
               onChanged: (value) => setState(() {
-                _productId = value;
+                _detailId = value;
                 _componentId = null;
                 if (!_kinds.contains(_kind)) _kind = _kinds.first;
               }),
@@ -1568,19 +1833,17 @@ class _AddImageDialogState extends State<_AddImageDialog> {
             const SizedBox(height: 12),
             _dropdown<int>(
               isDark,
-              label: 'الصورة لمنتج أم مكوّن؟',
+              label: 'الصورة للبند أم لمكوّن؟',
               value: _componentId ?? 0,
               items: [
                 const DropdownMenuItem<int>(
                   value: 0,
-                  child: Text('المنتج نفسه'),
+                  child: Text('البند نفسه'),
                 ),
                 for (final component in components)
                   DropdownMenuItem<int>(
                     value: mInt(component['componentId']),
-                    child: Text(
-                      'مكوّن: ${mStr(component['name'], 'مكوّن')}',
-                    ),
+                    child: Text('مكوّن: ${mStr(component['name'], 'مكوّن')}'),
                   ),
               ],
               onChanged: (value) =>
@@ -1611,7 +1874,7 @@ class _AddImageDialogState extends State<_AddImageDialog> {
             MTextField(
               label: 'ملاحظات',
               controller: _noteController,
-              hint: 'ملاحظة للتصنيع أو الاعتماد',
+              hint: 'ملاحظة للتصنيع',
               maxLines: 3,
             ),
             const SizedBox(height: 14),
@@ -1675,8 +1938,10 @@ class _AddImageDialogState extends State<_AddImageDialog> {
           decoration: InputDecoration(
             filled: true,
             fillColor: AppColors.classicInner(isDark),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 12,
+            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.sm),
               borderSide: BorderSide.none,
@@ -1688,18 +1953,19 @@ class _AddImageDialogState extends State<_AddImageDialog> {
   }
 }
 
-/// حوار اعتماد اقتراح كتالوج بمقاسات وملاحظات اختيارية.
-class _ApproveDialog extends StatefulWidget {
+/// حوار تبنّي اقتراح كتالوج بمقاسات وملاحظات اختيارية
+/// منفصلتين؛ المتبناة «جاهزة» وتكفي لاكتمال المطلوب.
+class _AdoptDialog extends StatefulWidget {
   final String title;
   final String subtitle;
 
-  const _ApproveDialog({required this.title, required this.subtitle});
+  const _AdoptDialog({required this.title, required this.subtitle});
 
   @override
-  State<_ApproveDialog> createState() => _ApproveDialogState();
+  State<_AdoptDialog> createState() => _AdoptDialogState();
 }
 
-class _ApproveDialogState extends State<_ApproveDialog> {
+class _AdoptDialogState extends State<_AdoptDialog> {
   final TextEditingController _noteController = TextEditingController();
   final TextEditingController _dimensionsController = TextEditingController();
 
@@ -1723,13 +1989,13 @@ class _ApproveDialogState extends State<_ApproveDialog> {
           onPressed: () => Navigator.pop(context),
         ),
         IdentityDialogAction(
-          label: 'اعتماد الاقتراح',
+          label: 'تبنّي الاقتراح',
           icon: Icons.verified_rounded,
           filled: true,
-          onPressed: () => Navigator.pop(
-            context,
-            (_noteController.text.trim(), _dimensionsController.text.trim()),
-          ),
+          onPressed: () => Navigator.pop(context, (
+            _noteController.text.trim(),
+            _dimensionsController.text.trim(),
+          )),
         ),
       ],
       child: SingleChildScrollView(
@@ -1737,13 +2003,14 @@ class _ApproveDialogState extends State<_ApproveDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'صورة الكتالوج اقتراح فقط حتى هذا الاعتماد؛ '
-              'بعده تُحتسب معتمدة على هذا الجوب أوردر بعينه، '
-              'ولا تتغير صورة الكتالوج الأصلية.',
+              'صورة الكتالوج اقتراح فقط حتى هذا التبنّي؛ '
+              'بعده تُنسخ جاهزة على هذا البند بعينه وتكفي '
+              'لاكتمال المطلوب، ولا تتغير صورة الكتالوج '
+              'الأصلية. اعتماد المدير مستوى أعلى لا شرط.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.classicText2(isDark),
-                    height: 1.6,
-                  ),
+                color: AppColors.classicText2(isDark),
+                height: 1.6,
+              ),
             ),
             const SizedBox(height: 14),
             MTextField(
@@ -1753,7 +2020,7 @@ class _ApproveDialogState extends State<_ApproveDialog> {
             ),
             const SizedBox(height: 12),
             MTextField(
-              label: 'ملاحظات الاعتماد',
+              label: 'ملاحظات',
               controller: _noteController,
               maxLines: 3,
             ),
@@ -1819,8 +2086,18 @@ class _GalleryImageViewer extends StatelessWidget {
                   accent: AppColors.classicGold(isDark),
                 ),
                 const SizedBox(height: 8),
-                mInfoLine(context, isDark, 'المقاسات',
-                    mStr(image['dimensions'])),
+                mInfoLine(
+                  context,
+                  isDark,
+                  'الحالة',
+                  mStr(image['statusLabel']),
+                ),
+                mInfoLine(
+                  context,
+                  isDark,
+                  'المقاسات',
+                  mStr(image['dimensions']),
+                ),
                 mInfoLine(context, isDark, 'ملاحظات', mStr(image['note'])),
                 mInfoLine(
                   context,
@@ -1837,8 +2114,10 @@ class _GalleryImageViewer extends StatelessWidget {
                   isDark,
                   'أضافها',
                   [
-                    mStr(image['createdBy']),
-                    if (mStr(image['createdAt']).isNotEmpty)
+                    mStr(image['uploadedBy'], mStr(image['createdBy'])),
+                    if (mStr(image['uploadedAt']).isNotEmpty)
+                      mDateTimeText(image['uploadedAt'])
+                    else if (mStr(image['createdAt']).isNotEmpty)
                       mDateTimeText(image['createdAt']),
                   ].where((s) => s.isNotEmpty).join(' · '),
                 ),

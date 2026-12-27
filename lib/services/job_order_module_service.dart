@@ -85,8 +85,7 @@ class JobOrderModuleService {
     }
     if (executionAssignReason != null &&
         executionAssignReason.trim().isNotEmpty) {
-      request.fields['executionAssignReason'] =
-          executionAssignReason.trim();
+      request.fields['executionAssignReason'] = executionAssignReason.trim();
     }
     if (sampleImagePath != null && sampleImagePath.isNotEmpty) {
       request.files.add(
@@ -345,11 +344,20 @@ class JobOrderModuleService {
     return data;
   }
 
-
   // ═══ معرض صور الجوب أوردر (بند بيومى 5) ═══
+  // مصدر الصور الواحد جداول الويب: الخانة بند فاتورة بعينه
+  // (detailId) + مكوّن + نوع، وproducts[] لكل بند على حدة
+  // ولا تُدمج بنود المنتج الواحد. الأنواع للكتابة Model3D و
+  // Gallery وDrawing وManufacturing وFinal فقط، ولا عينة
+  // هنا. Ready «جاهزة» تكفي لاكتمال المطلوب وApproved
+  // «معتمدة» اعتماد مدير أعلى لا شرط، وNotApplicable
+  // «لا ينطبق» وExceptionApproved «إعفاء المدير» تكملان
+  // المطلوب بالسبب. بعد موافقة العميل الصور مجمدة (frozen).
+  // كل كتابة ترسل detailId من البند المعروض دائمًا.
 
-  /// معرض فاتورة: منتجاتها ومكوناتها بصورها المعنونة
-  /// واقتراحات الكتالوج وعدّ الناقص وصلاحية التحرير من الخادم.
+  /// معرض فاتورة: بنودها ومكوناتها بخاناتها وصورها المعنونة
+  /// واقتراحات الكتالوج وعدّ الناقص وأعلام الصلاحيات
+  /// والتجميد وحالة التفعيل من الخادم كما هي.
   Future<Map<String, dynamic>> getGallery(int invoiceId) async {
     final res = await _api.get(
       '$_base/gallery/invoice/$invoiceId',
@@ -362,17 +370,20 @@ class JobOrderModuleService {
         : data;
   }
 
-  /// رفع صورة معنونة لمنتج أو مكوّن بمقاساتها وملاحظاتها.
-  /// الخادم يفرض نوع الصورة لهدفها وصلاحية المهندس.
+  /// رفع صورة معنونة لبند بعينه (منتج أو مكوّنه) بمقاساتها
+  /// وملاحظاتها منفصلين. استبدال صورة معرض إضافي بعينها
+  /// بـ[replaceGalleryImageId]، وإضافة جديدة بدونه. الخادم
+  /// يفرض نوع الصورة لهدفها وصلاحية الخانة والتجميد.
   Future<Map<String, dynamic>> addGalleryImage(
     int invoiceId, {
+    required int detailId,
     required int productId,
     int? componentId,
     required String kind,
     required String filePath,
     String? note,
     String? dimensions,
-    bool replace = false,
+    int? replaceGalleryImageId,
   }) async {
     final request = http.MultipartRequest(
       'POST',
@@ -382,10 +393,13 @@ class JobOrderModuleService {
     if (token != null && token.isNotEmpty) {
       request.headers['Authorization'] = 'Bearer $token';
     }
+    request.fields['detailId'] = '$detailId';
     request.fields['productId'] = '$productId';
     if (componentId != null) request.fields['componentId'] = '$componentId';
     request.fields['kind'] = kind;
-    if (replace) request.fields['replace'] = 'true';
+    if (replaceGalleryImageId != null) {
+      request.fields['replaceGalleryImageId'] = '$replaceGalleryImageId';
+    }
     if (note != null && note.trim().isNotEmpty) {
       request.fields['note'] = note.trim();
     }
@@ -403,10 +417,13 @@ class JobOrderModuleService {
     return data;
   }
 
-  /// اعتماد المهندس اقتراح كتالوج على هذا الجوب أوردر:
-  /// صورة منتج تصبح 3D المعتمدة، وصورة مكوّن تصبح نوعها.
-  Future<Map<String, dynamic>> approveCatalogImage(
+  /// تبنّي اقتراح كتالوج على بند بعينه في هذا الجوب أوردر:
+  /// تُنسخ الصورة لصف خاص بالفاتورة «جاهزة» ولا يمس
+  /// الكتالوج الأصلي. استبدال صورة معرض إضافي بعينها
+  /// بـ[replaceGalleryImageId].
+  Future<Map<String, dynamic>> adoptCatalogImage(
     int invoiceId, {
+    required int detailId,
     required int productId,
     int? componentId,
     int? catalogImageId,
@@ -414,11 +431,12 @@ class JobOrderModuleService {
     String? note,
     String? dimensions,
     String? kind,
-    bool replace = false,
+    int? replaceGalleryImageId,
   }) async {
     final res = await _api.post(
       '$_base/gallery/invoice/$invoiceId/approve-catalog',
       body: {
+        'detailId': detailId,
         'productId': productId,
         'componentId': componentId,
         'catalogImageId': catalogImageId,
@@ -426,29 +444,33 @@ class JobOrderModuleService {
         'note': note?.trim(),
         'dimensions': dimensions?.trim(),
         'kind': kind,
-        'replace': replace,
+        'replaceGalleryImageId': replaceGalleryImageId,
       },
     );
-    final data = _map(_api.decode(res), 'اعتماد اقتراح الكتالوج');
+    final data = _map(_api.decode(res), 'تبنّي اقتراح الكتالوج');
     await _invalidate();
     return data;
   }
 
-  /// اعتماد كل مقترحات الكتالوج للأمر أو لمنتج واحد.
-  Future<Map<String, dynamic>> approveAllCatalog(
+  /// تبنّي كل مقترحات الكتالوج للأمر كله أو لبند واحد
+  /// بعينه ([detailId]). الرد فيه adoptedCount و
+  /// skippedCount للعرض على المستخدم.
+  Future<Map<String, dynamic>> adoptAllCatalog(
     int invoiceId, {
+    int? detailId,
     int? productId,
   }) async {
     final res = await _api.post(
       '$_base/gallery/invoice/$invoiceId/approve-all-catalog',
-      body: {'productId': productId},
+      body: {'detailId': detailId, 'productId': productId},
     );
-    final data = _map(_api.decode(res), 'اعتماد مقترحات الكتالوج');
+    final data = _map(_api.decode(res), 'تبنّي مقترحات الكتالوج');
     await _invalidate();
     return data;
   }
 
-  /// «اعتماد الصورة» المرفوعة المنتظرة اعتماد المهندس.
+  /// «اعتماد الصورة» الجاهزة: لمدير المصنع أو مدير
+  /// الإنتاج أو الأدمن فقط، والخادم يفرض ذلك والتجميد.
   Future<Map<String, dynamic>> approveGalleryImage(
     int invoiceId,
     int galleryImageId,
@@ -461,9 +483,12 @@ class JobOrderModuleService {
     return data;
   }
 
-  /// «لا ينطبق»/«إعفاء المدير» لخانة مطلوبة بسبب إلزامي.
+  /// «لا ينطبق» (NotApplicable)/«إعفاء المدير»
+  /// (ExceptionApproved) لخانة مطلوبة في بند بعينه بسبب
+  /// إلزامي. الإعفاء للمديرين/الأدمن فقط على الخادم.
   Future<Map<String, dynamic>> setGallerySlotState(
     int invoiceId, {
+    required int detailId,
     required int productId,
     int? componentId,
     required String kind,
@@ -473,6 +498,7 @@ class JobOrderModuleService {
     final res = await _api.post(
       '$_base/gallery/invoice/$invoiceId/slot-state',
       body: {
+        'detailId': detailId,
         'productId': productId,
         'componentId': componentId,
         'kind': kind,
@@ -498,7 +524,8 @@ class JobOrderModuleService {
     return data;
   }
 
-  /// حذف صورة من المعرض (صف الاعتماد/الرفع فقط، لا الكتالوج).
+  /// حذف صورة من المعرض: تصبح مستبدلة بحدث مسجل، وصور
+  /// الكتالوج الأصلية لا تُمس.
   Future<Map<String, dynamic>> deleteGalleryImage(
     int invoiceId,
     int galleryImageId,
@@ -518,13 +545,40 @@ class JobOrderModuleService {
     return '$baseUrl/api/job-order/gallery/images/$id/content';
   }
 
-  /// رابط صورة 3D المعتمدة إن وُجدت (مرفوعة أو كتالوج معتمد)،
-  /// وإلا فارغ فتبقى صورة الكتالوج اقتراحًا معنونًا.
-  static String approvedThreeDUrl(dynamic approved) {
-    if (approved is! Map) return '';
-    final catalogId = approved['catalogImageId'];
+  /// رابط صورة 3D الحية للبند (model3D: جاهزة Ready أو
+  /// معتمدة Approved) إن وُجدت، وإلا فارغ فتبقى صورة
+  /// الكتالوج اقتراحًا معنونًا لا تُحتسب. المحتوى المرفوع
+  /// أولًا، ثم صورة الكتالوج المتبناة، ثم مسار الويب.
+  static String model3DUrl(dynamic model3D) {
+    if (model3D is! Map) return '';
+    final url = (model3D['url'] ?? '').toString().trim();
+    if (url.isNotEmpty) return imageUrl(url);
+    if (model3D['hasContent'] == true) {
+      return galleryImageUrl(model3D['galleryImageId']);
+    }
+    final catalogId = model3D['catalogImageId'];
     if (catalogId != null) return productImageUrl(catalogId);
-    return galleryImageUrl(approved['galleryImageId']);
+    final sourcePath = (model3D['sourcePath'] ?? '').toString().trim();
+    if (sourcePath.isNotEmpty) return imageUrl(sourcePath);
+    return galleryImageUrl(model3D['galleryImageId']);
+  }
+
+  /// توافق خلفي لاسم الرابط القديم.
+  static String approvedThreeDUrl(dynamic approved) => model3DUrl(approved);
+
+  /// تسمية حالة صورة 3D الحية عربيًا كما يرسلها الخادم:
+  /// Ready «جاهزة» وتكفي، Approved «معتمدة». الغياب ناقص.
+  static String model3DStatusLabel(dynamic model3D) {
+    if (model3D is! Map) return 'ناقصة';
+    final label = (model3D['statusLabel'] ?? '').toString().trim();
+    if (label.isNotEmpty) return label;
+    return switch ((model3D['status'] ?? '').toString()) {
+      'Ready' => 'جاهزة',
+      'Approved' => 'معتمدة',
+      'NotApplicable' => 'لا ينطبق',
+      'ExceptionApproved' => 'إعفاء المدير',
+      _ => 'ناقصة',
+    };
   }
 
   /// رابط صورة من مسار مخزن أو معرف صورة منتج.

@@ -419,11 +419,24 @@ class _JobOrderReviewScreenState extends State<JobOrderReviewScreen> {
                   ? null
                   : () => _addEntry('Finish', bodyRequired: false),
             ),
+            if (mBool(mMap(_data['gallerySummary'])['frozen']))
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'الصور مجمدة بعد موافقة العميل.',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppColors.classicWarning(isDark),
+                        fontWeight: FontWeight.w700,
+                        height: 1.6,
+                      ),
+                ),
+              ),
             if (mInt(mMap(_data['gallerySummary'])['missingCount']) > 0)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                  'إنهاء المراجعة بعد اكتمال الصور المطلوبة. الناقص: '
+                  'إنهاء المراجعة بعد اكتمال الصور المطلوبة '
+                  '(الجاهزة تكفي). الناقص: '
                   '${mStr(mMap(_data['gallerySummary'])['missingText'])}',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: AppColors.classicWarning(isDark),
