@@ -46,6 +46,7 @@ import '../../screens/hr/off_payroll_screen.dart';
 import '../../screens/hr/hr_dashboard_screen.dart';
 import '../../screens/my_schedule_screen.dart';
 import '../../screens/notifications_screen.dart';
+import '../../screens/payments_screen.dart';
 import '../../screens/opportunities_screen.dart';
 import '../../screens/opportunity_details_screen.dart';
 import '../../screens/permissions_list_screen.dart';
@@ -246,6 +247,9 @@ class NotificationNavigator {
         return p.canViewDelivery;
       case MobileNotifTarget.purchaseReceipts:
         return p.canViewPurchaseReceipts;
+      case MobileNotifTarget.payments:
+        // نفس بوابة الويب: عرض المدفوعات أو الأدمن، لا الدور وحده
+        return p.isAdmin || p.canView('frm_Payments');
       case MobileNotifTarget.additionalCharges:
         return p.canViewAdditionalCharges;
       case MobileNotifTarget.payroll:
@@ -611,6 +615,15 @@ class NotificationNavigator {
           );
         }
         return JobSpecSearchScreen(userId: userId, username: username);
+      case MobileNotifTarget.payments:
+        final table = (d.relatedTable ?? '').toLowerCase();
+        final isPaymentRow = table == 'payments' || table == 'payment';
+        return PaymentsScreen(
+          userId: userId,
+          username: username,
+          initialPaymentId: isPaymentRow ? d.relatedId : null,
+          transactionId: isPaymentRow ? null : d.relatedId,
+        );
       case MobileNotifTarget.home:
       case MobileNotifTarget.notifications:
         return NotificationsScreen(userId: userId, username: username);

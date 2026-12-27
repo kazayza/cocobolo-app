@@ -101,6 +101,7 @@ class BlazorFormNames {
   static const frmOffPayroll = 'frm_OffPayroll';
   static const frmPayrollPayment = 'frm_PayrollPayment';
   static const frmPayroll = 'frm_Payroll';
+  static const frmPayments = 'frm_Payments';
 
   // ── Mobile-era aliases (accept for backward compatibility) ──
   static const aliasLeadDetail = 'lead_detail_screen';
@@ -179,6 +180,7 @@ enum MobileNotifTarget {
   executionOrders,
   executionOrderDetail,
   jobOrderReview,
+  payments,
   notifications,
   home,
 }
@@ -676,6 +678,21 @@ class BlazorNotificationRouter {
     }
     if (formName == 'frm_HRDashboard' || formName == 'hr/dashboard') {
       return NotifRouteDecision(target: MobileNotifTarget.hrDashboard, relatedId: relatedId, relatedTable: relatedTable, rawFormName: formName);
+    }
+
+    // المدفوعات: إشعار دفعة يحمل رقم الدفعة (Payments) فيفتح سندها،
+    // وإشعار إلغائها يحمل رقم الفاتورة (Transactions) فيفتح سجلها.
+    if (formLower.contains('frm_payments') ||
+        formLower == 'payments' ||
+        formLower.contains('payments/invoices') ||
+        table == 'payments' ||
+        table == 'payment') {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.payments,
+        relatedId: id,
+        relatedTable: relatedTable,
+        rawFormName: formName,
+      );
     }
 
     if (formLower.contains('sales/invoices')) {

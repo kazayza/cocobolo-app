@@ -34,6 +34,9 @@ class PaymentsScreen extends StatefulWidget {
   final int? transactionId;
   final String? invoiceReference;
 
+  /// دفعة يُفتح سندها فور تحميل الشاشة (ضغط إشعار دفعة).
+  final int? initialPaymentId;
+
   const PaymentsScreen({
     super.key,
     this.userId = 0,
@@ -41,6 +44,7 @@ class PaymentsScreen extends StatefulWidget {
     this.initialType = 'Sale',
     this.transactionId,
     this.invoiceReference,
+    this.initialPaymentId,
   });
 
   @override
@@ -112,6 +116,8 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
   bool _dueLoading = false;
   String? _dueError;
 
+  bool _filtersOpen = false;
+  bool _receiptOpened = false;
   String? _method;
   int? _cashBoxId;
   DateTime? _from;
@@ -223,6 +229,10 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
         }
         _loading = false;
       });
+      if (!_receiptOpened && widget.initialPaymentId != null) {
+        _receiptOpened = true;
+        await _showReceiptById(widget.initialPaymentId!);
+      }
       // فشل الإحصاءات لا يخفي القائمة
       try {
         final stats = await _service.getStats(
@@ -273,35 +283,85 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // لغة شاشة إضافة فاتورة البيع: شريط نافي بأيقونة ذهبية وعنوان
+    // ووصف وكبسولة ذهبية، أرضية عاجية، هيرو نافي متدرج برقم ذهبي
+    // كبير، كروت بيضاء متباعدة، وشريط سفلي أبيض بزر ذهبي.
     return Scaffold(
       drawer: buildAppDrawer(currentRoute: FormNames.payments),
-      backgroundColor: AppColors.background(_isDark),
+      backgroundColor:
+          _isDark ? AppColors.darkBackground : AppColors.lightBackground,
       appBar: AppBar(
         leading: const AppDrawerMenuButton(),
         backgroundColor: AppColors.navy,
         foregroundColor: Colors.white,
         elevation: 0,
-        centerTitle: true,
-        title: Text(
-          'مدفوعات الفواتير',
-          style: Theme.of(context).textTheme.titleLarge
-              ?.copyWith(fontWeight: FontWeight.w800, color: Colors.white),
+        centerTitle: false,
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: AppColors.gold.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.payments_rounded,
+                color: AppColors.gold,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'مدفوعات الفواتير',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+                  ),
+                  Text(
+                    _view == 'due'
+                        ? 'تحصيلات مستحقة ومتأخرة'
+                        : (_isPurchase
+                              ? 'سندات صرف الشراء'
+                              : 'سندات قبض البيع'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
         actions: [
+          Container(
+            margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppColors.gold,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              _isPurchase ? 'صرف شراء' : 'قبض بيع',
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w900,
+                color: AppColors.navy,
+              ),
+            ),
+          ),
           IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: _load),
         ],
       ),
-      floatingActionButton: _canViewPayments && _canCreate
-          ? FloatingActionButton.extended(
-              backgroundColor: AppColors.gold,
-              foregroundColor: AppColors.navy,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text(
-                'تسجيل دفعة جديدة',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              onPressed: _openAddForm,
-            )
+      bottomNavigationBar: _canViewPayments && _canCreate
+          ? _bottomBar()
           : null,
       body: !_canViewPayments
           ? const Center(
@@ -314,11 +374,9 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 32),
                 children: [
                   _anchorHeader(),
-                  const SizedBox(height: 14),
-                  _statsStrip(),
                   if (_statsError != null) ...[
                     const SizedBox(height: 8),
                     Text(
@@ -326,26 +384,24 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                       style: TextStyle(color: AppColors.error, fontSize: 12),
                     ),
                   ],
-                  const SizedBox(height: 14),
-                  _typeTabs(),
-                  const SizedBox(height: 12),
-                  _viewTabs(),
+                  const SizedBox(height: 16),
+                  _tabsCard(),
                   if (_transactionId != null) ...[
                     const SizedBox(height: 12),
                     _invoiceFilterBanner(),
                   ],
                   if (_view == 'payments') ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                     _filtersCard(),
                     if (_partySummary != null) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       _partySummaryCard(),
                     ],
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                     _listBody(),
                     if (_totalCount > _pageSize) _pager(),
                   ] else ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                     _dueBody(),
                   ],
                 ],
@@ -354,96 +410,233 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
     );
   }
 
-  Widget _anchorHeader() {
+  Widget _bottomBar() {
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: AppGradients.identityHeader,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.payments_rounded,
-                color: AppColors.gold,
-                size: 22,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _isPurchase ? 'سندات صرف الشراء' : 'سندات قبض البيع',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
+        color: _isDark ? AppColors.darkCard : Colors.white,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, -4),
           ),
-          const SizedBox(height: 10),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              '${_money(_stats['TotalAmount'])} ج',
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: AppColors.gold,
-                fontWeight: FontWeight.w900,
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'إجمالي النطاق الحالي',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textSecondary(_isDark),
+                    ),
+                  ),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      '${_money(_stats['TotalAmount'])} ج',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _transactionId != null
-                ? 'سجل مدفوعات الفاتورة الكامل شامل السلفة المطبقة — $_totalCount دفعة'
-                : 'إجمالي $_totalCount دفعة في النطاق الحالي (باستثناء السلف المطبقة)',
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: Colors.white.withValues(alpha: 0.75)),
-          ),
+            const SizedBox(width: 12),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.gold,
+                foregroundColor: AppColors.navy,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 14,
+                ),
+              ),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text(
+                'تسجيل دفعة',
+                style: TextStyle(fontWeight: FontWeight.w900),
+              ),
+              onPressed: _openAddForm,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// تبويبا النوع والعرض في كارت أبيض واحد هادئ بدل صفين منفصلين.
+  Widget _tabsCard() {
+    return AppCard(
+      padding: const EdgeInsets.all(10),
+      child: Column(
+        children: [
+          _viewTabs(),
+          if (_canViewPurchaseTab) ...[
+            const SizedBox(height: 10),
+            _typeTabs(),
+          ],
         ],
       ),
     );
   }
 
-  Widget _statsStrip() {
-    return Row(
-      children: [
-        Expanded(
-          child: AppStatCard(
-            label: 'اليوم (${(_stats['TodayCount'] as num?)?.toInt() ?? 0})',
-            value: '${_money(_stats['TodayAmount'])} ج',
-            color: AppColors.navy,
-            icon: Icons.today_rounded,
+  Widget _anchorHeader() {
+    Widget mini(String label, String value) => Expanded(
+      child: Column(
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w900,
+                color: Colors.white,
+                height: 1.1,
+              ),
+            ),
           ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: AppStatCard(
-            label:
-                'هذا الشهر (${(_stats['MonthCount'] as num?)?.toInt() ?? 0})',
-            value: '${_money(_stats['MonthAmount'])} ج',
-            color: AppColors.goldDark,
-            icon: Icons.calendar_month_rounded,
+          const SizedBox(height: 2),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 11, color: AppColors.gold),
           ),
+        ],
+      ),
+    );
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [AppColors.navy, AppColors.navyLight],
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: AppStatCard(
-            label: 'خزائن في النطاق',
-            value: '${(_stats['CashBoxesCount'] as num?)?.toInt() ?? 0}',
-            color: AppColors.navy,
-            icon: Icons.account_balance_wallet_rounded,
+        borderRadius: BorderRadius.circular(AppRadius.xxl),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.navy.withValues(alpha: 0.25),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
           ),
-        ),
-      ],
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _isPurchase
+                          ? 'إجمالي صرف الشراء في النطاق'
+                          : 'إجمالي قبض البيع في النطاق',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Colors.white70,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        '${_money(_stats['TotalAmount'])} ج.م',
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.gold,
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      '$_totalCount',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        height: 1.1,
+                      ),
+                    ),
+                    const Text(
+                      'دفعة',
+                      style: TextStyle(fontSize: 11, color: AppColors.gold),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _transactionId != null
+                ? 'سجل مدفوعات الفاتورة الكامل شامل السلفة المطبقة'
+                : 'باستثناء السلف المطبقة على الفواتير',
+            style: const TextStyle(fontSize: 11, color: Colors.white70),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.07),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+            ),
+            child: Row(
+              children: [
+                mini(
+                  'اليوم (${(_stats['TodayCount'] as num?)?.toInt() ?? 0})',
+                  '${_money(_stats['TodayAmount'])} ج',
+                ),
+                mini(
+                  'هذا الشهر (${(_stats['MonthCount'] as num?)?.toInt() ?? 0})',
+                  '${_money(_stats['MonthAmount'])} ج',
+                ),
+                mini(
+                  'خزائن في النطاق',
+                  '${(_stats['CashBoxesCount'] as num?)?.toInt() ?? 0}',
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -551,33 +744,19 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
     );
   }
 
+  int get _activeFilterCount =>
+      (_method != null ? 1 : 0) +
+      (_cashBoxId != null ? 1 : 0) +
+      (_from != null ? 1 : 0) +
+      (_to != null ? 1 : 0);
+
   Widget _filtersCard() {
     final isDark = _isDark;
     return AppCard(
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppSectionHeader(
-            title: 'البحث والفلاتر',
-            icon: Icons.filter_alt_rounded,
-            trailing: TextButton(
-              style: TextButton.styleFrom(
-                foregroundColor: isDark ? AppColors.gold : AppColors.navy,
-              ),
-              onPressed: () {
-                setState(() {
-                  _searchCtrl.clear();
-                  _method = null;
-                  _cashBoxId = null;
-                  _from = null;
-                  _to = null;
-                });
-                _applyFilters();
-              },
-              child: const Text('إعادة تعيين'),
-            ),
-          ),
-          const SizedBox(height: 12),
           TextField(
             controller: _searchCtrl,
             decoration: _fieldDeco(
@@ -595,66 +774,111 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
             },
             onSubmitted: (_) => _applyFilters(),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
-                child: DropdownButtonFormField<String>(
-                  initialValue: _method,
-                  isExpanded: true,
-                  decoration: _fieldDeco('طريقة الدفع'),
-                  items: [
-                    const DropdownMenuItem<String>(
-                      value: null,
-                      child: Text('الكل'),
-                    ),
-                    ...PaymentService.selectableMethods.map(
-                      (m) => DropdownMenuItem<String>(
-                        value: m['value'],
-                        child: Text(m['label']!),
-                      ),
-                    ),
-                  ],
-                  onChanged: (v) {
-                    setState(() => _method = v);
-                    _applyFilters();
-                  },
+                child: OutlinedButton.icon(
+                  onPressed: () =>
+                      setState(() => _filtersOpen = !_filtersOpen),
+                  icon: Icon(
+                    _filtersOpen
+                        ? Icons.expand_less_rounded
+                        : Icons.tune_rounded,
+                    size: 18,
+                  ),
+                  label: Text(
+                    _activeFilterCount > 0
+                        ? 'الفلاتر ($_activeFilterCount مفعّلة)'
+                        : 'الفلاتر',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: DropdownButtonFormField<int>(
-                  initialValue: _cashBoxId,
-                  isExpanded: true,
-                  decoration: _fieldDeco('الخزينة'),
-                  items: [
-                    const DropdownMenuItem<int>(
-                      value: null,
-                      child: Text('الكل'),
-                    ),
-                    ..._boxes.map(
-                      (b) => DropdownMenuItem<int>(
-                        value: (b['CashBoxID'] as num?)?.toInt(),
-                        child: Text(_boxLabel(b)),
-                      ),
-                    ),
-                  ],
-                  onChanged: (v) {
-                    setState(() => _cashBoxId = v);
+              if (_activeFilterCount > 0 ||
+                  _searchCtrl.text.isNotEmpty) ...[
+                const SizedBox(width: 10),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: isDark ? AppColors.gold : AppColors.navy,
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      _searchCtrl.clear();
+                      _method = null;
+                      _cashBoxId = null;
+                      _from = null;
+                      _to = null;
+                    });
                     _applyFilters();
                   },
+                  child: const Text('إعادة تعيين'),
                 ),
-              ),
+              ],
             ],
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(child: _dateButton('من', _from, (d) => _from = d)),
-              const SizedBox(width: 12),
-              Expanded(child: _dateButton('إلى', _to, (d) => _to = d)),
-            ],
-          ),
+          if (_filtersOpen) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _method,
+                    isExpanded: true,
+                    decoration: _fieldDeco('طريقة الدفع'),
+                    items: [
+                      const DropdownMenuItem<String>(
+                        value: null,
+                        child: Text('الكل'),
+                      ),
+                      ...PaymentService.selectableMethods.map(
+                        (m) => DropdownMenuItem<String>(
+                          value: m['value'],
+                          child: Text(m['label']!),
+                        ),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      setState(() => _method = v);
+                      _applyFilters();
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: DropdownButtonFormField<int>(
+                    initialValue: _cashBoxId,
+                    isExpanded: true,
+                    decoration: _fieldDeco('الخزينة'),
+                    items: [
+                      const DropdownMenuItem<int>(
+                        value: null,
+                        child: Text('الكل'),
+                      ),
+                      ..._boxes.map(
+                        (b) => DropdownMenuItem<int>(
+                          value: (b['CashBoxID'] as num?)?.toInt(),
+                          child: Text(_boxLabel(b)),
+                        ),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      setState(() => _cashBoxId = v);
+                      _applyFilters();
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(child: _dateButton('من', _from, (d) => _from = d)),
+                const SizedBox(width: 12),
+                Expanded(child: _dateButton('إلى', _to, (d) => _to = d)),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -1189,7 +1413,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
       children: [
         for (int i = 0; i < _items.length; i++) ...[
           _paymentCard(Map<String, dynamic>.from(_items[i] as Map)),
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
         ],
       ],
     );
@@ -1225,54 +1449,76 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
     final canDelete = !isAdvance && _canDeletePayment;
     final phone = (row['PartyPhone'] ?? '').toString();
     return AppCard(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       child: InkWell(
         onTap: () => _showReceipt(row),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Flexible(
-                  child: StatusBadge(
-                    label: '${row['ReceiptNumber'] ?? ''}',
-                    color: AppColors.goldDark,
-                    icon: Icons.receipt_long_rounded,
-                    small: true,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${row['PartyName'] ?? '—'}',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          StatusBadge(
+                            label: '${row['ReceiptNumber'] ?? ''}',
+                            color: AppColors.goldDark,
+                            icon: Icons.receipt_long_rounded,
+                            small: true,
+                          ),
+                          if (isAdvance)
+                            const StatusBadge(
+                              label: 'سلفة مطبقة على الفاتورة',
+                              color: AppColors.goldDark,
+                              small: true,
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                if (isAdvance)
-                  const StatusBadge(
-                    label: 'سلفة مطبقة على الفاتورة',
-                    color: AppColors.goldDark,
-                    small: true,
-                  ),
-                const Spacer(),
+                const SizedBox(width: 10),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
                     '${_money(row['Amount'])} ج',
                     style: TextStyle(
-                      fontSize: 17,
+                      fontSize: 19,
                       fontWeight: FontWeight.w900,
-                      color: AppColors.text(isDark),
+                      color: isDark ? AppColors.gold : AppColors.navy,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: LinearProgressIndicator(
+                value: (_numOf(row['Percentage']) / 100).clamp(0.0, 1.0),
+                minHeight: 6,
+                backgroundColor: AppColors.gold.withValues(alpha: 0.15),
+                valueColor: const AlwaysStoppedAnimation(AppColors.gold),
+              ),
+            ),
+            const SizedBox(height: 14),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: _infoCell(
-                    isPurchaseRow ? 'المورد' : 'العميل',
-                    '${row['PartyName'] ?? '—'}',
-                  ),
-                ),
-                const SizedBox(width: 12),
                 Expanded(
                   child: _infoCell(
                     'الفاتورة',
@@ -1288,6 +1534,13 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                         ),
                       ),
                     ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _infoCell(
+                    'اتجاه الدفعة',
+                    isPurchaseRow ? 'صرف لمورد' : 'قبض من عميل',
                   ),
                 ),
               ],

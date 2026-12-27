@@ -544,6 +544,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         return Icons.person;
       case 'transactions':
         return Icons.receipt;
+      case 'payments':
+      case 'payment':
+        return Icons.payments_rounded;
       case 'expenses':
         return Icons.money_off;
       default:
