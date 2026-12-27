@@ -87,6 +87,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   final _moneyFmt = NumberFormat('#,##0.00');
   Timer? _debounce;
+  int _loadSeq = 0;
 
   String _type = 'Sale';
   int? _transactionId;
@@ -182,6 +183,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
 
   Future<void> _load() async {
     if (!_canViewPayments) return;
+    final seq = ++_loadSeq;
     setState(() {
       _loading = true;
       _error = null;
@@ -198,7 +200,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
         page: _page,
         pageSize: _pageSize,
       );
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _items = (data['items'] as List?) ?? [];
         _totalCount = (data['totalCount'] as num?)?.toInt() ?? _items.length;
@@ -223,25 +225,29 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
           cashBoxId: _cashBoxId,
           transactionId: _transactionId,
         );
-        if (mounted) {
+        if (mounted && seq == _loadSeq) {
           setState(() {
             _stats = stats;
             _statsError = null;
           });
         }
       } on ApiException catch (e) {
-        if (mounted) setState(() => _statsError = e.message);
+        if (mounted && seq == _loadSeq) {
+          setState(() => _statsError = e.message);
+        }
       } catch (_) {
-        if (mounted) setState(() => _statsError = 'تعذر تحميل الإحصاءات');
+        if (mounted && seq == _loadSeq) {
+          setState(() => _statsError = 'تعذر تحميل الإحصاءات');
+        }
       }
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _error = e.message;
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _error = 'فشل الاتصال بالخادم';
         _loading = false;
@@ -708,6 +714,12 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
               ),
             ],
           ),
+          if (s['invoicesTruncated'] == true) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'الإجماليات من كل النتائج، والمعروض أحدث 50 فاتورة فقط. ضيّق البحث لعرض الباقي.',
+            ),
+          ],
           for (final raw in invoices) ...[
             const SizedBox(height: 8),
             Builder(
@@ -1473,6 +1485,8 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
   final TextEditingController _amountCtrl = TextEditingController();
   final TextEditingController _notesCtrl = TextEditingController();
   Timer? _debounce;
+  int _searchSeq = 0;
+  int _analysisSeq = 0;
 
   bool get _isDark => ThemeService().isDarkMode;
   bool get _isPurchase => widget.type == 'Purchase';
@@ -1574,13 +1588,14 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
   }
 
   Future<void> _searchInvoices(String query) async {
+    final seq = ++_searchSeq;
     setState(() => _searching = true);
     try {
       final results = await _service.searchInvoices(
         type: widget.type,
         search: query,
       );
-      if (!mounted) return;
+      if (!mounted || seq != _searchSeq) return;
       setState(() {
         _results = results;
         _searching = false;
@@ -1589,14 +1604,14 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
         await _selectInvoice(results.first);
       }
     } on ApiException catch (e) {
-      if (mounted) {
+      if (mounted && seq == _searchSeq) {
         setState(() {
           _searching = false;
           _error = e.message;
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && seq == _searchSeq) {
         setState(() {
           _searching = false;
           _error = 'تعذر بحث الفواتير';
@@ -1613,6 +1628,7 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
   Future<void> _loadAnalysis() async {
     final id = (_invoice?['TransactionID'] as num?)?.toInt();
     if (id == null) return;
+    final seq = ++_analysisSeq;
     try {
       final data = await _service.getAnalysis(
         id,
@@ -1622,7 +1638,7 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
             : null,
         date: DateFormat('yyyy-MM-dd').format(_when),
       );
-      if (!mounted) return;
+      if (!mounted || seq != _analysisSeq) return;
       setState(() {
         _analysis = data;
         _error = null;
@@ -1635,9 +1651,13 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
         await _loadAnalysis();
       }
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted && seq == _analysisSeq) {
+        setState(() => _error = e.message);
+      }
     } catch (_) {
-      if (mounted) setState(() => _error = 'تعذر تحميل تحليل الشرائح');
+      if (mounted && seq == _analysisSeq) {
+        setState(() => _error = 'تعذر تحميل تحليل الشرائح');
+      }
     }
   }
 
