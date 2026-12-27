@@ -717,9 +717,10 @@ class PermissionService {
     return isAdmin || isAccountManager || isAccount || isFactory;
   }
 
-  /// إدارة البدائل (إضافة/تعديل/حذف): Factory + Account + Admin
+  /// إدارة البدائل (إضافة/تعديل/حذف) دائمًا حتى بعد التسعير:
+  /// Factory + Admin + Account + AccountManager، ومدير المصنع خارجها
   bool get canManageFactoryAlternatives {
-    return isFactory || isAccount || isAdmin;
+    return isFactory || isAdmin || isAccount || isAccountManager;
   }
 
   /// اعتماد/رفض البدائل: Admin + AccountManager + SalesManager

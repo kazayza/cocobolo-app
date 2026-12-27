@@ -702,7 +702,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           const SizedBox(height: 12),
           FactoryAlternativesSection(
             productId: widget.productId,
-            readOnly: true,
             onProductChanged: () => fetchProductDetails(),
           ),
         ],

@@ -69,6 +69,8 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
   Map<String, dynamic> get _customer => mMap(_data['party']);
   Map<String, dynamic> get _perms => mMap(_data['permissions']);
   bool get _canPrice => mBool(_perms['canPrice']);
+  bool get _canProposeAlternative =>
+      mBool(_perms['canProposeAlternative']);
   bool get _canSeeCost => mBool(_perms['canSeeCost']);
   bool get _canAsk => mBool(_perms['canAsk']);
   bool get _canAnswer => mBool(_perms['canAnswer']);
@@ -1154,8 +1156,7 @@ class _JobSpecFileScreenState extends State<JobSpecFileScreen> {
                   onTap: () => _openPricing(card),
                 ),
               ),
-            if (_canPrice &&
-                (needsReply || mBool(card['hasOpenChangeRequest'])))
+            if (_canProposeAlternative)
               SizedBox(
                 width: 190,
                 child: MActionButton(
