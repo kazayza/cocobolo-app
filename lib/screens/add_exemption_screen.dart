@@ -133,8 +133,9 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
       _snack('اختر الموظف أولًا', error: true);
       return;
     }
-    if (reason.isEmpty) {
-      _snack('أدخل سبب الاستثناء', error: true);
+    if (!exemptionReasonSuggestions.contains(reason)) {
+      _snack('اختر نوع الطلب: إذن، مأمورية، مهمة رسمية، أو انصراف مبكر',
+          error: true);
       return;
     }
     if (!_effectiveFullDay && (_hours < 0.5 || _hours > 12)) {
@@ -156,7 +157,7 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
         notes: _managerMode ? _notesController.text : null,
       );
       if (!mounted) return;
-      _snack(res['message']?.toString() ?? 'تم حفظ الاستثناء بنجاح');
+      _snack(res['message']?.toString() ?? 'تم حفظ الطلب بنجاح');
       Navigator.pop(context, true);
     } on ApiException catch (e) {
       _snack(e.message, error: true);
@@ -174,7 +175,7 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
     return Scaffold(
       backgroundColor: AppColors.background(_isDark),
       appBar: AppBar(
-        title: Text(_managerMode ? 'إضافة استثناء' : 'طلب استثناء جديد'),
+        title: Text(_managerMode ? 'إضافة طلب' : 'طلب جديد'),
       ),
       body: Column(
         children: [
@@ -184,6 +185,8 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  _buildHero(),
+                  const SizedBox(height: 12),
                   _buildTargetSection(),
                   const SizedBox(height: 12),
                   _buildReasonSection(),
@@ -194,6 +197,46 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
             ),
           ),
           _buildBottomBar(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHero() {
+    final type = _managerMode ? _reasonController.text.trim() : _reason;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: AppGradients.identityHeader,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _managerMode ? 'الأذونات والإجازات' : 'طلباتي',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            [
+              if (_managerMode && _employee != null) _employee!.name,
+              if (type.isNotEmpty) type,
+              DateFormat('d MMMM yyyy', 'ar').format(_date),
+              _effectiveFullDay ? 'يوم كامل' : '${_hours.toStringAsFixed(_hours % 1 == 0 ? 0 : 1)} ساعة',
+              _managerMode ? 'يُعتمد عند الحفظ' : 'قيد الاعتماد بعد الإرسال',
+            ].join(' • '),
+            style: const TextStyle(color: AppColors.goldLight, fontSize: 12),
+          ),
         ],
       ),
     );
@@ -281,7 +324,7 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
             borderRadius: BorderRadius.circular(AppRadius.md),
             child: InputDecorator(
               decoration: InputDecoration(
-                labelText: 'تاريخ الاستثناء *',
+                labelText: 'تاريخ الطلب *',
                 filled: true,
                 fillColor: AppColors.inputFill(_isDark),
                 border: OutlineInputBorder(
@@ -291,7 +334,7 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
                 suffixIcon: const Icon(Icons.calendar_month_rounded),
               ),
               child: Text(
-                '${DateFormat('yyyy/MM/dd').format(_date)} — ${DateFormat('EEEE', 'ar').format(_date)}',
+                '${DateFormat('d MMMM yyyy', 'ar').format(_date)} — ${DateFormat('EEEE', 'ar').format(_date)}',
               ),
             ),
           ),
@@ -305,9 +348,24 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionTitle('السبب والمدة'),
+          _sectionTitle('النوع والمدة'),
           const SizedBox(height: 12),
-          if (_managerMode)
+          if (_managerMode) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: exemptionReasonSuggestions.map((type) {
+                return ChoiceChip(
+                  label: Text(type),
+                  selected: _reason == type,
+                  onSelected: (_) {
+                    _reasonController.text = type;
+                    _onReasonChanged(type);
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
             RawAutocomplete<String>(
               textEditingController: _reasonController,
               focusNode: _reasonFocus,
@@ -325,8 +383,8 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
                   focusNode: focusNode,
                   onChanged: _onReasonChanged,
                   decoration: InputDecoration(
-                    labelText: 'سبب الاستثناء *',
-                    hintText: 'اكتب السبب أو اختر من المقترحات',
+                    labelText: 'نوع الطلب *',
+                    hintText: 'اختر: إذن، مأمورية، مهمة رسمية، انصراف مبكر',
                     filled: true,
                     fillColor: AppColors.inputFill(_isDark),
                     border: OutlineInputBorder(
@@ -362,8 +420,8 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
                   ),
                 );
               },
-            )
-          else
+            ),
+          ] else
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -454,7 +512,7 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
                     children: [
                       const Text('يُخصم من الراتب'),
                       Text(
-                        'الافتراضي يتبع نوع السبب — عدّله صراحة عند الحاجة',
+                        'الافتراضي يتبع نوع الطلب — عدّله صراحة عند الحاجة',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: AppColors.textSecondary(_isDark),
                             ),
@@ -488,7 +546,7 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
             controller: _descriptionController,
             maxLines: 3,
             decoration: InputDecoration(
-              labelText: 'الوصف',
+              labelText: 'السبب / الوصف',
               filled: true,
               fillColor: AppColors.inputFill(_isDark),
               border: OutlineInputBorder(
@@ -563,7 +621,7 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
                 )
               : const Icon(Icons.save_rounded, size: 19),
           label: Text(
-            _managerMode ? 'حفظ الاستثناء' : 'إرسال الطلب',
+            _managerMode ? 'حفظ الطلب' : 'إرسال الطلب',
             style: const TextStyle(fontWeight: FontWeight.w800),
           ),
         ),

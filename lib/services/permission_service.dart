@@ -1786,7 +1786,7 @@ class MenuStructure {
             Icons.fingerprint,
           ),
           SubMenuItem(
-            'استثناءات الموظفين',
+            'الأذونات والإجازات',
             FormNames.dailyExemptions,
             Icons.event_busy,
           ),
@@ -1806,7 +1806,7 @@ class MenuStructure {
             Icons.fact_check_rounded,
           ),
           SubMenuItem(
-            'إعفاءاتي',
+            'طلباتي',
             FormNames.myExemptions,
             Icons.event_available_rounded,
           ),

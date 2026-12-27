@@ -33,7 +33,7 @@ class ExemptionService {
     if (data is Map && data['data'] is List) return data['data'] as List;
     throw const ApiException(
       statusCode: 200,
-      message: 'استجابة غير متوقعة من الخادم عند جلب الاستثناءات',
+      message: 'استجابة غير متوقعة من الخادم عند جلب الطلبات',
     );
   }
 
@@ -67,7 +67,7 @@ class ExemptionService {
     }
     throw const ApiException(
       statusCode: 200,
-      message: 'استجابة غير متوقعة من الخادم عند إنشاء الاستثناء',
+      message: 'استجابة غير متوقعة من الخادم عند إنشاء الطلب',
     );
   }
 

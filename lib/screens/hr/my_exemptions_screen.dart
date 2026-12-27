@@ -102,7 +102,7 @@ class _MyExemptionsScreenState extends State<MyExemptionsScreen> {
       backgroundColor: AppColors.classicBg(isDark),
       appBar: hrAppBar(
         context,
-        title: 'إعفاءاتي',
+        title: 'طلباتي',
         route: FormNames.myExemptions,
         actions: [
           IconButton(
@@ -128,8 +128,8 @@ class _MyExemptionsScreenState extends State<MyExemptionsScreen> {
                     children: [
                       hrAnchor(
                         isDark,
-                        title: hrStr(employee['FullName'], 'إعفاءاتي'),
-                        subtitle: 'طلبات الإذن والمأمورية والانصراف المبكر',
+                        title: hrStr(employee['FullName'], 'طلباتي'),
+                        subtitle: 'إذن • مأمورية • مهمة رسمية • انصراف مبكر',
                         icon: Icons.event_available_rounded,
                         action: hrPrimaryButton(
                           isDark,
@@ -233,7 +233,7 @@ class _MyExemptionsScreenState extends State<MyExemptionsScreen> {
   }
 
   Widget _rowCard(bool isDark, Map<String, dynamic> row) {
-    final reason = hrStr(row['ReasonCode'], 'طلب إعفاء');
+    final reason = hrStr(row['ReasonCode'], 'طلب');
     final isFullDay = row['IsFullDay'] != false && row['IsFullDay'] != 0;
     final isDeducted = row['IsDeducted'] != false && row['IsDeducted'] != 0;
     return hrCard(
@@ -291,10 +291,20 @@ class _MyExemptionsScreenState extends State<MyExemptionsScreen> {
             const SizedBox(height: AppSpacing.xs),
             Text(hrStr(row['Notes']), style: hrCaption(isDark)),
           ],
+          if (hrStr(row['EmployeeName']).isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text('الموظف: ${hrStr(row['EmployeeName'])}',
+                style: hrCaption(isDark)),
+          ],
+          if (hrStr(row['CreatedBy']).isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text('المنشئ: ${hrStr(row['CreatedBy'])}',
+                style: hrCaption(isDark)),
+          ],
           if (hrStr(row['ApprovedBy']).isNotEmpty) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'القرار بواسطة: ${hrStr(row['ApprovedBy'])}',
+              'المعتمد / الرافض: ${hrStr(row['ApprovedBy'])}',
               style: hrCaption(isDark),
             ),
           ],

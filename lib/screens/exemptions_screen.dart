@@ -23,7 +23,7 @@ class ExemptionsScreen extends StatefulWidget {
   final int userId;
   final String username;
 
-  /// طلب مقصود من إشعار إذن إجازة: يُميّز في القائمة.
+  /// طلب مقصود من إشعار: يُميّز في القائمة ويُفتح في التفاصيل.
   final int? initialExemptionId;
 
   const ExemptionsScreen({
@@ -46,7 +46,9 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
   bool _loading = true;
   String? _error;
   String? _statusFilter; // null = الكل
-  DateTime? _dateFilter;
+  String? _typeFilter;
+  DateTime? _dateFrom;
+  DateTime? _dateTo;
   bool _acting = false;
 
   PermissionService get _perms => PermissionService();
@@ -81,9 +83,13 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
           employeeName: _searchController.text.trim().isEmpty
               ? null
               : _searchController.text.trim(),
-          date: _dateFilter == null
+          reasonCode: _typeFilter,
+          dateFrom: _dateFrom == null
               ? null
-              : DateFormat('yyyy-MM-dd').format(_dateFilter!),
+              : DateFormat('yyyy-MM-dd').format(_dateFrom!),
+          dateTo: _dateTo == null
+              ? null
+              : DateFormat('yyyy-MM-dd').format(_dateTo!),
         ),
         _service.getList(),
       ]);
@@ -137,7 +143,7 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
     setState(() => _acting = true);
     try {
       await _service.approve((row['ExemptionID'] as num).toInt());
-      _snack('تم اعتماد الاستثناء');
+      _snack('تم اعتماد الطلب');
       await _loadAll();
     } on ApiException catch (e) {
       _snack(e.message, error: true);
@@ -158,7 +164,7 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
         (row['ExemptionID'] as num).toInt(),
         reason: outcome.reason,
       );
-      _snack('تم رفض الاستثناء');
+      _snack('تم رفض الطلب');
       await _loadAll();
     } on ApiException catch (e) {
       _snack(e.message, error: true);
@@ -171,9 +177,9 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
     final confirmed = await showIdentityConfirmDialog(
       context: context,
       icon: Icons.delete_rounded,
-      title: 'حذف الاستثناء',
+      title: 'حذف الطلب',
       message:
-          'سيُحذف استثناء ${row['EmployeeName'] ?? ''} بتاريخ ${_dateLabel(row)} نهائيًا، ومعه سجل الحضور المرتبط إن كان معتمدًا.',
+          'سيُحذف طلب ${row['EmployeeName'] ?? ''} بتاريخ ${_dateLabel(row)} نهائيًا، ومعه سجل الحضور المرتبط إن كان معتمدًا.',
       confirmLabel: 'حذف',
       danger: true,
     );
@@ -181,7 +187,7 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
     setState(() => _acting = true);
     try {
       await _service.delete((row['ExemptionID'] as num).toInt());
-      _snack('تم حذف الاستثناء');
+      _snack('تم حذف الطلب');
       await _loadAll();
     } on ApiException catch (e) {
       _snack(e.message, error: true);
@@ -200,15 +206,20 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
     if (result == true) _loadAll();
   }
 
-  Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+  Future<void> _pickDateRange() async {
+    final picked = await showDateRangePicker(
       context: context,
-      initialDate: _dateFilter ?? DateTime.now(),
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
+      initialDateRange: _dateFrom != null && _dateTo != null
+          ? DateTimeRange(start: _dateFrom!, end: _dateTo!)
+          : null,
     );
     if (picked != null) {
-      setState(() => _dateFilter = picked);
+      setState(() {
+        _dateFrom = picked.start;
+        _dateTo = picked.end;
+      });
       _loadAll();
     }
   }
@@ -217,7 +228,7 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
     final raw = row['ExemptionDate']?.toString() ?? '';
     final d = DateTime.tryParse(raw);
     if (d == null) return raw;
-    return DateFormat('yyyy/MM/dd').format(d);
+    return DateFormat('d MMMM yyyy', 'ar').format(d);
   }
 
   String _dayName(Map row) {
@@ -233,11 +244,11 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
       backgroundColor: AppColors.background(_isDark),
       appBar: AppBar(
         leading: const AppDrawerMenuButton(),
-        title: const Text('استثناءات الموظفين'),
+        title: Text(_isManagerScope ? 'الأذونات والإجازات' : 'طلباتي'),
       ),
       body: !_canView
           ? const AppEmpty(
-              message: 'لا توجد صلاحية لعرض الاستثناءات',
+              message: 'لا توجد صلاحية لعرض الأذونات والإجازات',
               icon: Icons.lock_rounded,
             )
           : SafeArea(
@@ -294,7 +305,7 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _isManagerScope ? 'استثناءات الموظفين' : 'استثناءاتي',
+                      _isManagerScope ? 'الأذونات والإجازات' : 'طلباتي',
                       style: textTheme.titleLarge?.copyWith(
                         color: Colors.white,
                         fontWeight: FontWeight.w800,
@@ -303,7 +314,9 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      'الكل: ${_counts['all']} • بانتظار الاعتماد: ${_counts['pending']}',
+                      _isManagerScope
+                          ? 'طلبات الموظفين واعتمادها'
+                          : 'طلباتك وحالة اعتمادها',
                       style: textTheme.bodySmall?.copyWith(
                         color: AppColors.goldLight,
                         fontSize: 12,
@@ -312,6 +325,15 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
                   ],
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              _heroCount('الكل', _counts['all'] ?? 0),
+              _heroCount('قيد الاعتماد', _counts['pending'] ?? 0),
+              _heroCount('معتمد', _counts['approved'] ?? 0),
+              _heroCount('مرفوض', _counts['rejected'] ?? 0),
             ],
           ),
           if (_canAdd) ...[
@@ -331,7 +353,7 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
                 ),
                 icon: const Icon(Icons.add_rounded, size: 19),
                 label: Text(
-                  _perms.canAddExemptions ? 'استثناء جديد' : 'طلب جديد',
+                  _perms.canAddExemptions ? 'إضافة طلب' : 'طلب جديد',
                   style: textTheme.labelLarge?.copyWith(
                     color: AppColors.navy,
                     fontWeight: FontWeight.w800,
@@ -340,6 +362,56 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _heroCount(String label, int value) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            '$value',
+            style: const TextStyle(
+              color: AppColors.gold,
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white, fontSize: 11),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _infoCell(String label, String value) {
+    if (value.trim().isEmpty) return const SizedBox.shrink();
+    return SizedBox(
+      width: 150,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: AppColors.textSecondary(_isDark),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: TextStyle(
+              color: AppColors.text(_isDark),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ],
       ),
     );
@@ -376,48 +448,85 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
   }
 
   Widget _buildSearchRow() {
+    const types = ['إذن', 'مأمورية', 'مهمة رسمية', 'انصراف مبكر'];
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-      child: Row(
+      child: Column(
         children: [
-          Expanded(
-            child: TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'بحث باسم الموظف...',
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                filled: true,
-                fillColor: AppColors.inputFill(_isDark),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide.none,
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    hintText: _isManagerScope
+                        ? 'بحث باسم الموظف...'
+                        : 'بحث في طلباتي...',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    filled: true,
+                    fillColor: AppColors.inputFill(_isDark),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      borderSide: BorderSide.none,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                  ),
+                  onSubmitted: (_) => _loadAll(),
                 ),
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               ),
-              onSubmitted: (_) => _loadAll(),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                onPressed: _pickDateRange,
+                icon: Icon(
+                  _dateFrom == null
+                      ? Icons.calendar_month_rounded
+                      : Icons.event_available_rounded,
+                  size: 20,
+                ),
+                tooltip: 'تصفية بمدى تاريخ',
+              ),
+              if (_dateFrom != null)
+                IconButton(
+                  onPressed: () {
+                    setState(() {
+                      _dateFrom = null;
+                      _dateTo = null;
+                    });
+                    _loadAll();
+                  },
+                  icon: const Icon(Icons.clear_rounded, size: 20),
+                  tooltip: 'إلغاء التاريخ',
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ChoiceChip(
+                  label: const Text('كل الأنواع'),
+                  selected: _typeFilter == null,
+                  onSelected: (_) {
+                    setState(() => _typeFilter = null);
+                    _loadAll();
+                  },
+                ),
+                for (final type in types) ...[
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: Text(type),
+                    selected: _typeFilter == type,
+                    onSelected: (_) {
+                      setState(() => _typeFilter = type);
+                      _loadAll();
+                    },
+                  ),
+                ],
+              ],
             ),
           ),
-          const SizedBox(width: 8),
-          IconButton.filledTonal(
-            onPressed: _pickDate,
-            icon: Icon(
-              _dateFilter == null
-                  ? Icons.calendar_month_rounded
-                  : Icons.event_available_rounded,
-              size: 20,
-            ),
-            tooltip: 'تصفية بتاريخ',
-          ),
-          if (_dateFilter != null)
-            IconButton(
-              onPressed: () {
-                setState(() => _dateFilter = null);
-                _loadAll();
-              },
-              icon: const Icon(Icons.clear_rounded, size: 20),
-              tooltip: 'إلغاء التاريخ',
-            ),
         ],
       ),
     );
@@ -429,7 +538,7 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
       return AppError(message: _error!, onRetry: _loadAll);
     }
     if (_rows.isEmpty) {
-      return const AppEmpty(message: 'لا توجد استثناءات مطابقة');
+      return const AppEmpty(message: 'لا توجد طلبات مطابقة');
     }
     return RefreshIndicator(
       onRefresh: _loadAll,
@@ -453,7 +562,10 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
     final isTarget = widget.initialExemptionId != null &&
         row['ExemptionID'] == widget.initialExemptionId;
 
-    return AppCard(
+    return InkWell(
+      onTap: () => _showDetails(row),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      child: AppCard(
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -502,72 +614,32 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
           ),
           const SizedBox(height: 10),
           Wrap(
-            spacing: 6,
-            runSpacing: 6,
+            spacing: 12,
+            runSpacing: 10,
             children: [
-              StatusBadge(
-                label: reason.isEmpty ? '—' : reason,
-                color: exemptionReasonColor(reason, _isDark),
-                icon: exemptionReasonIcon(reason),
-                small: true,
+              _infoCell('النوع', reason.isEmpty ? '—' : reason),
+              _infoCell('التاريخ', '${_dateLabel(row)} • ${_dayName(row)}'),
+              _infoCell(
+                'المدة',
+                isFullDay ? 'يوم كامل' : 'جزئي • ${hours ?? '—'} ساعة',
               ),
-              StatusBadge(
-                label: '${_dateLabel(row)} • ${_dayName(row)}',
-                color: AppColors.neutral,
-                icon: Icons.calendar_today_rounded,
-                small: true,
+              _infoCell('الخصم', isDeducted ? 'يُخصم من الراتب' : 'لا يُخصم'),
+              _infoCell('السبب', row['Description']?.toString() ?? ''),
+              _infoCell('ملاحظات', row['Notes']?.toString() ?? ''),
+              _infoCell('المنشئ', row['CreatedBy']?.toString() ?? ''),
+              _infoCell(
+                statusKey == 'rejected' ? 'الرافض' : 'المعتمد',
+                row['ApprovedBy']?.toString() ?? '',
               ),
-              StatusBadge(
-                label: isFullDay
-                    ? 'يوم كامل'
-                    : 'جزئي • ${hours ?? '—'} ساعة',
-                color: AppColors.neutral,
-                icon: Icons.schedule_rounded,
-                small: true,
-              ),
-              StatusBadge(
-                label: isDeducted ? 'يُخصم من الراتب' : 'لا يُخصم',
-                color: isDeducted
-                    ? (_isDark ? AppColors.errorLight : AppColors.error)
-                    : (_isDark ? AppColors.successLight : AppColors.success),
-                icon: isDeducted
-                    ? Icons.money_off_rounded
-                    : Icons.verified_rounded,
-                small: true,
+              _infoCell(
+                'تاريخ الإنشاء',
+                row['CreatedDate'] == null
+                    ? ''
+                    : _dateLabel({'ExemptionDate': row['CreatedDate']}),
               ),
             ],
           ),
-          if ((row['Description']?.toString() ?? '').isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              row['Description'].toString(),
-              style: textTheme.bodyMedium?.copyWith(
-                color: AppColors.text(_isDark),
-              ),
-            ),
-          ],
-          if ((row['Notes']?.toString() ?? '').isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              row['Notes'].toString(),
-              style: textTheme.bodySmall?.copyWith(
-                color: AppColors.textSecondary(_isDark),
-              ),
-            ),
-          ],
           const SizedBox(height: 6),
-          Text(
-            [
-              if ((row['CreatedBy']?.toString() ?? '').isNotEmpty)
-                'أُنشئ بواسطة ${row['CreatedBy']}',
-              if ((row['ApprovedBy']?.toString() ?? '').isNotEmpty)
-                'القرار: ${row['ApprovedBy']}',
-            ].join(' • '),
-            style: textTheme.bodySmall?.copyWith(
-              color: AppColors.textHint(_isDark),
-              fontSize: 11,
-            ),
-          ),
           if (canDecide || _canDelete) ...[
             const SizedBox(height: 10),
             Row(
@@ -621,13 +693,104 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
                       size: 20,
                       color: _isDark ? AppColors.errorLight : AppColors.error,
                     ),
-                    tooltip: 'حذف الاستثناء',
+                    tooltip: 'حذف الطلب',
                   ),
                 ],
               ],
             ),
           ],
         ],
+      ),
+      ),
+    );
+  }
+
+  void _showDetails(Map row) {
+    final statusKey = exemptionStatusKey(row);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                row['EmployeeName']?.toString() ?? '—',
+                style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${row['ReasonCode'] ?? ''} • ${exemptionStatusLabel(statusKey)}',
+                style: TextStyle(color: AppColors.textSecondary(_isDark)),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  _infoCell('القسم', row['Department']?.toString() ?? ''),
+                  _infoCell('التاريخ', '${_dateLabel(row)} • ${_dayName(row)}'),
+                  _infoCell(
+                    'المدة',
+                    (row['IsFullDay'] != false && row['IsFullDay'] != 0)
+                        ? 'يوم كامل'
+                        : 'جزئي • ${row['Hours'] ?? '—'} ساعة',
+                  ),
+                  _infoCell(
+                    'الخصم',
+                    (row['IsDeducted'] != false && row['IsDeducted'] != 0)
+                        ? 'يُخصم من الراتب'
+                        : 'لا يُخصم',
+                  ),
+                  _infoCell('السبب', row['Description']?.toString() ?? ''),
+                  _infoCell('ملاحظات', row['Notes']?.toString() ?? ''),
+                  _infoCell('المنشئ', row['CreatedBy']?.toString() ?? ''),
+                  _infoCell(
+                    statusKey == 'rejected' ? 'الرافض' : 'المعتمد',
+                    row['ApprovedBy']?.toString() ?? '',
+                  ),
+                ],
+              ),
+              if (statusKey == 'pending' && _canApprove) ...[
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _acting
+                            ? null
+                            : () {
+                                Navigator.pop(sheetContext);
+                                _approve(row);
+                              },
+                        icon: const Icon(Icons.check_rounded),
+                        label: const Text('اعتماد'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _acting
+                            ? null
+                            : () {
+                                Navigator.pop(sheetContext);
+                                _reject(row);
+                              },
+                        icon: const Icon(Icons.close_rounded),
+                        label: const Text('رفض'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -695,7 +858,7 @@ class _RejectExemptionDialogState extends State<_RejectExemptionDialog> {
     final name = widget.row['EmployeeName']?.toString() ?? '';
     return IdentityDialog(
       icon: Icons.cancel_rounded,
-      title: 'رفض الاستثناء',
+      title: 'رفض الطلب',
       subtitle: name,
       actions: [
         IdentityDialogAction(

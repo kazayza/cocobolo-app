@@ -66,7 +66,6 @@ class AppRoutes {
   static const String crmSettings = '/crm-settings';
   static const String usersAdmin = '/admin/users';
   static const String lostRecovery = '/lost-recovery';
-  static const String exemptions = '/exemptions';
   static const String personalAccounts = '/personal-accounts';
   // HR الجديد
   static const String hrPayroll = '/hr/payroll';
@@ -135,7 +134,6 @@ class AppRoutes {
         crmSettings: (_) => const CrmSettingsScreenPlaceholder(),
         usersAdmin: (_) => const UsersAdminScreenPlaceholder(),
         lostRecovery: (_) => const LostRecoveryScreenPlaceholder(),
-        exemptions: (_) => const ExemptionsScreenPlaceholder(),
         personalAccounts: (_) => const PersonalAccountsScreenPlaceholder(),
         hrPayroll: (_) => const HrPayrollScreenPlaceholder(),
         hrPayslip: (_) => const HrPayslipScreenPlaceholder(),
@@ -574,13 +572,6 @@ class LostRecoveryScreenPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const Scaffold(
         body: Center(child: Text('الاسترداد — قيد الترحيل')),
-      );
-}
-class ExemptionsScreenPlaceholder extends StatelessWidget {
-  const ExemptionsScreenPlaceholder({super.key});
-  @override
-  Widget build(BuildContext context) => const Scaffold(
-        body: Center(child: Text('الإعفاءات — قيد الترحيل')),
       );
 }
 class PersonalAccountsScreenPlaceholder extends StatelessWidget {
