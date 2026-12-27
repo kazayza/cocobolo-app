@@ -15,7 +15,6 @@ import '../../constants.dart';
 import '../../services/app_colors.dart';
 import '../../services/theme_service.dart';
 import '../../services/permission_service.dart';
-import '../../services/inventory_service.dart';
 import '../../services/invoice_service.dart';
 import '../../core/network/api_client.dart';
 import '../../widgets/design_kit.dart';
@@ -221,7 +220,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     List<dynamic> cashBoxes = [];
     try {
       // مخازن المستخدم النشطة فقط — بلا اختيار أول مخزن تلقائيًا
-      warehouses = await InventoryService.getWarehouses();
+      warehouses = await InvoiceService.instance.getFormWarehouses();
     } catch (_) {
       errors.add('تعذر تحميل قائمة المخازن');
     }
@@ -283,7 +282,11 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       setState(() {
         _serverCanFullEdit = capabilities['canFullEdit'] == true;
         _serverCanLimitedEdit = capabilities['canLimitedEdit'] == true;
-        _invoiceStatus = header['InvoiceStatus']?.toString();
+        _invoiceStatus = capabilities['isCancelled'] == true
+            ? 'Cancelled'
+            : capabilities['isFullyPaid'] == true
+            ? 'Paid'
+            : header['InvoiceStatus']?.toString();
         _invoiceType = header['TransactionType']?.toString() ?? _invoiceType;
         _refCtrl.text = header['ReferenceNumber']?.toString() ?? '';
         _notesCtrl.text = header['Notes']?.toString() ?? '';
@@ -358,7 +361,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                   d['DeliveredQty'] ??
                   d['QuantityDelivered'],
             ),
-            notes: (d['Notes'] ?? d['DetailNotes'] ?? '').toString(),
+            notes: (d['ItemNotes'] ?? d['Notes'] ?? d['DetailNotes'] ?? '')
+                .toString(),
             basePrices: {
               'CClass': _safeDouble(d['SuggestedSalePriceCClass']),
               'Premium': _safeDouble(d['SuggestedSalePrice']),
@@ -427,43 +431,16 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     String source = 'all',
     int? warehouseId,
   }) async {
-    final api = ApiClient.instance;
-    if (!isPurchase) {
-      final partyId = _safeInt(
-        _selectedParty?['PartyID'] ??
-            _selectedParty?['PartyId'] ??
-            _selectedParty?['id'],
-      );
-      final res = await api.get(
-        '/api/quotations/lookups/products',
-        query: {
-          'partyId': partyId,
-          'warehouseId': warehouseId ?? _selectedWarehouseId,
-          'search': query.trim(),
-          'source': source,
-        },
-      );
-      final body = api.decode(res);
-      if (body is Map && body['data'] is List) return body['data'] as List;
-      if (body is List) return body;
-      throw const ApiException(
-        statusCode: 200,
-        message: 'استجابة غير متوقعة عند تحميل المنتجات',
-      );
-    }
-    final res = await api.get(
-      '/api/products',
-      query: {
-        'search': query.trim(),
-        'warehouseId': warehouseId ?? _selectedWarehouseId,
-      },
+    final partyId = _safeInt(
+      _selectedParty?['PartyID'] ??
+          _selectedParty?['PartyId'] ??
+          _selectedParty?['id'],
     );
-    final body = api.decode(res);
-    if (body is List) return body;
-    if (body is Map && body['data'] is List) return body['data'] as List;
-    throw const ApiException(
-      statusCode: 200,
-      message: 'استجابة غير متوقعة عند تحميل المنتجات',
+    return InvoiceService.instance.getFormProducts(
+      partyId: isPurchase ? null : partyId,
+      warehouseId: warehouseId ?? _selectedWarehouseId,
+      search: query.trim(),
+      source: source,
     );
   }
 
@@ -537,7 +514,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     var price = basePrices[tier] ?? 0;
     // آخر سعر فعلي للعميل إن أرسله الخادم يقدَّم على المقترح
     final last = _safeDouble(
-      prod['LastSalePrice'] ?? prod['LastUnitPrice'] ?? prod['LastPrice'],
+      prod['LastActualUnitPrice'] ??
+          prod['LastSalePrice'] ??
+          prod['LastUnitPrice'] ??
+          prod['LastPrice'],
     );
     if (!isPurchase && last > 0) price = last;
     return _InvoiceItem(
@@ -552,15 +532,19 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       unitPrice: price,
       pricingTier: tier,
       alternativeName: (prod['AlternativeName'] ?? '').toString(),
+      imageUrl: (prod['ImageUrl'] ?? prod['ImageURL'] ?? '').toString(),
+      alternatives: (prod['Alternatives'] as List?) ?? const [],
       selectedAlternativeId:
           prod['SelectedAlternativeID'] ?? prod['SelectedAlternativeId'],
       basePrices: basePrices,
       periodDays: _safeInt(prod['Period']),
       availableStock: _safeInt(
-        prod['AvailableStock'] ?? prod['StockQuantity'] ?? prod['QTY'],
+        prod['StockQuantity'] ?? prod['AvailableStock'] ?? prod['QTY'],
       ),
       isShowroom:
-          !(prod['IsCustomerSpecific'] == 1 ||
+          '${prod['Source'] ?? ''}'.toLowerCase() == 'showroom' ||
+          !('${prod['Source'] ?? ''}'.toLowerCase() == 'customer' ||
+              prod['IsCustomerSpecific'] == 1 ||
               prod['IsCustomerSpecific'] == true ||
               prod['Customer'] != null),
       onChanged: _onTotalsChanged,
@@ -2065,7 +2049,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                 (w) => DropdownMenuItem<int?>(
                   value: _safeInt(w['WarehouseID'] ?? w['WarehouseId']),
                   child: Text(
-                    '${w['WarehouseName'] ?? ''}${'${w['BranchNameAr'] ?? w['BranchName'] ?? ''}'.isEmpty ? '' : ' — فرع ${w['BranchNameAr'] ?? w['BranchName']}'}',
+                    '${w['WarehouseName'] ?? ''}${'${w['BranchNameAr'] ?? w['BranchName'] ?? ''}'.isEmpty ? '' : ' — فرع ${w['BranchNameAr'] ?? w['BranchName']}${w['IsUserBranch'] == true || w['IsUserBranch'] == 1 ? ' (فرعك)' : ''}'}',
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -2418,6 +2402,13 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                 color: Colors.grey.shade700,
                 height: 1.5,
               ),
+            ),
+          ],
+          if (it.alternatives.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'البدائل: ${it.alternatives.map((a) => a is Map ? '${a['AlternativeName'] ?? a['Name'] ?? ''}' : '$a').where((e) => e.isNotEmpty).join('، ')}',
+              style: const TextStyle(fontSize: 11.5, height: 1.5),
             ),
           ],
           if (it.alternativeName.trim().isNotEmpty) ...[
@@ -3922,8 +3913,8 @@ class _ProductSearchSheetWidgetState extends State<_ProductSearchSheetWidget> {
                 children: [
                   for (final e in const [
                     ('all', 'الكل'),
-                    ('custom', 'مخصصة للعميل'),
-                    ('stock', 'معرض من المخزون'),
+                    ('customer', 'مخصصة للعميل'),
+                    ('showroom', 'معرض من المخزون'),
                   ])
                     ChoiceChip(
                       label: Text(e.$2),
@@ -4026,11 +4017,13 @@ class _ProductSearchSheetWidgetState extends State<_ProductSearchSheetWidget> {
                         );
                         final added = widget.isProductAdded(pid);
                         final stock = _AddInvoiceScreenState._safeDouble(
-                          prod['AvailableStock'] ??
+                          prod['StockQuantity'] ??
                               prod['StockQuantity'] ??
                               prod['QTY'],
                         );
                         final custom =
+                            '${prod['Source'] ?? ''}'.toLowerCase() ==
+                                'customer' ||
                             prod['IsCustomerSpecific'] == 1 ||
                             prod['IsCustomerSpecific'] == true ||
                             prod['Customer'] != null;
@@ -4040,8 +4033,9 @@ class _ProductSearchSheetWidgetState extends State<_ProductSearchSheetWidget> {
                                     '')
                                 .toString()
                                 .trim();
-                        final code = (prod['ProductCode'] ?? prod['Code'] ?? '')
-                            .toString();
+                        final code =
+                            (prod['ProductCode'] ?? prod['Code'] ?? '$pid')
+                                .toString();
                         final imgId = _AddInvoiceScreenState._safeInt(
                           prod['MainImageId'] ?? prod['ImageID'],
                         );
@@ -4054,7 +4048,8 @@ class _ProductSearchSheetWidgetState extends State<_ProductSearchSheetWidget> {
                               : prod['SuggestedSalePrice'],
                         );
                         final last = _AddInvoiceScreenState._safeDouble(
-                          prod['LastSalePrice'] ??
+                          prod['LastActualUnitPrice'] ??
+                              prod['LastSalePrice'] ??
                               prod['LastUnitPrice'] ??
                               prod['LastPrice'],
                         );
@@ -4087,7 +4082,19 @@ class _ProductSearchSheetWidgetState extends State<_ProductSearchSheetWidget> {
                                   color: Colors.white,
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: imgId > 0
+                                child: '${prod['ImageUrl'] ?? ''}'.isNotEmpty
+                                    ? Image.network(
+                                        '${prod['ImageUrl']}'.startsWith('http')
+                                            ? '${prod['ImageUrl']}'
+                                            : '$baseUrl${prod['ImageUrl']}',
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) =>
+                                            const Icon(
+                                              Icons.inventory_2_outlined,
+                                              color: AppColors.gold,
+                                            ),
+                                      )
+                                    : imgId > 0
                                     ? Image.network(
                                         '$baseUrl/api/product-image-by-id/$imgId',
                                         fit: BoxFit.cover,
@@ -4140,7 +4147,7 @@ class _ProductSearchSheetWidgetState extends State<_ProductSearchSheetWidget> {
                                       ),
                                     ),
                                     Text(
-                                      'السعر المقترح: ${NumberFormat('#,###.##').format(suggested)} ج'
+                                      '${(prod['Alternatives'] as List?)?.isNotEmpty == true ? 'بدائل متاحة: ${(prod['Alternatives'] as List).length} — ' : ''}السعر المقترح: ${NumberFormat('#,###.##').format(suggested)} ج'
                                       '${last > 0 ? ' — آخر سعر فعلي: ${NumberFormat('#,###.##').format(last)} ج' : ''}',
                                       style: TextStyle(
                                         fontSize: 11.5,
@@ -4201,6 +4208,8 @@ class _InvoiceItem {
   String productDescription;
   String productCode;
   int imageId;
+  String imageUrl;
+  List<dynamic> alternatives;
   double quantity;
   double unitPrice;
   String pricingTier;
@@ -4228,6 +4237,8 @@ class _InvoiceItem {
     required this.productDescription,
     this.productCode = '',
     this.imageId = 0,
+    this.imageUrl = '',
+    this.alternatives = const [],
     required this.quantity,
     required this.unitPrice,
     required this.pricingTier,

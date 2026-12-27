@@ -41,7 +41,7 @@ class InvoiceService {
   /// رقم الفاتورة المولّد التالي — قابل للتغيير قبل الحفظ ويُرسل مع الإنشاء
   Future<String> getNextReference(String type) async {
     final response = await _api.get(
-      '/api/transactions/next-reference',
+      '/api/transactions/next-number',
       query: {'type': type},
     );
     final decoded = _api.decode(response);
@@ -55,6 +55,75 @@ class InvoiceService {
             data['ReferenceNumber'] ??
             '')
         .toString();
+  }
+
+  /// مخازن نموذج الفاتورة النشطة مع اسم الفرع وعلم فرع المستخدم
+  Future<List<dynamic>> getFormWarehouses() async {
+    final response = await _api.get('/api/transactions/form-warehouses');
+    final decoded = _api.decode(response);
+    if (decoded is List) return decoded;
+    if (decoded is Map && decoded['data'] is List) {
+      return decoded['data'] as List;
+    }
+    throw const ApiException(
+      statusCode: 200,
+      message: 'استجابة غير متوقعة عند تحميل المخازن',
+    );
+  }
+
+  /// منتجات نموذج الفاتورة: مخصصة للعميل أو معرض من المخزون
+  Future<List<dynamic>> getFormProducts({
+    int? partyId,
+    int? warehouseId,
+    String search = '',
+    String source = 'all',
+  }) async {
+    final response = await _api.get(
+      '/api/transactions/form-products',
+      query: {
+        'partyId': partyId,
+        'warehouseId': warehouseId,
+        'search': search,
+        'source': source,
+        'limit': 50,
+      },
+    );
+    final decoded = _api.decode(response);
+    if (decoded is List) return decoded;
+    if (decoded is Map && decoded['data'] is List) {
+      return decoded['data'] as List;
+    }
+    throw const ApiException(
+      statusCode: 200,
+      message: 'استجابة غير متوقعة عند تحميل المنتجات',
+    );
+  }
+
+  /// تعديل سريع (موعد/خصم) — السبب إلزامي عند الخادم
+  Future<void> applyEdit(
+    int transactionId,
+    Map<String, dynamic> body, {
+    required String reason,
+  }) async {
+    final response = await _api.put(
+      '/api/transactions/$transactionId/apply-edit',
+      body: {...body, 'reason': reason},
+    );
+    _api.decode(response);
+  }
+
+  /// تعديل سعر بند منفرد — سبب إلزامي
+  Future<void> updateDetailPrice(
+    int transactionId,
+    int detailId,
+    double newUnitPrice, {
+    required String reason,
+  }) async {
+    final response = await _api.put(
+      '/api/transactions/$transactionId/details/$detailId/price',
+      body: {'newUnitPrice': newUnitPrice, 'changeReason': reason},
+    );
+    _api.decode(response);
   }
 
   Future<Map<String, dynamic>> create(Map<String, dynamic> body) async {

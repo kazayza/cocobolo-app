@@ -2,11 +2,9 @@ import 'dart:io';
 
 import '../../widgets/app_snackbar.dart';
 
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-
 
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:pdf/pdf.dart';
@@ -61,6 +59,10 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   bool _canCancelFromServer = false;
   bool _serverCanFullEdit = false;
   bool _serverCanLimitedEdit = false;
+  bool? _serverCanAddPayment;
+  bool? _serverCanRequestEdit;
+  bool? _serverCanApplyEdit;
+  bool? _serverCanEditDetailPrice;
   bool get _canCancelInvoice =>
       _canCancelFromServer ||
       _perms.isAdmin ||
@@ -114,6 +116,10 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
           canCancel = caps['canCancel'] == true;
           _serverCanFullEdit = caps['canFullEdit'] == true;
           _serverCanLimitedEdit = caps['canLimitedEdit'] == true;
+          _serverCanAddPayment = caps['canAddPayment'] == true;
+          _serverCanRequestEdit = caps['canRequestEdit'] == true;
+          _serverCanApplyEdit = caps['canApplyEdit'] == true;
+          _serverCanEditDetailPrice = caps['canEditDetailPrice'] == true;
         }
       } catch (_) {}
       if (!mounted) return;
@@ -314,6 +320,216 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _applyEdit(Map<String, dynamic> header) async {
+    final pctCtrl = TextEditingController(
+      text: '${header['DiscountPercentage'] ?? 0}',
+    );
+    final amtCtrl = TextEditingController(
+      text: '${header['DiscountAmount'] ?? 0}',
+    );
+    final reasonCtrl = TextEditingController();
+    var mode = '${header['DiscountEntryMode'] ?? ''}'.toLowerCase() == 'amount'
+        ? 'amount'
+        : 'percent';
+    DateTime? due = header['DueDate'] == null
+        ? null
+        : DateTime.tryParse('${header['DueDate']}');
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('تعديل سريع — موعد وخصم'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('خصم نسبة %'),
+                      selected: mode == 'percent',
+                      onSelected: (_) => setDialogState(() => mode = 'percent'),
+                    ),
+                    ChoiceChip(
+                      label: const Text('خصم قيمة جنيه'),
+                      selected: mode == 'amount',
+                      onSelected: (_) => setDialogState(() => mode = 'amount'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: mode == 'percent' ? pctCtrl : amtCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: mode == 'percent'
+                        ? 'نسبة الخصم %'
+                        : 'قيمة الخصم ج',
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.event_rounded),
+                  title: Text(
+                    due == null
+                        ? 'موعد التسليم'
+                        : _date(due!.toIso8601String()),
+                  ),
+                  trailing: const Icon(Icons.edit_calendar_rounded),
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate: due ?? DateTime.now(),
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2035),
+                    );
+                    if (picked != null) {
+                      setDialogState(() => due = picked);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: reasonCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'سبب التعديل *',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (reasonCtrl.text.trim().isEmpty) {
+                  AppSnackbar.show(ctx, 'سبب التعديل إلزامي');
+                  return;
+                }
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('حفظ التعديل'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final reason = reasonCtrl.text.trim();
+    final pct = double.tryParse(pctCtrl.text.trim()) ?? 0;
+    final amt = double.tryParse(amtCtrl.text.trim()) ?? 0;
+    pctCtrl.dispose();
+    amtCtrl.dispose();
+    reasonCtrl.dispose();
+    if (submitted != true || !mounted) return;
+    if (mode == 'percent' && (pct < 0 || pct > 100)) {
+      _showMsg('نسبة الخصم يجب أن تكون بين 0 و100', false);
+      return;
+    }
+    try {
+      await InvoiceService.instance.applyEdit(widget.transactionId, {
+        'dueDate': due?.toIso8601String(),
+        'discountEntryMode': mode,
+        'discountPercentage': mode == 'percent' ? pct : null,
+        'discountAmount': mode == 'amount' ? amt : null,
+      }, reason: reason);
+      _showMsg('تم تطبيق التعديل', true);
+      await _load();
+    } on ApiException catch (e) {
+      _showMsg(e.message, false);
+    }
+  }
+
+  Future<void> _editDetailPrice(Map<String, dynamic> detail) async {
+    final priceCtrl = TextEditingController(
+      text: '${detail['UnitPrice'] ?? 0}',
+    );
+    final reasonCtrl = TextEditingController();
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تعديل سعر البند'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${detail['ProductName'] ?? ''}',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: priceCtrl,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'السعر الجديد ج',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'سبب التعديل *',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (reasonCtrl.text.trim().isEmpty) {
+                AppSnackbar.show(ctx, 'سبب التعديل إلزامي');
+                return;
+              }
+              Navigator.pop(ctx, true);
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    final price = double.tryParse(priceCtrl.text.trim());
+    final reason = reasonCtrl.text.trim();
+    priceCtrl.dispose();
+    reasonCtrl.dispose();
+    if (submitted != true || !mounted) return;
+    if (price == null || price < 0) {
+      _showMsg('سعر غير صالح', false);
+      return;
+    }
+    try {
+      await InvoiceService.instance.updateDetailPrice(
+        widget.transactionId,
+        (detail['DetailID'] as num).toInt(),
+        price,
+        reason: reason,
+      );
+      _showMsg('تم تعديل السعر وإعادة حساب الإجماليات', true);
+      await _load();
+    } on ApiException catch (e) {
+      _showMsg(e.message, false);
+    }
   }
 
   Future<void> _openInvoiceEdit() async {
@@ -2018,6 +2234,15 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                           ),
                         _ProductRow(
                           detail: Map<String, dynamic>.from(details[i]),
+                          onEditPrice:
+                              (_serverCanEditDetailPrice ??
+                                      _isAdminOrAccountMgr) &&
+                                  header['InvoiceStatus'] != 'Cancelled' &&
+                                  header['InvoiceStatus'] != 'Paid'
+                              ? () => _editDetailPrice(
+                                  Map<String, dynamic>.from(details[i]),
+                                )
+                              : null,
                         ),
                       ],
                     ],
@@ -2158,7 +2383,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
           ],
 
           // أزرار
-          if (_canRequestEdit &&
+          if ((_serverCanRequestEdit ?? _canRequestEdit) &&
               editStatus != 1 &&
               header['InvoiceStatus'] != 'Cancelled' &&
               header['InvoiceStatus'] != 'Paid')
@@ -2205,6 +2430,17 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
             ),
           ],
           if (header['InvoiceStatus'] != 'Cancelled' &&
+              header['InvoiceStatus'] != 'Paid' &&
+              (_serverCanApplyEdit ?? _isAdminOrAccountMgr)) ...[
+            const SizedBox(height: 12),
+            AppButton(
+              icon: Icons.tune_rounded,
+              label: 'تعديل سريع (موعد وخصم)',
+              color: AppColors.navy,
+              onTap: () => _applyEdit(header),
+            ),
+          ],
+          if (header['InvoiceStatus'] != 'Cancelled' &&
               !_isAdminOrAccountMgr &&
               _serverCanLimitedEdit) ...[
             const SizedBox(height: 12),
@@ -2215,7 +2451,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
               onTap: _openInvoiceEdit,
             ),
           ],
-          if (_perms.canAddInvoicePayment &&
+          if ((_serverCanAddPayment ?? _perms.canAddInvoicePayment) &&
               header['InvoiceStatus'] != 'Cancelled' &&
               _remaining(header) > 0) ...[
             const SizedBox(height: 12),
@@ -3078,8 +3314,9 @@ class _InfoTile extends StatelessWidget {
 
 class _ProductRow extends StatelessWidget {
   final Map<String, dynamic> detail;
+  final VoidCallback? onEditPrice;
 
-  const _ProductRow({required this.detail});
+  const _ProductRow({required this.detail, this.onEditPrice});
 
   String _fmt(dynamic v) {
     if (v == null) return '0';
@@ -3296,6 +3533,14 @@ class _ProductRow extends StatelessWidget {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+              if (onEditPrice != null) ...[
+                const SizedBox(height: 8),
+                IconButton(
+                  tooltip: 'تعديل سعر البند',
+                  icon: const Icon(Icons.edit_rounded, size: 18),
+                  onPressed: onEditPrice,
+                ),
+              ],
             ],
           ),
         ],
@@ -3337,7 +3582,10 @@ class _PaymentRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isAdvance = '${payment['PaymentMethod'] ?? ''}' == 'Advance';
+    final isAdvance =
+        payment['IsAdvance'] == true ||
+        payment['IsAdvance'] == 1 ||
+        '${payment['PaymentMethod'] ?? ''}' == 'Advance';
     final hasActions =
         onReceipt != null ||
         (!isAdvance && canEdit && onEdit != null) ||
