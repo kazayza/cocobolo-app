@@ -35,12 +35,16 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
 
-        // Ahmed's decision: ARM phones only, no x86 in any APK. Without this,
-        // plugin native libraries for x86_64 leak into the universal APK even
-        // when Flutter is told --target-platform android-arm,android-arm64.
-        ndk {
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+    // Ahmed's decision: ARM phones only, no x86 in any APK. Plugin native
+    // libraries for x86/x86_64 leak into the universal APK even when Flutter
+    // is told --target-platform android-arm,android-arm64, so exclude them at
+    // packaging time. (ndk abiFilters cannot be used here: it conflicts with
+    // the ABI splits Flutter sets for --split-per-abi builds.)
+    packaging {
+        jniLibs {
+            excludes += setOf("lib/x86/**", "lib/x86_64/**")
         }
     }
 
