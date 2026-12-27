@@ -12,7 +12,9 @@ class InvoiceService {
   }
 
   Future<Map<String, dynamic>> getEditModel(int transactionId) async {
-    final response = await _api.get('/api/transactions/$transactionId/edit-model');
+    final response = await _api.get(
+      '/api/transactions/$transactionId/edit-model',
+    );
     final decoded = _api.decode(response);
     return Map<String, dynamic>.from(decoded['data'] as Map);
   }
@@ -28,15 +30,31 @@ class InvoiceService {
     return Map<String, dynamic>.from(_api.decode(response) as Map);
   }
 
-  Future<void> limitedEdit(
-    int transactionId,
-    Map<String, dynamic> body,
-  ) async {
+  Future<void> limitedEdit(int transactionId, Map<String, dynamic> body) async {
     final response = await _api.put(
       '/api/transactions/$transactionId',
       body: body,
     );
     _api.decode(response);
+  }
+
+  /// رقم الفاتورة المولّد التالي — قابل للتغيير قبل الحفظ ويُرسل مع الإنشاء
+  Future<String> getNextReference(String type) async {
+    final response = await _api.get(
+      '/api/transactions/next-reference',
+      query: {'type': type},
+    );
+    final decoded = _api.decode(response);
+    final data = decoded is Map && decoded['data'] is Map
+        ? Map<String, dynamic>.from(decoded['data'] as Map)
+        : decoded is Map
+        ? Map<String, dynamic>.from(decoded)
+        : <String, dynamic>{};
+    return (data['nextReferenceNumber'] ??
+            data['referenceNumber'] ??
+            data['ReferenceNumber'] ??
+            '')
+        .toString();
   }
 
   Future<Map<String, dynamic>> create(Map<String, dynamic> body) async {
@@ -63,10 +81,7 @@ class InvoiceService {
     _api.decode(response);
   }
 
-  Future<void> approveEdit(
-    int transactionId, {
-    String? notes,
-  }) async {
+  Future<void> approveEdit(int transactionId, {String? notes}) async {
     final response = await _api.post(
       '/api/transactions/$transactionId/approve-edit',
       body: {'notes': notes},
@@ -78,33 +93,6 @@ class InvoiceService {
     final response = await _api.post(
       '/api/transactions/$transactionId/reject-edit',
       body: {'reason': reason},
-    );
-    _api.decode(response);
-  }
-
-  Future<void> applyEdit(
-    int transactionId,
-    Map<String, dynamic> body,
-  ) async {
-    final response = await _api.put(
-      '/api/transactions/$transactionId/apply-edit',
-      body: body,
-    );
-    _api.decode(response);
-  }
-
-  Future<void> updateDetailPrice(
-    int transactionId,
-    int detailId,
-    double newUnitPrice, {
-    required String reason,
-  }) async {
-    final response = await _api.put(
-      '/api/transactions/$transactionId/details/$detailId/price',
-      body: {
-        'newUnitPrice': newUnitPrice,
-        'changeReason': reason,
-      },
     );
     _api.decode(response);
   }

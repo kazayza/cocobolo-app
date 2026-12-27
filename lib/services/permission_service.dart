@@ -130,9 +130,11 @@ class PermissionService {
   bool get isAccountManager =>
       _isRole('AccountManager') || _isRole('AccountsManager');
   bool get isAccount => _isRole('Account') || _isRole('Accountant');
+
   /// صيغة مدير الحسابات الحرفية وحدها — بوابات الاعتماد في الويب
   /// لا تقبل AccountsManager، فلا تستخدم isAccountManager هناك.
   bool get isAccountManagerExact => _isRole('AccountManager');
+
   /// دور Account حرفيًا — بوابة استيراد البصمة لا تقبل Accountant.
   bool get isAccountExact => _isRole('Account');
   bool get isWarehouse => _isRole('Warehouse');
@@ -235,8 +237,7 @@ class PermissionService {
       canView(FormNames.auditViewer);
 
   /// تصدير التدقيق: Admin أو frm_AuditViewer:Export.
-  bool get canExportAudit =>
-      isAdmin || hasClaim('frm_AuditViewer:Export');
+  bool get canExportAudit => isAdmin || hasClaim('frm_AuditViewer:Export');
 
   /// لوحة التسويق بأدوار MarketingDashboard في بلازور.
   bool get canViewMarketing =>
@@ -276,26 +277,20 @@ class PermissionService {
       isAdmin || hasClaim('frmInvoices:Add') || canAdd('frmInvoices');
 
   bool get canDeleteAdvance =>
-      isAdmin ||
-      hasClaim('frmInvoices:Delete') ||
-      canDelete('frmInvoices');
+      isAdmin || hasClaim('frmInvoices:Delete') || canDelete('frmInvoices');
 
   /// أنواع الشكاوى وتصديرها كما ComplaintPermissions.
   bool get canManageComplaintTypes =>
       isAdmin || isSalesManager || isGeneralManager;
 
-  bool get canExportComplaints =>
-      canManageComplaintTypes || isAccountManager;
+  bool get canExportComplaints => canManageComplaintTypes || isAccountManager;
 
   /// إنشاء التكليفات العامة: الأدوار الثلاثة أو مطالبة الإضافة.
   bool get canCreateGeneralTasks =>
       isAdmin ||
       isGeneralManager ||
       isAccountManager ||
-      hasAnyClaim(const [
-        'frm_GeneralTasks:Add',
-        'frm_GeneralTasks:Create',
-      ]) ||
+      hasAnyClaim(const ['frm_GeneralTasks:Add', 'frm_GeneralTasks:Create']) ||
       canAdd(FormNames.generalTasks);
 
   /// إدارة كل التكليفات العامة للأدوار الثلاثة فقط.
@@ -319,6 +314,20 @@ class PermissionService {
   bool get canCreateFactoryPurchase =>
       isAdmin || isFactory || canView(FormNames.supplierInvoices);
   bool get canFullEditInvoices => isAdmin || isAccountManager;
+
+  /// إضافة دفعة لاحقة لفاتورة: frm_SalesInvoiveNew:Edit أو أدمن
+  bool get canAddInvoicePayment =>
+      isAdmin ||
+      hasClaim('frm_SalesInvoiveNew:Edit') ||
+      canEdit('frm_SalesInvoiveNew');
+
+  /// طباعة/مشاركة PDF الفاتورة ببوابة العرض
+  bool get canPrintInvoice =>
+      isAdmin ||
+      canViewSalesInvoices ||
+      canViewPurchaseInvoices ||
+      hasClaim('frm_PartiesInvoices:View') ||
+      hasClaim('frm_SupplierInvoices:View');
   bool get canApproveInvoiceEdit => isAdmin || isAccountManager;
   bool get canViewInvoiceProfit => isAdmin || isAccountManager;
   bool get canViewInvoiceHistory => isAdmin || isAccountManager;
@@ -719,6 +728,7 @@ class PermissionService {
   }
 
   bool get canViewPriceList => isAdmin || canView(FormNames.priceList);
+
   /// أسعار بيع قائمة الأسعار بنفس قائمة السماح الستة (كانت «غير
   /// المصنع») — والخادم يرسل القدرة نفسها في capabilities.
   bool get canSeePriceListSalePrices => canViewProductSalePrice;
@@ -831,8 +841,7 @@ class PermissionService {
 
   /// قرار طلبات تغيير تاريخ المرحلة: مدير الإنتاج والأدمن فقط
   /// (مسؤول الإنتاج نائب المدير في التحضير ولا يقرر التغيير).
-  bool get canDecideManufacturingDateChanges =>
-      isAdmin || isProductionManager;
+  bool get canDecideManufacturingDateChanges => isAdmin || isProductionManager;
 
   // ═══ خامات المصنع — مرآة MaterialGates في بلازور ═══
   // فواتير شراء الخامات وأسعارها وبنودها للأدمن ومدير الحسابات
@@ -840,7 +849,11 @@ class PermissionService {
   // الخادم يفرض البوابات قبل أي استعلام، وهذه للعرض والمداخل.
 
   bool get canViewMaterialsCatalog =>
-      isAdmin || isAccountManager || isAccount || isFactory || isMaterialStorekeeper;
+      isAdmin ||
+      isAccountManager ||
+      isAccount ||
+      isFactory ||
+      isMaterialStorekeeper;
   bool get canManageMaterialsCatalog =>
       isAdmin || isFactory || isMaterialStorekeeper;
   bool get canViewMaterialsDashboard => canViewMaterialsCatalog;
@@ -848,8 +861,7 @@ class PermissionService {
   bool get canViewMaterialPurchaseInvoices =>
       isAdmin || isAccountManager || isAccount || isFactory;
   bool get canWriteMaterialPurchaseInvoices => isAdmin || isFactory;
-  bool get canReceiveMaterials =>
-      isMaterialStorekeeper || isFactory || isAdmin;
+  bool get canReceiveMaterials => isMaterialStorekeeper || isFactory || isAdmin;
   bool get canCreateMaterialPurchaseRequest =>
       isAdmin ||
       isFactory ||
@@ -1387,11 +1399,7 @@ class MenuStructure {
             FormNames.companyInfo,
             Icons.business_rounded,
           ),
-          SubMenuItem(
-            'الفروع',
-            FormNames.branches,
-            Icons.store_rounded,
-          ),
+          SubMenuItem('الفروع', FormNames.branches, Icons.store_rounded),
           //SubMenuItem('مجموعة المنتجات', FormNames.productGroups, Icons.category),
         ],
       ),
@@ -1921,7 +1929,11 @@ class MenuStructure {
             FormNames.interactionsLog,
             Icons.history,
           ),
-          SubMenuItem('ملف العميل الموحد', FormNames.clientCard, Icons.contact_page),
+          SubMenuItem(
+            'ملف العميل الموحد',
+            FormNames.clientCard,
+            Icons.contact_page,
+          ),
           SubMenuItem(
             'الشكاوى',
             FormNames.complaintsMain,

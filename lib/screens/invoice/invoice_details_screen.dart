@@ -1,12 +1,14 @@
 import 'dart:io';
+
 import '../../widgets/app_snackbar.dart';
-import 'dart:typed_data';
+
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'dart:convert';
-import 'package:intl/intl.dart';
+
+
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -57,6 +59,8 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   // (frm_PartiesInvoices:Cancel) أو Admin — ادعاء الحذف لم يعد يكفي،
   // وقدرة الخادم من نموذج التعديل تحمل الحكم نفسه.
   bool _canCancelFromServer = false;
+  bool _serverCanFullEdit = false;
+  bool _serverCanLimitedEdit = false;
   bool get _canCancelInvoice =>
       _canCancelFromServer ||
       _perms.isAdmin ||
@@ -82,7 +86,8 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   bool get _canViewProfit => _perms.canViewInvoiceProfit;
 
   bool get isPurchase =>
-      (_data?['header']?['TransactionType']?.toString() ?? widget.invoiceType) ==
+      (_data?['header']?['TransactionType']?.toString() ??
+          widget.invoiceType) ==
       'Purchase';
 
   @override
@@ -101,10 +106,15 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       // قدرات الخادم (منها canCancel) — فشلها لا يمنع عرض التفاصيل
       var canCancel = false;
       try {
-        final model =
-            await InvoiceService.instance.getEditModel(widget.transactionId);
+        final model = await InvoiceService.instance.getEditModel(
+          widget.transactionId,
+        );
         final caps = model['capabilities'];
-        if (caps is Map) canCancel = caps['canCancel'] == true;
+        if (caps is Map) {
+          canCancel = caps['canCancel'] == true;
+          _serverCanFullEdit = caps['canFullEdit'] == true;
+          _serverCanLimitedEdit = caps['canLimitedEdit'] == true;
+        }
       } catch (_) {}
       if (!mounted) return;
       setState(() {
@@ -129,28 +139,55 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
 
   String _fmt(dynamic v) {
     if (v == null) return '0';
-    return NumberFormat(
-      '#,##0.00',
-    ).format(v is num ? v : double.tryParse(v.toString()) ?? 0);
+    return NumberFormat('#,##0.00')
+        .format(v is num ? v : double.tryParse(v.toString()) ?? 0);
   }
 
   String _fmt0(dynamic v) {
     if (v == null) return '0';
-    return NumberFormat(
-      '#,##0',
-    ).format(v is num ? v : double.tryParse(v.toString()) ?? 0);
+    return NumberFormat('#,##0')
+        .format(v is num ? v : double.tryParse(v.toString()) ?? 0);
   }
 
   String _date(dynamic v) {
     if (v == null) return '—';
     final dt = DateTime.tryParse(v.toString());
     if (dt == null) return v.toString();
-    return DateFormat('yyyy/MM/dd').format(dt);
+    return DateFormat('d MMMM yyyy', 'ar').format(dt);
   }
 
   String _cust(dynamic v) => (v ?? '').toString().trim();
   num _numOf(dynamic v) =>
       v is num ? v : double.tryParse(v?.toString() ?? '') ?? 0;
+
+  Widget _sumRow(String label, String value, {bool bold = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: bold ? FontWeight.w900 : FontWeight.w600,
+              ),
+            ),
+          ),
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Text(
+              '$value ج',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: bold ? FontWeight.w900 : FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   // ──────────── طلبات التعديل ────────────────
   Future<void> _requestEdit() async {
@@ -169,7 +206,10 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إلغاء'),
+          ),
           FilledButton(
             onPressed: () {
               final value = reasonCtrl.text.trim();
@@ -224,7 +264,10 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إلغاء'),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () {
@@ -248,7 +291,11 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   }
 
   Future<bool?> _confirm(
-      String title, String message, String actionLabel, Color color) {
+    String title,
+    String message,
+    String actionLabel,
+    Color color,
+  ) {
     return showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -256,8 +303,9 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         content: Text(message),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: color),
             onPressed: () => Navigator.pop(ctx, true),
@@ -266,254 +314,6 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         ],
       ),
     );
-  }
-
-  Future<void> _applyDiscount() async {
-    final header = _data?['header'] ?? {};
-    final discPctCtrl = TextEditingController(
-        text: header['DiscountPercentage']?.toString() ?? '');
-    final discAmtCtrl = TextEditingController(
-        text: header['DiscountAmount']?.toString() ?? '');
-
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('إضافة خصم على الفاتورة'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: discPctCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'الخصم بالنسبة (%)',
-                prefixText: '% ',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: discAmtCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'الخصم بالقيمة — تُقرب لأقرب 100',
-                prefixText: 'ج.م ',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء')),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: HomeAccent.accent,
-              foregroundColor: AppColors.navy,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('تطبيق الخصم'),
-          ),
-        ],
-      ),
-    );
-    if (submitted != true || !mounted) return;
-
-    double? discAmt;
-    if (discAmtCtrl.text.trim().isNotEmpty) {
-      discAmt = (double.tryParse(discAmtCtrl.text.trim()) ?? 0);
-      discAmt = (discAmt / 100).round() * 100;
-    }
-    double? discPct;
-    if (discPctCtrl.text.trim().isNotEmpty) {
-      discPct = double.tryParse(discPctCtrl.text.trim());
-    }
-    if (discAmt == null && discPct == null) {
-      _showMsg('أدخل قيمة أو نسبة الخصم', false);
-      return;
-    }
-    try {
-      await InvoiceService.instance.applyEdit(widget.transactionId, {
-        'discountPercentage': discPct,
-        'discountAmount': discAmt,
-      });
-      _showMsg('تم تطبيق الخصم', true);
-      await _load();
-    } on ApiException catch (e) {
-      _showMsg(e.message, false);
-    }
-  }
-
-  Future<void> _applyEdit() async {
-    final header = _data?['header'] ?? {};
-    final dueCtrl = TextEditingController(
-      text: header['DueDate'] != null ? _date(header['DueDate']) : '',
-    );
-    final discPctCtrl = TextEditingController(
-        text: header['DiscountPercentage']?.toString() ?? '');
-    final discAmtCtrl = TextEditingController(
-        text: header['DiscountAmount']?.toString() ?? '');
-    DateTime? pickedDueDate;
-
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('تعديل الفاتورة'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: dueCtrl,
-                readOnly: true,
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: ctx,
-                    initialDate: DateTime.now(),
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2030),
-                  );
-                  if (picked != null) {
-                    pickedDueDate = picked;
-                    dueCtrl.text = DateFormat('yyyy/MM/dd').format(picked);
-                  }
-                },
-                decoration: const InputDecoration(
-                  labelText: 'تاريخ التسليم',
-                  suffixIcon: Icon(Icons.calendar_today_rounded),
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: discPctCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'الخصم (%)',
-                  prefixText: '% ',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: discAmtCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'الخصم (قيمة) — تُقرب لأقرب 100',
-                  prefixText: 'ج.م ',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء')),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: HomeAccent.accent,
-              foregroundColor: AppColors.navy,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('حفظ التعديل'),
-          ),
-        ],
-      ),
-    );
-    if (submitted != true || !mounted) return;
-
-    double? discAmt;
-    if (discAmtCtrl.text.trim().isNotEmpty) {
-      discAmt = (double.tryParse(discAmtCtrl.text.trim()) ?? 0);
-      discAmt = (discAmt / 100).round() * 100;
-    }
-    double? discPct;
-    if (discPctCtrl.text.trim().isNotEmpty) {
-      discPct = double.tryParse(discPctCtrl.text.trim());
-    }
-
-    try {
-      await InvoiceService.instance.applyEdit(widget.transactionId, {
-        'dueDate': pickedDueDate?.toIso8601String(),
-        'discountPercentage': discPct,
-        'discountAmount': discAmt,
-      });
-      _showMsg('تم التعديل', true);
-      await _load();
-    } on ApiException catch (e) {
-      _showMsg(e.message, false);
-    }
-  }
-
-  Future<void> _editDetailPrice(Map<String, dynamic> detail) async {
-    final priceCtrl = TextEditingController(
-        text: (detail['UnitPrice'] ?? 0).toString());
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('تعديل سعر الصنف'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(detail['ProductName'] ?? '',
-                style:
-                    const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-            const SizedBox(height: 6),
-            Text(
-              'الكمية: ${detail['Quantity']} — الحالي: ${_fmt(detail['UnitPrice'])}',
-              style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(ctx).colorScheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: priceCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'السعر الجديد',
-                prefixText: 'ج.م ',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء')),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: HomeAccent.accent,
-              foregroundColor: AppColors.navy,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('حفظ'),
-          ),
-        ],
-      ),
-    );
-    if (submitted != true || !mounted) return;
-    final newPrice = double.tryParse(priceCtrl.text.trim());
-    if (newPrice == null) {
-      _showMsg('سعر غير صالح', false);
-      return;
-    }
-    try {
-      await InvoiceService.instance.updateDetailPrice(
-        widget.transactionId,
-        detail['DetailID'],
-        newPrice,
-        reason: 'تعديل سعر صنف من تفاصيل الفاتورة',
-      );
-      _showMsg('تم تعديل السعر وإعادة حساب الإجماليات', true);
-      await _load();
-    } on ApiException catch (e) {
-      _showMsg(e.message, false);
-    }
   }
 
   Future<void> _openInvoiceEdit() async {
@@ -557,10 +357,16 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
 
   Future<pw.MemoryImage?> _safeLoadBg() async {
     try {
-      final bgBytes =
-          await rootBundle.load('assets/images/design-background.png');
-      return pw.MemoryImage(Uint8List.view(
-          bgBytes.buffer, bgBytes.offsetInBytes, bgBytes.lengthInBytes));
+      final bgBytes = await rootBundle.load(
+        'assets/images/design-background.png',
+      );
+      return pw.MemoryImage(
+        Uint8List.view(
+          bgBytes.buffer,
+          bgBytes.offsetInBytes,
+          bgBytes.lengthInBytes,
+        ),
+      );
     } catch (_) {
       return null;
     }
@@ -572,8 +378,10 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     final charges = (_data?['charges'] as List?) ?? [];
 
     final regularFont = await _safeLoadFont('assets/fonts/Cairo-Regular.ttf');
-    final boldFont =
-        await _safeLoadFont('assets/fonts/Cairo-Bold.ttf', bold: true);
+    final boldFont = await _safeLoadFont(
+      'assets/fonts/Cairo-Bold.ttf',
+      bold: true,
+    );
     final bgImage = await _safeLoadBg();
 
     final productImages = <int, pw.MemoryImage>{};
@@ -614,14 +422,10 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
           build: (_) => _pdfPageScaffold(
             bgImage,
             meta: isFirst
-                ? _pdfMetaBox(header,
-                    typeText: typeLabel, typeColor: _pdfNavy)
+                ? _pdfMetaBox(header, typeText: typeLabel, typeColor: _pdfNavy)
                 : const [],
             content: [
-              if (isFirst) ...[
-                _pdfPartyGrid(header),
-                pw.SizedBox(height: 18),
-              ],
+              if (isFirst) ...[_pdfPartyGrid(header), pw.SizedBox(height: 18)],
               _pdfItemsTable(
                 pages[p],
                 productImages,
@@ -641,14 +445,15 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
           theme: theme,
           build: (_) => _pdfPageScaffold(
             bgImage,
-            meta: _pdfMetaBox(header,
-                typeText: typeLabel, typeColor: _pdfNavy),
+            meta: _pdfMetaBox(header, typeText: typeLabel, typeColor: _pdfNavy),
             content: [
               _pdfPartyGrid(header),
               pw.SizedBox(height: 18),
-              pw.Text('لا توجد أصناف',
-                  textAlign: pw.TextAlign.center,
-                  style: pw.TextStyle(fontSize: 12)),
+              pw.Text(
+                'لا توجد أصناف',
+                textAlign: pw.TextAlign.center,
+                style: pw.TextStyle(fontSize: 12),
+              ),
             ],
           ),
         ),
@@ -701,8 +506,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
           if (bg != null)
             pw.Positioned.fill(child: pw.Image(bg, fit: pw.BoxFit.cover))
           else
-            pw.Positioned.fill(
-                child: pw.Container(color: PdfColors.white)),
+            pw.Positioned.fill(child: pw.Container(color: PdfColors.white)),
           ...meta,
           pw.Positioned(
             left: 34,
@@ -722,8 +526,11 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     );
   }
 
-  List<pw.Widget> _pdfMetaBox(Map<String, dynamic> header,
-      {required String typeText, required PdfColor typeColor}) {
+  List<pw.Widget> _pdfMetaBox(
+    Map<String, dynamic> header, {
+    required String typeText,
+    required PdfColor typeColor,
+  }) {
     return [
       pw.Positioned(
         top: 39.7,
@@ -732,25 +539,32 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         child: pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
           children: [
-            pw.Text(typeText,
-                textAlign: pw.TextAlign.center,
-                style: pw.TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: pw.FontWeight.bold,
-                    color: typeColor)),
+            pw.Text(
+              typeText,
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(
+                fontSize: 11.5,
+                fontWeight: pw.FontWeight.bold,
+                color: typeColor,
+              ),
+            ),
             pw.SizedBox(height: 3),
             pw.Text(
-                header['ReferenceNumber']?.toString() ??
-                    '#${header['TransactionID'] ?? ''}',
-                textAlign: pw.TextAlign.center,
-                style: pw.TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: pw.FontWeight.bold,
-                    color: PdfColors.grey800)),
+              header['ReferenceNumber']?.toString() ??
+                  '#${header['TransactionID'] ?? ''}',
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(
+                fontSize: 11,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.grey800,
+              ),
+            ),
             pw.SizedBox(height: 2),
-            pw.Text(_date(header['TransactionDate']),
-                textAlign: pw.TextAlign.center,
-                style: pw.TextStyle(fontSize: 9.5, color: PdfColors.grey600)),
+            pw.Text(
+              _date(header['TransactionDate']),
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(fontSize: 11, color: PdfColors.grey600),
+            ),
           ],
         ),
       ),
@@ -772,13 +586,18 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
             width: double.infinity,
             padding: const pw.EdgeInsets.only(bottom: 4),
             decoration: pw.BoxDecoration(
-                border: pw.Border(
-                    bottom: pw.BorderSide(color: _pdfGoldSoft, width: 1))),
-            child: pw.Text(title,
-                style: pw.TextStyle(
-                    fontSize: 11,
-                    fontWeight: pw.FontWeight.bold,
-                    color: _pdfNavy)),
+              border: pw.Border(
+                bottom: pw.BorderSide(color: _pdfGoldSoft, width: 1),
+              ),
+            ),
+            child: pw.Text(
+              title,
+              style: pw.TextStyle(
+                fontSize: 11,
+                fontWeight: pw.FontWeight.bold,
+                color: _pdfNavy,
+              ),
+            ),
           ),
           pw.SizedBox(height: 6),
           ...lines,
@@ -788,19 +607,19 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   }
 
   pw.Widget _pdfPartyLine(String label, String value) => pw.Padding(
-        padding: const pw.EdgeInsets.only(top: 2.5),
-        child: pw.RichText(
-          text: pw.TextSpan(
-            children: [
-              pw.TextSpan(
-                  text: '$label ',
-                  style: pw.TextStyle(
-                      fontWeight: pw.FontWeight.bold, fontSize: 9.5)),
-              pw.TextSpan(text: value, style: pw.TextStyle(fontSize: 9.5)),
-            ],
+    padding: const pw.EdgeInsets.only(top: 2.5),
+    child: pw.RichText(
+      text: pw.TextSpan(
+        children: [
+          pw.TextSpan(
+            text: '$label ',
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11),
           ),
-        ),
-      );
+          pw.TextSpan(text: value, style: pw.TextStyle(fontSize: 11)),
+        ],
+      ),
+    ),
+  );
 
   pw.Widget _pdfPartyGrid(Map<String, dynamic> header) {
     final typeLabel = isPurchase ? 'فاتورة مشتريات' : 'فاتورة مبيعات';
@@ -818,12 +637,17 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                 margin: const pw.EdgeInsets.only(top: 6),
                 padding: const pw.EdgeInsets.only(top: 6),
                 decoration: const pw.BoxDecoration(
-                    border: pw.Border(
-                        top: pw.BorderSide(
-                            color: PdfColor.fromInt(0xFFCCCCCC),
-                            width: 0.75))),
-                child:
-                    _pdfPartyLine('العميل:', empName.isEmpty ? '-' : empName),
+                  border: pw.Border(
+                    top: pw.BorderSide(
+                      color: PdfColor.fromInt(0xFFCCCCCC),
+                      width: 0.75,
+                    ),
+                  ),
+                ),
+                child: _pdfPartyLine(
+                  'العميل:',
+                  empName.isEmpty ? '-' : empName,
+                ),
               ),
             ]
           : [
@@ -834,36 +658,41 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
             ],
     );
 
-    final detailsBox = _pdfPartyBox(
-      'تفاصيل الفاتورة',
-      [
-        pw.Row(children: [
-          pw.Text(header['ReferenceNumber']?.toString() ?? '',
-              style: pw.TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: pw.FontWeight.bold,
-                  color: _pdfAmber)),
+    final detailsBox = _pdfPartyBox('تفاصيل الفاتورة', [
+      pw.Row(
+        children: [
+          pw.Text(
+            header['ReferenceNumber']?.toString() ?? '',
+            style: pw.TextStyle(
+              fontSize: 11,
+              fontWeight: pw.FontWeight.bold,
+              color: _pdfAmber,
+            ),
+          ),
           pw.SizedBox(width: 4),
-          pw.Text('-', style: pw.TextStyle(fontSize: 9.5)),
+          pw.Text('-', style: pw.TextStyle(fontSize: 11)),
           pw.SizedBox(width: 4),
-          pw.Text(typeLabel,
-              style: pw.TextStyle(
-                  fontSize: 9.5, fontWeight: pw.FontWeight.bold)),
-        ]),
-        _pdfPartyLine('تاريخ التعاقد:', _date(header['TransactionDate'])),
-        if (header['DueDate'] != null)
-          _pdfPartyLine('تاريخ الاستلام:', _date(header['DueDate'])),
-        if (empName.isNotEmpty)
-          _pdfPartyLine('المهندس المسئول:', empName),
-        pw.Row(children: [
+          pw.Text(
+            typeLabel,
+            style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+          ),
+        ],
+      ),
+      _pdfPartyLine('تاريخ التعاقد:', _date(header['TransactionDate'])),
+      if (header['DueDate'] != null)
+        _pdfPartyLine('تاريخ الاستلام:', _date(header['DueDate'])),
+      if (empName.isNotEmpty) _pdfPartyLine('المهندس المسئول:', empName),
+      pw.Row(
+        children: [
           _pdfStatusBadge(header['InvoiceStatus']?.toString()),
           pw.SizedBox(width: 5),
-          pw.Text('الحالة:',
-              style: pw.TextStyle(
-                  fontSize: 9.5, fontWeight: pw.FontWeight.bold)),
-        ]),
-      ],
-    );
+          pw.Text(
+            'الحالة:',
+            style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+          ),
+        ],
+      ),
+    ]);
 
     return pw.Row(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -897,17 +726,26 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     }
     return pw.Container(
       padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-      decoration:
-          pw.BoxDecoration(color: bg, borderRadius: pw.BorderRadius.circular(4)),
-      child: pw.Text(_statusText(status),
-          style: pw.TextStyle(
-              fontSize: 9, fontWeight: pw.FontWeight.bold, color: fg)),
+      decoration: pw.BoxDecoration(
+        color: bg,
+        borderRadius: pw.BorderRadius.circular(4),
+      ),
+      child: pw.Text(
+        _statusText(status),
+        style: pw.TextStyle(
+          fontSize: 11,
+          fontWeight: pw.FontWeight.bold,
+          color: fg,
+        ),
+      ),
     );
   }
 
   pw.Widget _pdfItemsTable(
-      List<dynamic> items, Map<int, pw.MemoryImage> images,
-      {required int startIndex}) {
+    List<dynamic> items,
+    Map<int, pw.MemoryImage> images, {
+    required int startIndex,
+  }) {
     return pw.Table(
       border: pw.TableBorder.all(color: _pdfDd, width: 0.75),
       columnWidths: {
@@ -933,56 +771,77 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         for (var i = 0; i < items.length; i++)
           pw.TableRow(
             decoration: i.isOdd
-                ? const pw.BoxDecoration(
-                    color: PdfColor.fromInt(0xFFFAFAFA))
+                ? const pw.BoxDecoration(color: PdfColor.fromInt(0xFFFAFAFA))
                 : null,
             children: [
               pw.Container(
-                  padding: const pw.EdgeInsets.all(6),
-                  alignment: pw.Alignment.centerLeft,
-                  child: pw.Text(_fmt(items[i]['TotalAmount']),
-                      style: pw.TextStyle(
-                          fontSize: 10, fontWeight: pw.FontWeight.bold))),
+                padding: const pw.EdgeInsets.all(6),
+                alignment: pw.Alignment.centerLeft,
+                child: pw.Text(
+                  _fmt(items[i]['TotalAmount']),
+                  style: pw.TextStyle(
+                    fontSize: 11,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+              ),
               pw.Container(
-                  padding: const pw.EdgeInsets.all(6),
-                  alignment: pw.Alignment.centerLeft,
-                  child: pw.Text(_fmt(items[i]['UnitPrice']),
-                      style: pw.TextStyle(fontSize: 10))),
+                padding: const pw.EdgeInsets.all(6),
+                alignment: pw.Alignment.centerLeft,
+                child: pw.Text(
+                  _fmt(items[i]['UnitPrice']),
+                  style: pw.TextStyle(fontSize: 11),
+                ),
+              ),
               pw.Container(
-                  padding: const pw.EdgeInsets.all(6),
-                  alignment: pw.Alignment.center,
-                  child: pw.Text(_fmt0(items[i]['Quantity']),
-                      style: pw.TextStyle(fontSize: 10))),
+                padding: const pw.EdgeInsets.all(6),
+                alignment: pw.Alignment.center,
+                child: pw.Text(
+                  _fmt0(items[i]['Quantity']),
+                  style: pw.TextStyle(fontSize: 11),
+                ),
+              ),
               pw.Container(
                 padding: const pw.EdgeInsets.all(6),
                 alignment: pw.Alignment.centerRight,
                 child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.end,
-                    children: [
-                      pw.Text((items[i]['ProductName'] ?? '').toString(),
-                          textAlign: pw.TextAlign.right,
-                          style: pw.TextStyle(
-                              fontSize: 10,
-                              fontWeight: pw.FontWeight.bold)),
-                      if ((items[i]['ProductDescription'] ?? '')
-                          .toString()
-                          .isNotEmpty)
-                        pw.Text(
-                            (items[i]['ProductDescription'] ?? '').toString(),
-                            textAlign: pw.TextAlign.right,
-                            style: pw.TextStyle(
-                                fontSize: 7.5, color: PdfColors.grey700)),
-                    ]),
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Text(
+                      (items[i]['ProductName'] ?? '').toString(),
+                      textAlign: pw.TextAlign.right,
+                      style: pw.TextStyle(
+                        fontSize: 11,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    if ((items[i]['ProductDescription'] ?? '')
+                        .toString()
+                        .isNotEmpty)
+                      pw.Text(
+                        (items[i]['ProductDescription'] ?? '').toString(),
+                        textAlign: pw.TextAlign.right,
+                        style: pw.TextStyle(
+                          fontSize: 11,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                  ],
+                ),
               ),
               pw.Container(
-                  padding: const pw.EdgeInsets.all(4),
-                  alignment: pw.Alignment.center,
-                  child: _pdfProductImageCell(images[items[i]['ProductID']])),
+                padding: const pw.EdgeInsets.all(4),
+                alignment: pw.Alignment.center,
+                child: _pdfProductImageCell(images[items[i]['ProductID']]),
+              ),
               pw.Container(
-                  padding: const pw.EdgeInsets.all(6),
-                  alignment: pw.Alignment.center,
-                  child: pw.Text('${startIndex + i}',
-                      style: pw.TextStyle(fontSize: 10))),
+                padding: const pw.EdgeInsets.all(6),
+                alignment: pw.Alignment.center,
+                child: pw.Text(
+                  '${startIndex + i}',
+                  style: pw.TextStyle(fontSize: 11),
+                ),
+              ),
             ],
           ),
       ],
@@ -990,201 +849,285 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   }
 
   pw.Widget _pdfTh(String text) => pw.Container(
-      padding: const pw.EdgeInsets.all(6),
-      alignment: pw.Alignment.center,
-      child: pw.Text(text,
-          textAlign: pw.TextAlign.center,
-          style: pw.TextStyle(
-              fontSize: 10,
-              fontWeight: pw.FontWeight.bold,
-              color: PdfColors.white)));
+    padding: const pw.EdgeInsets.all(6),
+    alignment: pw.Alignment.center,
+    child: pw.Text(
+      text,
+      textAlign: pw.TextAlign.center,
+      style: pw.TextStyle(
+        fontSize: 11,
+        fontWeight: pw.FontWeight.bold,
+        color: PdfColors.white,
+      ),
+    ),
+  );
 
   pw.Widget _pdfProductImageCell(pw.MemoryImage? image) {
     return pw.Container(
       width: 75,
       height: 75,
       decoration: pw.BoxDecoration(
-          color: PdfColor.fromInt(0xFFF5F5F5),
-          border: pw.Border.all(color: _pdfDd, width: 0.75),
-          borderRadius: pw.BorderRadius.circular(4.5)),
+        color: PdfColor.fromInt(0xFFF5F5F5),
+        border: pw.Border.all(color: _pdfDd, width: 0.75),
+        borderRadius: pw.BorderRadius.circular(4.5),
+      ),
       child: image != null
           ? pw.ClipRRect(
               horizontalRadius: 4.5,
               verticalRadius: 4.5,
-              child:
-                  pw.Image(image, width: 75, height: 75, fit: pw.BoxFit.cover))
+              child: pw.Image(
+                image,
+                width: 75,
+                height: 75,
+                fit: pw.BoxFit.cover,
+              ),
+            )
           : pw.Center(
-              child: pw.Text('بدون صورة',
-                  style: pw.TextStyle(
-                      fontSize: 7.5, color: PdfColors.grey500))),
+              child: pw.Text(
+                'بدون صورة',
+                style: pw.TextStyle(fontSize: 11, color: PdfColors.grey500),
+              ),
+            ),
     );
   }
 
   pw.Widget _pdfChargesTable(List<dynamic> charges) {
     return pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-        children: [
-          pw.Container(
-              padding: const pw.EdgeInsets.all(6),
-              decoration: pw.BoxDecoration(
-                  color: _pdfGold,
-                  border: pw.Border.all(color: _pdfDd, width: 0.75)),
-              child: pw.Text('رسوم إضافية',
-                  textAlign: pw.TextAlign.center,
-                  style: pw.TextStyle(
-                      fontSize: 10,
-                      fontWeight: pw.FontWeight.bold,
-                      color: PdfColors.white))),
-          pw.Table(
-            border: pw.TableBorder.all(color: _pdfDd, width: 0.75),
-            columnWidths: {
-              0: const pw.FlexColumnWidth(),
-              1: const pw.FixedColumnWidth(97.5),
-            },
-            children: [
-              pw.TableRow(
-                  decoration: pw.BoxDecoration(color: _pdfNavy),
-                  children: [_pdfTh('المبلغ'), _pdfTh('الوصف')]),
-              for (final ch in charges)
-                pw.TableRow(children: [
-                  pw.Container(
-                      padding: const pw.EdgeInsets.all(6),
-                      alignment: pw.Alignment.centerLeft,
-                      child: pw.Text(_fmt(ch['ChargeAmount']),
-                          style: pw.TextStyle(fontSize: 10))),
-                  pw.Container(
-                      padding: const pw.EdgeInsets.all(6),
-                      alignment: pw.Alignment.centerRight,
-                      child: pw.Text((ch['ChargeDescription'] ?? '').toString(),
-                          style: pw.TextStyle(fontSize: 10))),
-                ]),
-            ],
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: [
+        pw.Container(
+          padding: const pw.EdgeInsets.all(6),
+          decoration: pw.BoxDecoration(
+            color: _pdfGold,
+            border: pw.Border.all(color: _pdfDd, width: 0.75),
           ),
-        ]);
+          child: pw.Text(
+            'رسوم إضافية',
+            textAlign: pw.TextAlign.center,
+            style: pw.TextStyle(
+              fontSize: 11,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.white,
+            ),
+          ),
+        ),
+        pw.Table(
+          border: pw.TableBorder.all(color: _pdfDd, width: 0.75),
+          columnWidths: {
+            0: const pw.FlexColumnWidth(),
+            1: const pw.FixedColumnWidth(97.5),
+          },
+          children: [
+            pw.TableRow(
+              decoration: pw.BoxDecoration(color: _pdfNavy),
+              children: [_pdfTh('المبلغ'), _pdfTh('الوصف')],
+            ),
+            for (final ch in charges)
+              pw.TableRow(
+                children: [
+                  pw.Container(
+                    padding: const pw.EdgeInsets.all(6),
+                    alignment: pw.Alignment.centerLeft,
+                    child: pw.Text(
+                      _fmt(ch['ChargeAmount']),
+                      style: pw.TextStyle(fontSize: 11),
+                    ),
+                  ),
+                  pw.Container(
+                    padding: const pw.EdgeInsets.all(6),
+                    alignment: pw.Alignment.centerRight,
+                    child: pw.Text(
+                      (ch['ChargeDescription'] ?? '').toString(),
+                      style: pw.TextStyle(fontSize: 11),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ],
+    );
   }
 
   pw.Widget _pdfSummaryContent(
-      Map<String, dynamic> header, List<dynamic> charges, pw.MemoryImage? bg) {
+    Map<String, dynamic> header,
+    List<dynamic> charges,
+    pw.MemoryImage? bg,
+  ) {
     final discount = (header['DiscountAmount'] ?? 0) > 0;
     final extraCharges = (header['TotalChargesAmount'] ?? 0) > 0;
     final notes = _cust(header['Notes']);
-    return _pdfPageScaffold(bg, centerContent: true, content: [
-      pw.Column(children: [
-        pw.Text('الملخص المالي',
-            style: pw.TextStyle(
+    return _pdfPageScaffold(
+      bg,
+      centerContent: true,
+      content: [
+        pw.Column(
+          children: [
+            pw.Text(
+              'الملخص المالي',
+              style: pw.TextStyle(
                 fontSize: 21,
                 fontWeight: pw.FontWeight.bold,
-                color: _pdfNavy)),
-        pw.SizedBox(height: 6),
-        pw.Text(
-            header['ReferenceNumber']?.toString() ??
-                '#${header['TransactionID'] ?? ''}',
-            style: pw.TextStyle(
-                fontSize: 13, color: _pdfAmber, fontWeight: pw.FontWeight.bold)),
-      ]),
-      pw.SizedBox(height: 12),
-      pw.Container(height: 1.2, color: _pdfGold),
-      pw.SizedBox(height: 1.5),
-      pw.Container(height: 1.2, color: _pdfGold),
-      pw.SizedBox(height: 22),
-      if (charges.isNotEmpty) ...[
-        _pdfChargesTable(charges),
-        pw.SizedBox(height: 16),
-      ],
-      _pdfWidth80(pw.Column(children: [
-        _pdfSumRow('إجمالي الأصناف:', '${_fmt(header['TotalAmount'])} ج'),
-        if (discount)
-          _pdfSumRow('الخصم:', '-${_fmt(header['DiscountAmount'])} ج',
-              valueColor: _pdfRed),
-        _pdfSumRow('الصافي:', '${_fmt(header['NetTotalAmount'])} ج'),
-        if (extraCharges)
-          _pdfSumRow('رسوم إضافية:',
-              '+${_fmt(header['TotalChargesAmount'])} ج'),
-        _pdfSumRow('الإجمالي النهائي:', '${_fmt(header['GrandTotal'])} ج',
-            bold: true, fontSize: 12.5, totalStyle: true),
-        _pdfSumRow('المدفوع:', '${_fmt(header['PaidAmount'])} ج',
-            valueColor: _pdfGreen),
-        _pdfSumRow('المتبقي:', '${_fmt(_remaining(header))} ج',
-            bold: true, valueColor: _pdfRed, remainingStyle: true),
-      ])),
-      if (notes.isNotEmpty) ...[
-        pw.SizedBox(height: 18),
-        pw.Container(
-          decoration: pw.BoxDecoration(
-            color: PdfColor.fromInt(0xFFFAFAFA),
-            borderRadius: pw.BorderRadius.circular(6),
-            border: pw.Border.all(color: _pdfDd, width: 0.6),
-          ),
-          child: pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                color: _pdfNavy,
+              ),
+            ),
+            pw.SizedBox(height: 6),
+            pw.Text(
+              header['ReferenceNumber']?.toString() ??
+                  '#${header['TransactionID'] ?? ''}',
+              style: pw.TextStyle(
+                fontSize: 13,
+                color: _pdfAmber,
+                fontWeight: pw.FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        pw.SizedBox(height: 12),
+        pw.Container(height: 1.2, color: _pdfGold),
+        pw.SizedBox(height: 1.5),
+        pw.Container(height: 1.2, color: _pdfGold),
+        pw.SizedBox(height: 22),
+        if (charges.isNotEmpty) ...[
+          _pdfChargesTable(charges),
+          pw.SizedBox(height: 16),
+        ],
+        _pdfWidth80(
+          pw.Column(
             children: [
-              pw.Container(width: 3.5, color: _pdfGold),
-              pw.Expanded(
-                child: pw.Padding(
-                  padding: const pw.EdgeInsets.all(9.6),
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text('ملاحظات:',
+              _pdfSumRow('إجمالي الأصناف:', '${_fmt(header['TotalAmount'])} ج'),
+              if (discount)
+                _pdfSumRow(
+                  'الخصم:',
+                  '-${_fmt(header['DiscountAmount'])} ج',
+                  valueColor: _pdfRed,
+                ),
+              _pdfSumRow('الصافي:', '${_fmt(header['NetTotalAmount'])} ج'),
+              if (extraCharges)
+                _pdfSumRow(
+                  'رسوم إضافية:',
+                  '+${_fmt(header['TotalChargesAmount'])} ج',
+                ),
+              _pdfSumRow(
+                'الإجمالي النهائي:',
+                '${_fmt(header['GrandTotal'])} ج',
+                bold: true,
+                fontSize: 12.5,
+                totalStyle: true,
+              ),
+              _pdfSumRow(
+                'المدفوع:',
+                '${_fmt(header['PaidAmount'])} ج',
+                valueColor: _pdfGreen,
+              ),
+              _pdfSumRow(
+                'المتبقي:',
+                '${_fmt(_remaining(header))} ج',
+                bold: true,
+                valueColor: _pdfRed,
+                remainingStyle: true,
+              ),
+            ],
+          ),
+        ),
+        if (notes.isNotEmpty) ...[
+          pw.SizedBox(height: 18),
+          pw.Container(
+            decoration: pw.BoxDecoration(
+              color: PdfColor.fromInt(0xFFFAFAFA),
+              borderRadius: pw.BorderRadius.circular(6),
+              border: pw.Border.all(color: _pdfDd, width: 0.6),
+            ),
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Container(width: 3.5, color: _pdfGold),
+                pw.Expanded(
+                  child: pw.Padding(
+                    padding: const pw.EdgeInsets.all(9.6),
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          'ملاحظات:',
                           style: pw.TextStyle(
-                              fontSize: 11,
-                              fontWeight: pw.FontWeight.bold)),
-                      pw.SizedBox(height: 4),
-                      pw.Text(notes,
-                          style: pw.TextStyle(fontSize: 11)),
-                    ],
+                            fontSize: 11,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
+                        ),
+                        pw.SizedBox(height: 4),
+                        pw.Text(notes, style: pw.TextStyle(fontSize: 11)),
+                      ],
+                    ),
                   ),
                 ),
+              ],
+            ),
+          ),
+        ],
+        pw.SizedBox(height: 24),
+        _pdfWidth80(
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
+            children: [
+              _pdfSignatureBox('توقيع العميل', header['PartyName']?.toString()),
+              _pdfSignatureBox(
+                'توقيع الموظف',
+                header['EmployeeName']?.toString(),
               ),
             ],
           ),
         ),
       ],
-      pw.SizedBox(height: 24),
-      _pdfWidth80(pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
-          children: [
-            _pdfSignatureBox('توقيع العميل', header['PartyName']?.toString()),
-            _pdfSignatureBox(
-                'توقيع الموظف', header['EmployeeName']?.toString()),
-          ])),
-    ]);
+    );
   }
 
-  pw.Widget _pdfSumRow(String label, String value,
-      {bool bold = false,
-      PdfColor? valueColor,
-      double fontSize = 11,
-      bool totalStyle = false,
-      bool remainingStyle = false}) {
+  pw.Widget _pdfSumRow(
+    String label,
+    String value, {
+    bool bold = false,
+    PdfColor? valueColor,
+    double fontSize = 11,
+    bool totalStyle = false,
+    bool remainingStyle = false,
+  }) {
     return pw.Container(
       padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 9),
       decoration: pw.BoxDecoration(
-          color: totalStyle
-              ? _pdfCream
-              : remainingStyle
-                  ? _pdfRemainingBg
-                  : null,
-          border: totalStyle
-              ? pw.Border(
-                  top: pw.BorderSide(color: _pdfGold, width: 1.5),
-                  bottom: pw.BorderSide(color: _pdfGold, width: 1.5))
-              : pw.Border(
-                  bottom: pw.BorderSide(color: _pdfEe, width: 0.75))),
-      child: pw.Row(children: [
-        pw.Expanded(
-            child: pw.Text(value,
-                textAlign: pw.TextAlign.left,
-                style: pw.TextStyle(
-                    fontSize: fontSize,
-                    fontWeight: pw.FontWeight.bold,
-                    color: valueColor ?? PdfColors.black))),
-        pw.Text(label,
-            style: pw.TextStyle(
+        color: totalStyle
+            ? _pdfCream
+            : remainingStyle
+            ? _pdfRemainingBg
+            : null,
+        border: totalStyle
+            ? pw.Border(
+                top: pw.BorderSide(color: _pdfGold, width: 1.5),
+                bottom: pw.BorderSide(color: _pdfGold, width: 1.5),
+              )
+            : pw.Border(bottom: pw.BorderSide(color: _pdfEe, width: 0.75)),
+      ),
+      child: pw.Row(
+        children: [
+          pw.Expanded(
+            child: pw.Text(
+              value,
+              textAlign: pw.TextAlign.left,
+              style: pw.TextStyle(
                 fontSize: fontSize,
-                fontWeight:
-                    bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
-      ]),
+                fontWeight: pw.FontWeight.bold,
+                color: valueColor ?? PdfColors.black,
+              ),
+            ),
+          ),
+          pw.Text(
+            label,
+            style: pw.TextStyle(
+              fontSize: fontSize,
+              fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1194,90 +1137,126 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       meta: _pdfMetaBox(header, typeText: 'شروط وأحكام', typeColor: _pdfRed),
       content: [
         pw.Container(
-            padding: const pw.EdgeInsets.only(bottom: 6),
-            decoration: pw.BoxDecoration(
-                border: pw.Border(
-                    bottom: pw.BorderSide(color: _pdfGold, width: 1.5))),
-            child: pw.Text('شروط وأحكام التعاقد',
-                textAlign: pw.TextAlign.center,
-                style: pw.TextStyle(
-                    fontSize: 16,
-                    fontWeight: pw.FontWeight.bold,
-                    color: _pdfNavy))),
+          padding: const pw.EdgeInsets.only(bottom: 6),
+          decoration: pw.BoxDecoration(
+            border: pw.Border(
+              bottom: pw.BorderSide(color: _pdfGold, width: 1.5),
+            ),
+          ),
+          child: pw.Text(
+            'شروط وأحكام التعاقد',
+            textAlign: pw.TextAlign.center,
+            style: pw.TextStyle(
+              fontSize: 16,
+              fontWeight: pw.FontWeight.bold,
+              color: _pdfNavy,
+            ),
+          ),
+        ),
         pw.SizedBox(height: 12),
         for (final t in _pdfTermsList)
           pw.Padding(
-              padding: const pw.EdgeInsets.only(bottom: 4),
-              child: pw.Row(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Expanded(
-                        child: pw.RichText(
-                            text: pw.TextSpan(
-                                style: pw.TextStyle(fontSize: 10),
-                                children: _pdfHighlightSpans(t)),
-                            textAlign: pw.TextAlign.justify)),
-                    pw.Text('• ',
-                        style: pw.TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: pw.FontWeight.bold,
-                            color: _pdfNavy)),
-                  ])),
+            padding: const pw.EdgeInsets.only(bottom: 4),
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Expanded(
+                  child: pw.RichText(
+                    text: pw.TextSpan(
+                      style: pw.TextStyle(fontSize: 11),
+                      children: _pdfHighlightSpans(t),
+                    ),
+                    textAlign: pw.TextAlign.justify,
+                  ),
+                ),
+                pw.Text(
+                  '• ',
+                  style: pw.TextStyle(
+                    fontSize: 11,
+                    fontWeight: pw.FontWeight.bold,
+                    color: _pdfNavy,
+                  ),
+                ),
+              ],
+            ),
+          ),
         pw.SizedBox(height: 14),
         pw.Container(
-            padding: const pw.EdgeInsets.all(12),
-            decoration: pw.BoxDecoration(
-                color: _pdfCream,
-                border: pw.Border.all(color: _pdfDd, width: 0.75),
-                borderRadius: pw.BorderRadius.circular(7.5)),
-            child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text('شروط الدفعات',
-                      style: pw.TextStyle(
-                          fontSize: 12.5, fontWeight: pw.FontWeight.bold)),
-                  pw.SizedBox(height: 8),
-                  for (final p in const [
-                    '70% مقدم تعاقد',
-                    '20% بعد صورة النجار',
-                    '10% قبل التسليم',
-                  ])
-                    pw.Padding(
-                        padding: const pw.EdgeInsets.only(bottom: 3),
-                        child: pw.RichText(
-                            text: pw.TextSpan(
-                                style: pw.TextStyle(fontSize: 10),
-                                children: _pdfHighlightSpans(p)))),
-                ])),
+          padding: const pw.EdgeInsets.all(12),
+          decoration: pw.BoxDecoration(
+            color: _pdfCream,
+            border: pw.Border.all(color: _pdfDd, width: 0.75),
+            borderRadius: pw.BorderRadius.circular(7.5),
+          ),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Text(
+                'شروط الدفعات',
+                style: pw.TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+              pw.SizedBox(height: 8),
+              for (final p in const [
+                '70% مقدم تعاقد',
+                '20% بعد صورة النجار',
+                '10% قبل التسليم',
+              ])
+                pw.Padding(
+                  padding: const pw.EdgeInsets.only(bottom: 3),
+                  child: pw.RichText(
+                    text: pw.TextSpan(
+                      style: pw.TextStyle(fontSize: 11),
+                      children: _pdfHighlightSpans(p),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
         pw.Spacer(),
-        _pdfWidth80(pw.Row(
+        _pdfWidth80(
+          pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
             children: [
               _pdfSignatureBox('توقيع الشركة'),
               _pdfSignatureBox('توقيع العميل'),
-            ])),
+            ],
+          ),
+        ),
       ],
     );
   }
 
-  pw.Widget _pdfWidth80(pw.Widget child) => pw.Row(children: [
-        pw.Spacer(flex: 1),
-        pw.Expanded(flex: 4, child: child),
-        pw.Spacer(flex: 1),
-      ]);
+  pw.Widget _pdfWidth80(pw.Widget child) => pw.Row(
+    children: [
+      pw.Spacer(flex: 1),
+      pw.Expanded(flex: 4, child: child),
+      pw.Spacer(flex: 1),
+    ],
+  );
 
   pw.Widget _pdfSignatureBox(String label, [String? name]) {
-    return pw.Column(children: [
-      pw.Padding(
+    return pw.Column(
+      children: [
+        pw.Padding(
           padding: const pw.EdgeInsets.only(top: 30),
-          child: pw.Container(width: 150, height: 1, color: PdfColors.grey800)),
-      pw.SizedBox(height: 6),
-      pw.Text(label,
-          style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-      if (name != null && name.isNotEmpty)
-        pw.Text(name,
-            style: pw.TextStyle(fontSize: 9.5, color: PdfColors.grey600)),
-    ]);
+          child: pw.Container(width: 150, height: 1, color: PdfColors.grey800),
+        ),
+        pw.SizedBox(height: 6),
+        pw.Text(
+          label,
+          style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+        ),
+        if (name != null && name.isNotEmpty)
+          pw.Text(
+            name,
+            style: pw.TextStyle(fontSize: 11, color: PdfColors.grey600),
+          ),
+      ],
+    );
   }
 
   static const List<String> _pdfHighlightTokens = [
@@ -1316,10 +1295,15 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       if (bestIdx > 0) {
         spans.add(pw.TextSpan(text: rest.substring(0, bestIdx)));
       }
-      spans.add(pw.TextSpan(
+      spans.add(
+        pw.TextSpan(
           text: bestTok,
           style: pw.TextStyle(
-              color: _pdfHighlightRed, fontWeight: pw.FontWeight.bold)));
+            color: _pdfHighlightRed,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+      );
       rest = rest.substring(bestIdx + bestTok.length);
     }
     return spans;
@@ -1346,13 +1330,18 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   String _statusText(dynamic status) {
     switch (status?.toString()) {
       case 'Paid':
-        return 'مدفوعة';
+        return 'مسددة بالكامل';
       case 'PartiallyPaid':
-        return 'مدفوعة جزئياً';
+        return 'مسددة جزئيًا';
       case 'Cancelled':
         return 'ملغاة';
-      default:
+      case 'Unpaid':
+        return 'غير مسددة';
+      case 'Open':
         return 'مفتوحة';
+      default:
+        final v = status?.toString() ?? '';
+        return v.isEmpty ? 'مفتوحة' : v;
     }
   }
 
@@ -1366,9 +1355,8 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         onLayout: (_) async => bytes,
         name: 'invoice_${widget.transactionId}.pdf',
       );
-    } catch (e, st) {
-      debugPrint('PDF ERROR: $e\n$st');
-      _showMsg('خطأ في إنشاء PDF: ${e.toString().split('\n').first}', false);
+    } catch (_) {
+      _showMsg('تعذر إنشاء ملف الطباعة، حاول مرة أخرى', false);
     } finally {
       if (mounted) setState(() => _pdfGenerating = false);
     }
@@ -1382,11 +1370,11 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/invoice_${widget.transactionId}.pdf');
       await file.writeAsBytes(bytes);
-      await Share.shareXFiles([XFile(file.path)],
-          subject: 'فاتورة #${widget.transactionId}');
-    } catch (e, st) {
-      debugPrint('SHARE PDF ERROR: $e\n$st');
-      _showMsg('خطأ في المشاركة: $e', false);
+      await Share.shareXFiles([
+        XFile(file.path),
+      ], subject: 'فاتورة #${widget.transactionId}');
+    } catch (_) {
+      _showMsg('تعذرت مشاركة ملف الطباعة، حاول مرة أخرى', false);
     } finally {
       if (mounted) setState(() => _pdfGenerating = false);
     }
@@ -1394,11 +1382,14 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
 
   void _showMsg(String message, bool isSuccess) {
     if (!mounted) return;
-    AppSnackbar.show(context, message, type: AppSnackbar.typeFor(isSuccess
-            ? AppColors.success
-            : AppColors.error), backgroundColor: isSuccess
-            ? AppColors.success
-            : AppColors.error);
+    AppSnackbar.show(
+      context,
+      message,
+      type: AppSnackbar.typeFor(
+        isSuccess ? AppColors.success : AppColors.error,
+      ),
+      backgroundColor: isSuccess ? AppColors.success : AppColors.error,
+    );
   }
 
   // ═════════════════ UI - تصميم احترافي جديد ═════════════════
@@ -1412,52 +1403,56 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
         actions: [
-          IconButton(
-            tooltip: 'تكليف جديد',
-            icon: const Icon(Icons.add_task_rounded),
-            color: AppColors.gold,
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => GeneralTasksScreen(
-                    userId: _perms.userId ?? 0,
-                    username: widget.username,
-                    presetLinkedType: 'Invoice',
-                    presetLinkedId: widget.transactionId,
-                    autoOpenCreate: true,
+          if (_perms.canCreateGeneralTasks)
+            IconButton(
+              tooltip: 'تكليف جديد',
+              icon: const Icon(Icons.add_task_rounded),
+              color: AppColors.gold,
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => GeneralTasksScreen(
+                      userId: _perms.userId ?? 0,
+                      username: widget.username,
+                      presetLinkedType: 'Invoice',
+                      presetLinkedId: widget.transactionId,
+                      autoOpenCreate: true,
+                    ),
                   ),
-                ),
-              );
-            },
-          ),
-          if (_pdfGenerating)
+                );
+              },
+            ),
+          if (!_perms.canPrintInvoice)
+            const SizedBox.shrink()
+          else if (_pdfGenerating)
             const Padding(
               padding: EdgeInsets.all(14),
               child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2)),
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
             )
           else ...[
             IconButton(
-              tooltip: 'تصدير PDF',
+              tooltip: 'طباعة الفاتورة',
               icon: const Icon(Icons.picture_as_pdf_rounded),
               onPressed: _exportPdf,
             ),
             IconButton(
-              tooltip: 'مشاركة',
+              tooltip: 'مشاركة PDF',
               icon: const Icon(Icons.share_rounded),
               onPressed: _sharePdf,
             ),
-          ]
+          ],
         ],
       ),
       body: _loading
           ? const AppLoading()
           : _error != null
-              ? _buildError()
-              : _buildBody(),
+          ? _buildError()
+          : _buildBody(),
     );
   }
 
@@ -1468,13 +1463,9 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   (Color, String, IconData) _statusInfo(String? status) {
     switch (status) {
       case 'Paid':
-        return (AppColors.success, 'مدفوعة', Icons.check_circle_rounded);
+        return (AppColors.success, 'مسددة بالكامل', Icons.check_circle_rounded);
       case 'PartiallyPaid':
-        return (
-          AppColors.warning,
-          'مدفوعة جزئياً',
-          Icons.payment_rounded,
-        );
+        return (AppColors.warning, 'مسددة جزئيًا', Icons.payment_rounded);
       case 'Cancelled':
         return (AppColors.error, 'ملغاة', Icons.cancel_rounded);
       default:
@@ -1492,17 +1483,19 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         : <String, dynamic>{};
     final editStatus = header['EditStatus'] ?? 0;
 
-    final (statusColor, statusText, statusIcon) =
-        _statusInfo(header['InvoiceStatus']?.toString());
+    final (statusColor, statusText, statusIcon) = _statusInfo(
+      header['InvoiceStatus']?.toString(),
+    );
     final partyName = isPurchase
         ? (header['SupplierName'] ??
-            header['EmployeeName'] ??
-            header['PartyName'] ??
-            '—')
+              header['EmployeeName'] ??
+              header['PartyName'] ??
+              '—')
         : (header['PartyName'] ?? '—');
     final phone = _cust(header['Phone'] ?? header['CustomerPhone']);
     final empName = _cust(header['EmployeeName']);
-    final refNo = header['ReferenceNumber']?.toString() ??
+    final refNo =
+        header['ReferenceNumber']?.toString() ??
         '#${header['TransactionID'] ?? ''}';
     final grand = _numOf(header['GrandTotal']);
     final paid = _numOf(header['PaidAmount']);
@@ -1544,28 +1537,30 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                     Flexible(
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 5),
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                              color: HomeAccent.gold.withValues(alpha: 0.3)),
+                            color: HomeAccent.gold.withValues(alpha: 0.3),
+                          ),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                                isPurchase
-                                    ? Icons.shopping_cart_rounded
-                                    : Icons.sell_rounded,
-                                size: 13,
-                                color: HomeAccent.gold),
+                              isPurchase
+                                  ? Icons.shopping_cart_rounded
+                                  : Icons.sell_rounded,
+                              size: 13,
+                              color: HomeAccent.gold,
+                            ),
                             const SizedBox(width: 5),
                             Flexible(
                               child: Text(
-                                isPurchase
-                                    ? 'فاتورة مشتريات'
-                                    : 'فاتورة مبيعات',
+                                isPurchase ? 'فاتورة مشتريات' : 'فاتورة مبيعات',
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: Colors.white,
@@ -1582,7 +1577,9 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                     Flexible(
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 5),
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
                         decoration: BoxDecoration(
                           color: HomeAccent.gold.withValues(alpha: 0.18),
                           borderRadius: BorderRadius.circular(20),
@@ -1625,15 +1622,24 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                             const SizedBox(height: 5),
                             Row(
                               children: [
-                                const Icon(Icons.phone_rounded,
-                                    size: 12, color: Colors.white70),
+                                const Icon(
+                                  Icons.phone_rounded,
+                                  size: 12,
+                                  color: Colors.white70,
+                                ),
                                 const SizedBox(width: 4),
                                 Expanded(
-                                  child: Text(
-                                    phone,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        color: Colors.white70, fontSize: 11.5),
+                                  child: Directionality(
+                                    textDirection: TextDirection.ltr,
+                                    child: Text(
+                                      phone,
+                                      textAlign: TextAlign.right,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 11.5,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1643,8 +1649,11 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                             const SizedBox(height: 4),
                             Row(
                               children: [
-                                const Icon(Icons.badge_outlined,
-                                    size: 12, color: Colors.white70),
+                                const Icon(
+                                  Icons.badge_outlined,
+                                  size: 12,
+                                  color: Colors.white70,
+                                ),
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
@@ -1652,7 +1661,9 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                        color: Colors.white70, fontSize: 11.5),
+                                      color: Colors.white70,
+                                      fontSize: 11.5,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1681,15 +1692,17 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                         Text(
                           'نسبة التحصيل ${(paidRatio * 100).toStringAsFixed(0)}%',
                           style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.7),
-                              fontSize: 10.5),
+                            color: Colors.white.withValues(alpha: 0.7),
+                            fontSize: 11,
+                          ),
                         ),
                         const Spacer(),
                         Text(
                           '${_fmt(paid)} / ${_fmt(grand)}',
                           style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.6),
-                              fontSize: 10),
+                            color: Colors.white.withValues(alpha: 0.6),
+                            fontSize: 11,
+                          ),
                         ),
                       ],
                     ),
@@ -1711,27 +1724,33 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                 Row(
                   children: [
                     Expanded(
-                        child: _StatTile(
-                            label: 'الإجمالي',
-                            value: _fmt(grand),
-                            icon: Icons.receipt_long_rounded,
-                            color: Colors.white)),
+                      child: _StatTile(
+                        label: 'الإجمالي',
+                        value: _fmt(grand),
+                        icon: Icons.receipt_long_rounded,
+                        color: Colors.white,
+                      ),
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
-                        child: _StatTile(
-                            label: 'المدفوع',
-                            value: _fmt(paid),
-                            icon: Icons.check_circle_outline_rounded,
-                            color: AppPalette.green300)),
+                      child: _StatTile(
+                        label: 'المدفوع',
+                        value: _fmt(paid),
+                        icon: Icons.check_circle_outline_rounded,
+                        color: AppPalette.green300,
+                      ),
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
-                        child: _StatTile(
-                            label: 'المتبقي',
-                            value: _fmt(remaining),
-                            icon: Icons.pending_rounded,
-                            color: remaining > 0
-                                ? AppPalette.deepOrange200
-                                : AppPalette.green200)),
+                      child: _StatTile(
+                        label: 'المتبقي',
+                        value: _fmt(remaining),
+                        icon: Icons.pending_rounded,
+                        color: remaining > 0
+                            ? AppPalette.deepOrange200
+                            : AppPalette.green200,
+                      ),
+                    ),
                   ],
                 ),
 
@@ -1740,32 +1759,40 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                   const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 8),
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.10),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                          color: HomeAccent.gold.withValues(alpha: 0.25)),
+                        color: HomeAccent.gold.withValues(alpha: 0.25),
+                      ),
                     ),
                     child: Row(
                       children: [
                         Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                                color:
-                                    HomeAccent.gold.withValues(alpha: 0.22),
-                                shape: BoxShape.circle),
-                            child: Icon(Icons.percent_rounded,
-                                size: 12, color: HomeAccent.gold)),
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: HomeAccent.gold.withValues(alpha: 0.22),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.percent_rounded,
+                            size: 12,
+                            color: HomeAccent.gold,
+                          ),
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'خصم: ${header['DiscountPercentage'] ?? 0}% (${_fmt(header['DiscountAmount'])} ج.م)',
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.9),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600),
+                              color: Colors.white.withValues(alpha: 0.9),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -1776,27 +1803,33 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                 if (editStatus == 1) ...[
                   const SizedBox(height: 12),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
                     decoration: BoxDecoration(
                       color: AppStatus.editPending.withValues(alpha: 0.22),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                          color:
-                              AppPalette.purple200.withValues(alpha: 0.4)),
+                        color: AppPalette.purple200.withValues(alpha: 0.4),
+                      ),
                     ),
                     child: const Row(
                       children: [
-                        Icon(Icons.hourglass_top_rounded,
-                            size: 15, color: Colors.white),
+                        Icon(
+                          Icons.hourglass_top_rounded,
+                          size: 15,
+                          color: Colors.white,
+                        ),
                         SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'طلب تعديل قيد المراجعة من الإدارة',
                             style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700),
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],
@@ -1814,40 +1847,98 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
             title: 'معلومات الفاتورة',
             icon: Icons.receipt_long_rounded,
             color: HomeAccent.indigo,
-            child: GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: 4,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                mainAxisExtent: 74,
-              ),
-              itemBuilder: (c, idx) {
-                final tiles = [
-                  _InfoTileData(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final t in <_InfoTileData>[
+                    _InfoTileData(
                       icon: Icons.event_rounded,
                       label: 'تاريخ التعاقد',
-                      value: _date(header['TransactionDate'])),
-                  _InfoTileData(
+                      value: _date(header['TransactionDate']),
+                    ),
+                    _InfoTileData(
                       icon: Icons.local_shipping_rounded,
-                      label: 'تاريخ التسليم',
-                      value: _date(header['DueDate'])),
-                  _InfoTileData(
+                      label: 'موعد التسليم العام',
+                      value: _date(header['DueDate']),
+                    ),
+                    _InfoTileData(
                       icon: Icons.warehouse_rounded,
                       label: 'المخزن',
-                      value: header['WarehouseName'] ?? '—'),
-                  _InfoTileData(
+                      value:
+                          '${header['WarehouseName'] ?? '—'}${'${header['BranchNameAr'] ?? header['BranchName'] ?? ''}'.isEmpty ? '' : ' — فرع ${header['BranchNameAr'] ?? header['BranchName']}'}',
+                    ),
+                    _InfoTileData(
                       icon: Icons.payments_rounded,
                       label: 'طريقة الدفع',
-                      value: header['PaymentMethod'] ?? '—'),
-                ];
-                return _InfoTile(data: tiles[idx]);
-              },
+                      value: PaymentService.methodLabel(
+                        header['PaymentMethod']?.toString(),
+                      ),
+                    ),
+                    if ('${header['City'] ?? header['CityName'] ?? ''}'
+                        .isNotEmpty)
+                      _InfoTileData(
+                        icon: Icons.location_city_rounded,
+                        label: 'المدينة',
+                        value: '${header['City'] ?? header['CityName']}',
+                      ),
+                    if ('${header['DeliveryStatus'] ?? ''}'.isNotEmpty)
+                      _InfoTileData(
+                        icon: Icons.local_shipping_outlined,
+                        label: 'حالة التسليم',
+                        value: '${header['DeliveryStatus']}',
+                      ),
+                    if ('${header['OpportunityName'] ?? ''}'.isNotEmpty)
+                      _InfoTileData(
+                        icon: Icons.track_changes_rounded,
+                        label: 'الفرصة المرتبطة',
+                        value: '${header['OpportunityName']}',
+                      ),
+                    _InfoTileData(
+                      icon: Icons.receipt_long_rounded,
+                      label: 'الحالة',
+                      value: _statusText(
+                        header['InvoiceStatusAr'] ?? header['InvoiceStatus'],
+                      ),
+                    ),
+                  ])
+                    SizedBox(
+                      width: (MediaQuery.sizeOf(context).width - 70) / 2,
+                      child: _InfoTile(data: t),
+                    ),
+                ],
+              ),
             ),
           ),
 
+          const SizedBox(height: 14),
+          _SectionCard(
+            title: 'الملخص المالي',
+            icon: Icons.calculate_rounded,
+            color: AppColors.navy,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+              child: Column(
+                children: [
+                  _sumRow('إجمالي الأصناف', _fmt(header['TotalAmount'])),
+                  _sumRow(
+                    'الخصم${'${header['DiscountEntryMode'] ?? ''}'.toLowerCase() == 'amount' ? ' (قيمة)' : ' (نسبة)'}',
+                    '- ${_fmt(header['DiscountAmount'])}',
+                  ),
+                  _sumRow(
+                    'الرسوم الإضافية',
+                    '+ ${_fmt(header['TotalChargesAmount'])}',
+                  ),
+                  const Divider(),
+                  _sumRow('الإجمالي', _fmt(header['GrandTotal']), bold: true),
+                  _sumRow('المدفوع', _fmt(header['PaidAmount'])),
+                  _sumRow('المتبقي', _fmt(remaining), bold: true),
+                ],
+              ),
+            ),
+          ),
           if (_canViewProfit && !isPurchase && profit.isNotEmpty) ...[
             const SizedBox(height: 14),
             _SectionCard(
@@ -1877,8 +1968,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                     Expanded(
                       child: _ProfitTile(
                         label: 'الهامش',
-                        value:
-                            '${_fmt(profit['profitMarginPercentage'])}%',
+                        value: '${_fmt(profit['profitMarginPercentage'])}%',
                         color: HomeAccent.gold,
                         hasCurrency: false,
                       ),
@@ -1900,35 +1990,98 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                 ? const Padding(
                     padding: EdgeInsets.all(24),
                     child: Center(
-                        child: Column(
-                      children: [
-                        Icon(Icons.inventory_2_outlined,
-                            size: 36, color: Colors.grey),
-                        SizedBox(height: 8),
-                        Text('لا توجد أصناف',
-                            style: TextStyle(color: Colors.grey)),
-                      ],
-                    )),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.inventory_2_outlined,
+                            size: 36,
+                            color: Colors.grey,
+                          ),
+                          SizedBox(height: 8),
+                          Text(
+                            'لا توجد أصناف',
+                            style: TextStyle(color: Colors.grey),
+                          ),
+                        ],
+                      ),
+                    ),
                   )
                 : Column(
                     children: [
                       for (var i = 0; i < details.length; i++) ...[
                         if (i > 0)
                           Divider(
-                              height: 1,
-                              color: theme.colorScheme.outlineVariant
-                                  .withValues(alpha: 0.3)),
+                            height: 1,
+                            color: theme.colorScheme.outlineVariant.withValues(
+                              alpha: 0.3,
+                            ),
+                          ),
                         _ProductRow(
                           detail: Map<String, dynamic>.from(details[i]),
-                          // تعديل السعر أصبح داخل Full Edit حتى يمر بسبب/Audit وتصحيح مخزون.
-                          canEditPrice: false,
-                          onEditPrice: () => _editDetailPrice(
-                              Map<String, dynamic>.from(details[i])),
                         ),
                       ],
                     ],
                   ),
           ),
+
+          if ((_data?['charges'] as List?)?.isNotEmpty == true) ...[
+            const SizedBox(height: 14),
+            _SectionCard(
+              title: 'الرسوم الإضافية',
+              icon: Icons.local_shipping_rounded,
+              color: AppColors.navy,
+              child: Column(
+                children: [
+                  for (final raw in (_data!['charges'] as List))
+                    Builder(
+                      builder: (_) {
+                        final ch = Map<String, dynamic>.from(raw as Map);
+                        return ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.receipt_outlined),
+                          title: Text(
+                            '${ch['ChargeDescription'] ?? 'رسم'}',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${ch['ChargeType'] ?? ''}',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          trailing: Text(
+                            '${_fmt(ch['ChargeAmount'])} ج',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ],
+          if ('${header['Notes'] ?? ''}'.trim().isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _SectionCard(
+              title: 'ملاحظات الفاتورة',
+              icon: Icons.notes_rounded,
+              color: AppColors.navy,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    '${header['Notes']}',
+                    style: const TextStyle(fontSize: 12.5, height: 1.6),
+                  ),
+                ),
+              ),
+            ),
+          ],
 
           // المدفوعات
           if (payments.isNotEmpty) ...[
@@ -1945,28 +2098,32 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                       canEdit: _canEditPaymentRow(isPurchase),
                       canDelete: _canDeletePaymentRow,
                       onReceipt: () => _showPaymentReceipt(
-                          Map<String, dynamic>.from(payments[idx] as Map)),
+                        Map<String, dynamic>.from(payments[idx] as Map),
+                      ),
                       onEdit: () => _editPaymentFromDetails(
-                          Map<String, dynamic>.from(payments[idx] as Map)),
+                        Map<String, dynamic>.from(payments[idx] as Map),
+                      ),
                       onDelete: () => _deletePaymentFromDetails(
-                          Map<String, dynamic>.from(payments[idx] as Map)),
+                        Map<String, dynamic>.from(payments[idx] as Map),
+                      ),
                     ),
                     if (idx != payments.length - 1)
                       Divider(
-                          height: 1,
-                          indent: 52,
-                          color: theme.colorScheme.outlineVariant
-                              .withValues(alpha: 0.25)),
+                        height: 1,
+                        indent: 52,
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: 0.25,
+                        ),
+                      ),
                   ],
                   if (_canViewPaymentsList)
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
                         style: TextButton.styleFrom(
-                          foregroundColor:
-                              theme.brightness == Brightness.dark
-                                  ? AppColors.gold
-                                  : AppColors.navy,
+                          foregroundColor: theme.brightness == Brightness.dark
+                              ? AppColors.gold
+                              : AppColors.navy,
                         ),
                         icon: const Icon(Icons.open_in_new_rounded, size: 16),
                         label: const Text('سجل المدفوعات الكامل'),
@@ -1987,7 +2144,10 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
 
           const SizedBox(height: 20),
 
-          if (editStatus == 1 || editStatus == 2 || editStatus == 3 || editStatus == 4) ...[
+          if (editStatus == 1 ||
+              editStatus == 2 ||
+              editStatus == 3 ||
+              editStatus == 4) ...[
             _EditRequestCard(
               editStatus: editStatus,
               editBy: header['EditBy']?.toString(),
@@ -2000,8 +2160,8 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
           // أزرار
           if (_canRequestEdit &&
               editStatus != 1 &&
-              editStatus != 2 &&
-              header['InvoiceStatus'] != 'Cancelled')
+              header['InvoiceStatus'] != 'Cancelled' &&
+              header['InvoiceStatus'] != 'Paid')
             AppButton(
               icon: Icons.edit_note_rounded,
               label: 'طلب تعديل الفاتورة',
@@ -2013,39 +2173,49 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
             Row(
               children: [
                 Expanded(
-                    child: AppButton(
-                        icon: Icons.check_rounded,
-                        label: 'موافقة',
-                        color: AppColors.success,
-                        onTap: _approveEdit)),
+                  child: AppButton(
+                    icon: Icons.check_rounded,
+                    label: 'موافقة',
+                    color: AppColors.success,
+                    onTap: _approveEdit,
+                  ),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
-                    child: AppButton(
-                        icon: Icons.close_rounded,
-                        label: 'رفض',
-                        color: AppColors.error,
-                        onTap: _rejectEdit)),
+                  child: AppButton(
+                    icon: Icons.close_rounded,
+                    label: 'رفض',
+                    color: AppColors.error,
+                    onTap: _rejectEdit,
+                  ),
+                ),
               ],
             ),
           ],
           if (header['InvoiceStatus'] != 'Cancelled' &&
               header['InvoiceStatus'] != 'Paid' &&
-              (isPurchase
-                  ? (_isAdminOrAccountMgr ||
-                      _perms.canEdit('frm_SalesInvoiveNew') ||
-                      _perms.canView('frm_SupplierInvoices'))
-                  : (_canApprove && editStatus != 1))) ...[
+              _isAdminOrAccountMgr &&
+              (_serverCanFullEdit || editStatus != 1)) ...[
             const SizedBox(height: 12),
             AppButton(
               icon: Icons.edit_rounded,
-              label: _isAdminOrAccountMgr
-                  ? 'تعديل الفاتورة بالكامل'
-                  : 'تعديل بيانات الفاتورة',
+              label: 'تعديل الفاتورة بالكامل',
               color: HomeAccent.gold,
               onTap: _openInvoiceEdit,
             ),
           ],
-          if (!isPurchase &&
+          if (header['InvoiceStatus'] != 'Cancelled' &&
+              !_isAdminOrAccountMgr &&
+              _serverCanLimitedEdit) ...[
+            const SizedBox(height: 12),
+            AppButton(
+              icon: Icons.edit_note_rounded,
+              label: 'تعديل بيانات الفاتورة (محدود)',
+              color: HomeAccent.gold,
+              onTap: _openInvoiceEdit,
+            ),
+          ],
+          if (_perms.canAddInvoicePayment &&
               header['InvoiceStatus'] != 'Cancelled' &&
               _remaining(header) > 0) ...[
             const SizedBox(height: 12),
@@ -2088,16 +2258,27 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   // ──────────── إضافة دفعة (Item 14) ────────────────
   Future<void> _addPayment(Map<String, dynamic> header) async {
     final remaining = _remaining(header).toDouble();
-    final amountCtrl =
-        TextEditingController(text: remaining.toStringAsFixed(2));
+    final amountCtrl = TextEditingController(
+      text: remaining.toStringAsFixed(2),
+    );
     final notesCtrl = TextEditingController();
     List<Map<String, dynamic>> boxes = [];
     try {
       boxes = (await CashboxService.getAllCashboxes())
           .where((b) => b['IsActive'] != false)
           .toList();
-    } catch (_) {}
+    } on ApiException catch (e) {
+      if (mounted) _showMsg(e.message, false);
+      return;
+    } catch (_) {
+      if (mounted) _showMsg('تعذر تحميل قائمة الخزائن', false);
+      return;
+    }
     if (!mounted) return;
+    if (boxes.isEmpty) {
+      _showMsg('لا توجد خزينة نشطة متاحة — راجع إعدادات الخزائن', false);
+      return;
+    }
     int? selectedBoxId;
     for (final b in boxes) {
       if (b['IsDefault'] == true) {
@@ -2105,8 +2286,9 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         break;
       }
     }
-    selectedBoxId ??=
-        boxes.isNotEmpty ? (boxes.first['CashBoxID'] as num?)?.toInt() : null;
+    selectedBoxId ??= boxes.isNotEmpty
+        ? (boxes.first['CashBoxID'] as num?)?.toInt()
+        : null;
     String selectedMethod = 'Cash';
     // تحليل شرائح السداد 70/20/10 من الخادم — يُجلب عند فتح الحوار
     // ويُحدَّث بزر التحليل عند تغيير المبلغ، وخطؤه ظاهر داخل الحوار.
@@ -2141,129 +2323,135 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
           }
           final tierAnalysis = analysis?['CurrentPaymentAnalysis'];
           return AlertDialog(
-          title: const Text('إضافة دفعة'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: amountCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
-                    labelText: 'المبلغ *',
-                    helperText: 'المتبقي: ${_fmt(remaining)} ج',
-                    border: const OutlineInputBorder(),
+            title: const Text('إضافة دفعة'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: amountCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'المبلغ *',
+                      helperText: 'المتبقي: ${_fmt(remaining)} ج',
+                      border: const OutlineInputBorder(),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
-                  initialValue: selectedBoxId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'الخزينة *',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: boxes
-                      .map((b) => DropdownMenuItem<int>(
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<int>(
+                    initialValue: selectedBoxId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'الخزينة *',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: boxes
+                        .map(
+                          (b) => DropdownMenuItem<int>(
                             value: (b['CashBoxID'] as num?)?.toInt(),
                             child: Text('${b['CashBoxName'] ?? ''}'),
-                          ))
-                      .toList(),
-                  onChanged: (v) =>
-                      setDialogState(() => selectedBoxId = v),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: selectedMethod,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'طريقة الدفع *',
-                    border: OutlineInputBorder(),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) => setDialogState(() => selectedBoxId = v),
                   ),
-                  items: PaymentService.selectableMethods
-                      .map((m) => DropdownMenuItem<String>(
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedMethod,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'طريقة الدفع *',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: PaymentService.selectableMethods
+                        .map(
+                          (m) => DropdownMenuItem<String>(
                             value: m['value'],
                             child: Text(m['label']!),
-                          ))
-                      .toList(),
-                  onChanged: (v) =>
-                      setDialogState(() => selectedMethod = v ?? 'Cash'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: notesCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'ملاحظات (اختياري)',
-                    border: OutlineInputBorder(),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) =>
+                        setDialogState(() => selectedMethod = v ?? 'Cash'),
                   ),
-                ),
-                const SizedBox(height: 12),
-                if (analysisError != null)
-                  Text(
-                    'تعذر تحميل تحليل الشرائح: $analysisError',
-                    style: TextStyle(
-                        color: AppColors.error, fontSize: 12),
-                  )
-                else if (tierAnalysis is Map) ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: HomeAccent.teal.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(10),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: notesCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'ملاحظات (اختياري)',
+                      border: OutlineInputBorder(),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'تحليل الشرائح (70/20/10)',
-                                style: TextStyle(
+                  ),
+                  const SizedBox(height: 12),
+                  if (analysisError != null)
+                    Text(
+                      'تعذر تحميل تحليل الشرائح: $analysisError',
+                      style: TextStyle(color: AppColors.error, fontSize: 12),
+                    )
+                  else if (tierAnalysis is Map) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: HomeAccent.teal.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'تحليل الشرائح (70/20/10)',
+                                  style: TextStyle(
                                     fontWeight: FontWeight.w800,
-                                    fontSize: 12.5),
+                                    fontSize: 12.5,
+                                  ),
+                                ),
                               ),
-                            ),
-                            IconButton(
-                              tooltip: 'تحديث التحليل بالمبلغ الحالي',
-                              icon: const Icon(Icons.refresh_rounded,
-                                  size: 18),
-                              onPressed: loadAnalysis,
-                            ),
-                          ],
-                        ),
-                        if ((tierAnalysis['Description'] ?? '')
-                            .toString()
-                            .isNotEmpty)
-                          Text(
-                            tierAnalysis['Description'].toString(),
-                            style: const TextStyle(fontSize: 12),
+                              IconButton(
+                                tooltip: 'تحديث التحليل بالمبلغ الحالي',
+                                icon: const Icon(
+                                  Icons.refresh_rounded,
+                                  size: 18,
+                                ),
+                                onPressed: loadAnalysis,
+                              ),
+                            ],
                           ),
-                        for (final alloc
-                            in (tierAnalysis['Allocations'] as List? ?? []))
-                          Text(
-                            '${(alloc as Map)['TierName']}: ${_fmt((alloc['AmountAllocated'] as num?)?.toDouble() ?? 0)} ج',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                      ],
+                          if ((tierAnalysis['Description'] ?? '')
+                              .toString()
+                              .isNotEmpty)
+                            Text(
+                              tierAnalysis['Description'].toString(),
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          for (final alloc
+                              in (tierAnalysis['Allocations'] as List? ?? []))
+                            Text(
+                              '${(alloc as Map)['TierName']}: ${_fmt((alloc['AmountAllocated'] as num?)?.toDouble() ?? 0)} ج',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('حفظ الدفعة'),
-            ),
-          ],
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('حفظ الدفعة'),
+              ),
+            ],
           );
         },
       ),
@@ -2275,6 +2463,13 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     if (confirmed != true || !mounted) return;
     if (amount <= 0 || selectedBoxId == null) {
       AppSnackbar.show(context, 'أدخل مبلغًا صحيحًا واختر الخزينة');
+      return;
+    }
+    if (amount > remaining + 0.001) {
+      AppSnackbar.show(
+        context,
+        'المبلغ أكبر من المتبقي (${_fmt(remaining)} ج)',
+      );
       return;
     }
     try {
@@ -2310,13 +2505,16 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     }
     if (!mounted) return;
     final amountCtrl = TextEditingController(
-        text: _numOf(payment['Amount']).toDouble().toStringAsFixed(2));
-    final notesCtrl =
-        TextEditingController(text: '${payment['Notes'] ?? ''}');
-    int? boxId = (payment['CashBoxID'] as num?)?.toInt() ??
+      text: _numOf(payment['Amount']).toDouble().toStringAsFixed(2),
+    );
+    final notesCtrl = TextEditingController(text: '${payment['Notes'] ?? ''}');
+    int? boxId =
+        (payment['CashBoxID'] as num?)?.toInt() ??
         (boxes.isNotEmpty ? (boxes.first['CashBoxID'] as num?)?.toInt() : null);
-    String method = PaymentService.selectableMethods
-            .any((m) => m['value'] == '${payment['PaymentMethod'] ?? ''}')
+    String method =
+        PaymentService.selectableMethods.any(
+          (m) => m['value'] == '${payment['PaymentMethod'] ?? ''}',
+        )
         ? '${payment['PaymentMethod']}'
         : 'Cash';
     final confirmed = await showDialog<bool>(
@@ -2330,8 +2528,9 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
               children: [
                 TextField(
                   controller: amountCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: const InputDecoration(
                     labelText: 'المبلغ *',
                     border: OutlineInputBorder(),
@@ -2346,10 +2545,12 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                     border: OutlineInputBorder(),
                   ),
                   items: boxes
-                      .map((b) => DropdownMenuItem<int>(
-                            value: (b['CashBoxID'] as num?)?.toInt(),
-                            child: Text('${b['CashBoxName'] ?? ''}'),
-                          ))
+                      .map(
+                        (b) => DropdownMenuItem<int>(
+                          value: (b['CashBoxID'] as num?)?.toInt(),
+                          child: Text('${b['CashBoxName'] ?? ''}'),
+                        ),
+                      )
                       .toList(),
                   onChanged: (v) => setDialogState(() => boxId = v),
                 ),
@@ -2362,13 +2563,14 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                     border: OutlineInputBorder(),
                   ),
                   items: PaymentService.selectableMethods
-                      .map((m) => DropdownMenuItem<String>(
-                            value: m['value'],
-                            child: Text(m['label']!),
-                          ))
+                      .map(
+                        (m) => DropdownMenuItem<String>(
+                          value: m['value'],
+                          child: Text(m['label']!),
+                        ),
+                      )
                       .toList(),
-                  onChanged: (v) =>
-                      setDialogState(() => method = v ?? 'Cash'),
+                  onChanged: (v) => setDialogState(() => method = v ?? 'Cash'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -2487,8 +2689,9 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   Future<void> _showPaymentReceipt(Map<String, dynamic> payment) async {
     Map<String, dynamic> receipt;
     try {
-      receipt = await PaymentService.instance
-          .getReceipt((payment['PaymentID'] as num).toInt());
+      receipt = await PaymentService.instance.getReceipt(
+        (payment['PaymentID'] as num).toInt(),
+      );
     } on ApiException catch (e) {
       if (mounted) {
         AppSnackbar.show(context, e.message);
@@ -2496,8 +2699,9 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       return;
     }
     if (!mounted) return;
-    final pay =
-        Map<String, dynamic>.from((receipt['Payment'] as Map?) ?? payment);
+    final pay = Map<String, dynamic>.from(
+      (receipt['Payment'] as Map?) ?? payment,
+    );
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -2513,8 +2717,10 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
               const SizedBox(height: 10),
               Text(
                 '${_fmt(pay['Amount'])} ج',
-                style:
-                    const TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
               const SizedBox(height: 6),
               Text('${receipt['AmountInWords'] ?? ''}'),
@@ -2541,56 +2747,77 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
 
   // طباعة/مشاركة سند الدفعة PDF — نمط سند الرسوم الإضافية نفسه
   Future<void> _printPaymentReceipt(
-      Map<String, dynamic> receipt, Map<String, dynamic> pay) async {
+    Map<String, dynamic> receipt,
+    Map<String, dynamic> pay,
+  ) async {
     try {
-      final regularData =
-          await rootBundle.load('assets/fonts/Cairo-Regular.ttf');
+      final regularData = await rootBundle.load(
+        'assets/fonts/Cairo-Regular.ttf',
+      );
       final boldData = await rootBundle.load('assets/fonts/Cairo-Bold.ttf');
       final regular = pw.Font.ttf(regularData);
       final bold = pw.Font.ttf(boldData);
       final document = pw.Document();
-      document.addPage(pw.Page(
-        pageFormat: PdfPageFormat.a5,
-        margin: const pw.EdgeInsets.all(26),
-        textDirection: pw.TextDirection.rtl,
-        theme: pw.ThemeData.withFont(base: regular, bold: bold),
-        build: (_) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-          children: [
-            pw.Text('${receipt['CompanyName'] ?? 'COCOBOLO'}',
-                style: pw.TextStyle(font: bold, fontSize: 16)),
-            pw.Text(
+      document.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat.a5,
+          margin: const pw.EdgeInsets.all(26),
+          textDirection: pw.TextDirection.rtl,
+          theme: pw.ThemeData.withFont(base: regular, bold: bold),
+          build: (_) => pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              pw.Text(
+                '${receipt['CompanyName'] ?? 'COCOBOLO'}',
+                style: pw.TextStyle(font: bold, fontSize: 16),
+              ),
+              pw.Text(
                 '${receipt['ReceiptTypeAr'] ?? ''} — ${receipt['ReceiptNumber'] ?? ''}',
-                style: pw.TextStyle(font: bold, fontSize: 13)),
-            pw.SizedBox(height: 14),
-            pw.Text('الطرف: ${pay['PartyName'] ?? '—'}',
-                style: pw.TextStyle(font: regular, fontSize: 11)),
-            pw.Text('الفاتورة: ${pay['InvoiceReferenceNumber'] ?? '—'}',
-                style: pw.TextStyle(font: regular, fontSize: 11)),
-            pw.Text('الخزينة: ${pay['CashBoxName'] ?? '—'}',
-                style: pw.TextStyle(font: regular, fontSize: 11)),
-            pw.SizedBox(height: 14),
-            pw.Text('${_fmt(pay['Amount'])} ج',
-                style: pw.TextStyle(font: bold, fontSize: 20)),
-            pw.Text('${receipt['AmountInWords'] ?? ''}',
-                style: pw.TextStyle(font: regular, fontSize: 11)),
-          ],
+                style: pw.TextStyle(font: bold, fontSize: 13),
+              ),
+              pw.SizedBox(height: 14),
+              pw.Text(
+                'الطرف: ${pay['PartyName'] ?? '—'}',
+                style: pw.TextStyle(font: regular, fontSize: 11),
+              ),
+              pw.Text(
+                'الفاتورة: ${pay['InvoiceReferenceNumber'] ?? '—'}',
+                style: pw.TextStyle(font: regular, fontSize: 11),
+              ),
+              pw.Text(
+                'الخزينة: ${pay['CashBoxName'] ?? '—'}',
+                style: pw.TextStyle(font: regular, fontSize: 11),
+              ),
+              pw.SizedBox(height: 14),
+              pw.Text(
+                '${_fmt(pay['Amount'])} ج',
+                style: pw.TextStyle(font: bold, fontSize: 20),
+              ),
+              pw.Text(
+                '${receipt['AmountInWords'] ?? ''}',
+                style: pw.TextStyle(font: regular, fontSize: 11),
+              ),
+            ],
+          ),
         ),
-      ));
+      );
       final bytes = await document.save();
       final directory = await getApplicationDocumentsDirectory();
       final fileName =
           receipt['ReceiptNumber'] ?? 'payment_${pay['PaymentID']}';
       final file = File('${directory.path}/$fileName.pdf');
       await file.writeAsBytes(bytes, flush: true);
-      await SharePlus.instance.share(ShareParams(
-        files: [XFile(file.path, mimeType: 'application/pdf')],
-        subject: '${receipt['ReceiptTypeAr'] ?? 'سند دفعة'}',
-        text: '${receipt['ReceiptTypeAr'] ?? 'سند دفعة'} — ${pay['PartyName'] ?? ''}',
-      ));
-    } catch (e) {
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path, mimeType: 'application/pdf')],
+          subject: '${receipt['ReceiptTypeAr'] ?? 'سند دفعة'}',
+          text:
+              '${receipt['ReceiptTypeAr'] ?? 'سند دفعة'} — ${pay['PartyName'] ?? ''}',
+        ),
+      );
+    } catch (_) {
       if (mounted) {
-        AppSnackbar.show(context, 'تعذر إنشاء السند: $e');
+        AppSnackbar.show(context, 'تعذر إنشاء السند، حاول مرة أخرى');
       }
     }
   }
@@ -2662,11 +2889,13 @@ class _ProfitTile extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Text(label,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 10,
-              )),
+          Text(
+            label,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 11,
+            ),
+          ),
           const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
@@ -2688,11 +2917,12 @@ class _StatTile extends StatelessWidget {
   final IconData icon;
   final Color color;
 
-  const _StatTile(
-      {required this.label,
-      required this.value,
-      required this.icon,
-      required this.color});
+  const _StatTile({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -2716,9 +2946,10 @@ class _StatTile extends StatelessWidget {
                   label,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.7),
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w600),
+                    color: Colors.white.withValues(alpha: 0.7),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -2728,9 +2959,13 @@ class _StatTile extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: AmountText(value: value, color: color, size: 14),
           ),
-          Text('ج.م',
-              style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.5), fontSize: 9)),
+          Text(
+            'ج.م',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.5),
+              fontSize: 11,
+            ),
+          ),
         ],
       ),
     );
@@ -2743,11 +2978,12 @@ class _SectionCard extends StatelessWidget {
   final Color color;
   final Widget child;
 
-  const _SectionCard(
-      {required this.title,
-      required this.icon,
-      required this.color,
-      required this.child});
+  const _SectionCard({
+    required this.title,
+    required this.icon,
+    required this.color,
+    required this.child,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -2786,11 +3022,13 @@ class _InfoTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color:
-            theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+        color: theme.colorScheme.surfaceContainerHighest.withValues(
+          alpha: 0.45,
+        ),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.2)),
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.2),
+        ),
       ),
       child: Row(
         children: [
@@ -2801,8 +3039,7 @@ class _InfoTile extends StatelessWidget {
               color: theme.colorScheme.primary.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(9),
             ),
-            child: Icon(data.icon,
-                size: 16, color: theme.colorScheme.primary),
+            child: Icon(data.icon, size: 16, color: theme.colorScheme.primary),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -2810,20 +3047,26 @@ class _InfoTile extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(data.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 9.5,
-                        color: theme.colorScheme.onSurfaceVariant)),
+                Text(
+                  data.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text(data.value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 11.8,
-                        fontWeight: FontWeight.w800,
-                        color: theme.colorScheme.onSurface)),
+                Text(
+                  data.value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.8,
+                    fontWeight: FontWeight.w800,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
               ],
             ),
           ),
@@ -2835,13 +3078,8 @@ class _InfoTile extends StatelessWidget {
 
 class _ProductRow extends StatelessWidget {
   final Map<String, dynamic> detail;
-  final bool canEditPrice;
-  final VoidCallback onEditPrice;
 
-  const _ProductRow(
-      {required this.detail,
-      required this.canEditPrice,
-      required this.onEditPrice});
+  const _ProductRow({required this.detail});
 
   String _fmt(dynamic v) {
     if (v == null) return '0';
@@ -2853,7 +3091,19 @@ class _ProductRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final productId = detail['ProductID'];
-    final desc = (detail['ProductDescription'] ?? '').toString().trim();
+    final desc =
+        (detail['SpecificationSummary'] ?? detail['ProductDescription'] ?? '')
+            .toString()
+            .trim();
+    final alt = (detail['AlternativeName'] ?? '').toString().trim();
+    final note = (detail['Notes'] ?? detail['DetailNotes'] ?? '')
+        .toString()
+        .trim();
+    final tier = (detail['PricingTier'] ?? '').toString();
+    final delivered =
+        detail['DeliveredQuantity'] ??
+        detail['DeliveredQty'] ??
+        detail['QuantityDelivered'];
     final qty = detail['Quantity'] ?? 0;
     final unitPrice = detail['UnitPrice'] ?? 0;
 
@@ -2871,26 +3121,32 @@ class _ProductRow extends StatelessWidget {
                 color: theme.colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                    color: theme.colorScheme.outlineVariant
-                        .withValues(alpha: 0.3)),
+                  color: theme.colorScheme.outlineVariant.withValues(
+                    alpha: 0.3,
+                  ),
+                ),
               ),
               clipBehavior: Clip.antiAlias,
               child: Image.network(
                 '$baseUrl/api/product-images/$productId',
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => Icon(
-                    Icons.inventory_2_outlined,
-                    color: theme.colorScheme.onSurfaceVariant,
-                    size: 22),
+                  Icons.inventory_2_outlined,
+                  color: theme.colorScheme.onSurfaceVariant,
+                  size: 22,
+                ),
                 loadingBuilder: (c, child, progress) {
                   if (progress == null) return child;
                   return Center(
-                      child: SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: HomeAccent.accent)));
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: HomeAccent.accent,
+                      ),
+                    ),
+                  );
                 },
               ),
             ),
@@ -2906,41 +3162,108 @@ class _ProductRow extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      fontSize: 13.2,
-                      fontWeight: FontWeight.w800,
-                      height: 1.2,
-                      color: theme.colorScheme.onSurface),
+                    fontSize: 13.2,
+                    fontWeight: FontWeight.w800,
+                    height: 1.2,
+                    color: theme.colorScheme.onSurface,
+                  ),
                 ),
                 if (desc.isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  Text(desc,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 10.8,
-                          height: 1.2,
-                          color: theme.colorScheme.onSurfaceVariant)),
+                  Text(
+                    desc,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      height: 1.2,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 ],
+                if (alt.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'البديل: $alt',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                ],
+                if (note.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'ملاحظة البند: $note',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.5,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (tier.isNotEmpty)
+                      Chip(
+                        label: Text(
+                          'الباقة: ${tier == 'CClass'
+                              ? 'ستاندرد'
+                              : tier == 'Elite'
+                              ? 'إيليت'
+                              : 'بريميوم'}',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                      ),
+                    if (detail['DeliveryDate'] != null)
+                      Chip(
+                        avatar: const Icon(Icons.event_rounded, size: 15),
+                        label: Text(
+                          DateFormat('d MMMM yyyy', 'ar').format(
+                            DateTime.tryParse('${detail['DeliveryDate']}') ??
+                                DateTime.now(),
+                          ),
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                      ),
+                    if (delivered != null &&
+                        (delivered is num && delivered > 0))
+                      Chip(
+                        label: Text(
+                          'المسلم: $delivered',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
                     Flexible(
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
-                            color: HomeAccent.accent.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                                color: HomeAccent.accent
-                                    .withValues(alpha: 0.18))),
+                          color: HomeAccent.accent.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: HomeAccent.accent.withValues(alpha: 0.18),
+                          ),
+                        ),
                         child: Text(
                           '${qty.toString()} × ${_fmt(unitPrice)}',
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: HomeAccent.accent),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: HomeAccent.accent,
+                          ),
                         ),
                       ),
                     ),
@@ -2957,35 +3280,22 @@ class _ProductRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               FittedBox(
-                child: Text(_fmt(detail['TotalAmount']),
-                    style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                        color: theme.colorScheme.onSurface)),
-              ),
-              Text('ج.م',
+                child: Text(
+                  _fmt(detail['TotalAmount']),
                   style: TextStyle(
-                      fontSize: 10,
-                      color: theme.colorScheme.onSurfaceVariant)),
-              if (canEditPrice) ...[
-                const SizedBox(height: 8),
-                InkWell(
-                  onTap: onEditPrice,
-                  borderRadius: BorderRadius.circular(9),
-                  child: Container(
-                    padding: const EdgeInsets.all(7),
-                    decoration: BoxDecoration(
-                      color: HomeAccent.accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(
-                          color:
-                              HomeAccent.accent.withValues(alpha: 0.22)),
-                    ),
-                    child: Icon(Icons.edit_rounded,
-                        size: 14, color: HomeAccent.accent),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                    color: theme.colorScheme.onSurface,
                   ),
                 ),
-              ],
+              ),
+              Text(
+                'ج.م',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
             ],
           ),
         ],
@@ -3015,7 +3325,7 @@ class _PaymentRow extends StatelessWidget {
     if (v == null) return '—';
     final dt = DateTime.tryParse(v.toString());
     if (dt == null) return v.toString();
-    return DateFormat('yyyy/MM/dd').format(dt);
+    return DateFormat('d MMMM yyyy', 'ar').format(dt);
   }
 
   String _fmt(dynamic v) {
@@ -3027,8 +3337,11 @@ class _PaymentRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isAdvance = '${payment['PaymentMethod'] ?? ''}' == 'Advance';
     final hasActions =
-        onReceipt != null || (canEdit && onEdit != null) || (canDelete && onDelete != null);
+        onReceipt != null ||
+        (!isAdvance && canEdit && onEdit != null) ||
+        (!isAdvance && canDelete && onDelete != null);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Column(
@@ -3043,45 +3356,77 @@ class _PaymentRow extends StatelessWidget {
                   color: HomeAccent.teal.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(11),
                   border: Border.all(
-                      color: HomeAccent.teal.withValues(alpha: 0.18)),
+                    color: HomeAccent.teal.withValues(alpha: 0.18),
+                  ),
                 ),
-                child: const Icon(Icons.check_rounded,
-                    size: 18, color: HomeAccent.teal),
+                child: const Icon(
+                  Icons.check_rounded,
+                  size: 18,
+                  color: HomeAccent.teal,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_date(payment['PaymentDate'] ?? payment['CreatedAt']),
-                        maxLines: 1,
+                    Text(
+                      _date(payment['PaymentDate'] ?? payment['CreatedAt']),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                    ),
+                    if (isAdvance)
+                      Container(
+                        margin: const EdgeInsets.only(top: 2, bottom: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.gold.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Text(
+                          'سلفة مطبقة على الفاتورة',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    if ((payment['PaymentMethod'] ?? '').toString().isNotEmpty)
+                      Text(
+                        PaymentService.methodLabel(
+                          payment['PaymentMethod'].toString(),
+                        ),
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: theme.colorScheme.onSurface)),
-                    if ((payment['PaymentMethod'] ?? '')
-                        .toString()
-                        .isNotEmpty)
-                      Text(
-                          PaymentService.methodLabel(
-                              payment['PaymentMethod'].toString()),
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 11,
-                              color: theme.colorScheme.onSurfaceVariant)),
+                          fontSize: 11,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                     if ((payment['CashBoxName'] ?? '').toString().isNotEmpty)
-                      Text('الخزينة: ${payment['CashBoxName']}',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 11,
-                              color: theme.colorScheme.onSurfaceVariant)),
+                      Text(
+                        'الخزينة: ${payment['CashBoxName']}',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                     if (payment['Percentage'] != null)
                       Text(
-                          'نسبة الدفعة: ${(payment['Percentage'] as num).toStringAsFixed(1)}%',
-                          style: TextStyle(
-                              fontSize: 11,
-                              color: theme.colorScheme.onSurfaceVariant)),
+                        'نسبة الدفعة: ${(payment['Percentage'] as num).toStringAsFixed(1)}%',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -3104,19 +3449,22 @@ class _PaymentRow extends StatelessWidget {
                     icon: const Icon(Icons.receipt_rounded, size: 19),
                     onPressed: onReceipt,
                   ),
-                if (canEdit && onEdit != null)
+                if (!isAdvance && canEdit && onEdit != null)
                   IconButton(
                     tooltip: 'تعديل الدفعة',
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.edit_rounded, size: 19),
                     onPressed: onEdit,
                   ),
-                if (canDelete && onDelete != null)
+                if (!isAdvance && canDelete && onDelete != null)
                   IconButton(
                     tooltip: 'إلغاء الدفعة',
                     visualDensity: VisualDensity.compact,
-                    icon: Icon(Icons.delete_rounded,
-                        size: 19, color: AppColors.error),
+                    icon: Icon(
+                      Icons.delete_rounded,
+                      size: 19,
+                      color: AppColors.error,
+                    ),
                     onPressed: onDelete,
                   ),
               ],
@@ -3133,14 +3481,18 @@ class _EditRequestCard extends StatelessWidget {
   final dynamic editDate;
   final String? editReason;
 
-  const _EditRequestCard(
-      {required this.editStatus, this.editBy, this.editDate, this.editReason});
+  const _EditRequestCard({
+    required this.editStatus,
+    this.editBy,
+    this.editDate,
+    this.editReason,
+  });
 
   String _fmtDate(dynamic v) {
     if (v == null) return '—';
     final dt = DateTime.tryParse(v.toString());
     if (dt == null) return v.toString();
-    return DateFormat('yyyy/MM/dd HH:mm').format(dt);
+    return DateFormat('d MMMM yyyy — h:mm a', 'ar').format(dt);
   }
 
   @override
@@ -3148,25 +3500,17 @@ class _EditRequestCard extends StatelessWidget {
     final theme = Theme.of(context);
     final (Color color, IconData icon, String title) = switch (editStatus) {
       1 => (
-          AppStatus.editPending,
-          Icons.hourglass_top_rounded,
-          'طلب تعديل معلق'
-        ),
+        AppStatus.editPending,
+        Icons.hourglass_top_rounded,
+        'طلب تعديل معلق',
+      ),
       2 => (
-          AppColors.success,
-          Icons.lock_open_rounded,
-          'تمت الموافقة على فتح التعديل'
-        ),
-      3 => (
-          AppColors.error,
-          Icons.cancel_rounded,
-          'تم رفض طلب التعديل'
-        ),
-      _ => (
-          AppColors.info,
-          Icons.edit_rounded,
-          'تم تنفيذ التعديل'
-        ),
+        AppColors.success,
+        Icons.lock_open_rounded,
+        'تمت الموافقة على فتح التعديل',
+      ),
+      3 => (AppColors.error, Icons.cancel_rounded, 'تم رفض طلب التعديل'),
+      _ => (AppColors.info, Icons.edit_rounded, 'تم تنفيذ التعديل'),
     };
 
     return Container(
@@ -3182,17 +3526,22 @@ class _EditRequestCard extends StatelessWidget {
           Row(
             children: [
               Container(
-                  padding: const EdgeInsets.all(7),
-                  decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.12),
-                      shape: BoxShape.circle),
-                  child: Icon(icon, size: 18, color: color)),
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 18, color: color),
+              ),
               const SizedBox(width: 10),
-              Text(title,
-                  style: TextStyle(
-                      color: color,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800)),
+              Text(
+                title,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -3212,17 +3561,25 @@ class _EditRequestCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-              width: 70,
-              child: Text(label,
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: theme.colorScheme.onSurfaceVariant))),
+            width: 70,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
           Expanded(
-              child: Text(value,
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      color: theme.colorScheme.onSurface,
-                      fontWeight: FontWeight.w700))),
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: theme.colorScheme.onSurface,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
         ],
       ),
     );
