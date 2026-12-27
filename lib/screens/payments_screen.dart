@@ -993,6 +993,34 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
     );
   }
 
+  Future<void> _whatsAppReminder(Map<String, dynamic> row) async {
+    var phone = '${row['PartyPhone'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), '');
+    if (phone.isEmpty) {
+      _showMsg('لا يوجد رقم هاتف لهذا العميل');
+      return;
+    }
+    if (phone.startsWith('00')) {
+      phone = phone.substring(2);
+    } else if (phone.startsWith('0')) {
+      phone = '20${phone.substring(1)}';
+    } else if (phone.length == 10 && !phone.startsWith('20')) {
+      phone = '20$phone';
+    }
+    final message =
+        'مرحبًا ${row['PartyName'] ?? ''}، نذكّركم بالمبلغ المتبقي '
+        '${_money(row['Remaining'])} ج على الفاتورة '
+        '${row['ReferenceNumber'] ?? '—'}، وموعد الاستحقاق '
+        '${_arabicDate(row['DueDate'])}. شكرًا لتعاونكم.';
+    final uri = Uri.parse(
+      'https://wa.me/$phone?text=${Uri.encodeComponent(message)}',
+    );
+    final opened = await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && mounted) _showMsg('تعذر فتح واتساب');
+  }
+
   Future<void> _openAddFormFor(Map<String, dynamic> row) async {
     final paymentId = await Navigator.of(context).push<int>(
       MaterialPageRoute(
