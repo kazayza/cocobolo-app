@@ -107,6 +107,8 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
   String _view = 'payments'; // payments | due
   List<dynamic> _dueItems = [];
   int _dueOverdue = 0;
+  int _dueTotalCount = 0;
+  num _dueTotalRemaining = 0;
   bool _dueLoading = false;
   String? _dueError;
 
@@ -844,6 +846,8 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
       setState(() {
         _dueItems = (data['items'] as List?) ?? [];
         _dueOverdue = (data['overdueCount'] as num?)?.toInt() ?? 0;
+        _dueTotalCount = (data['totalCount'] as num?)?.toInt() ?? _dueItems.length;
+        _dueTotalRemaining = (data['totalRemaining'] as num?) ?? 0;
         _dueLoading = false;
       });
     } on ApiException catch (e) {
@@ -882,7 +886,16 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
       );
     }
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Text(
+          'الإجمالي المستحق ${_money(_dueTotalRemaining)} ج من $_dueTotalCount فاتورة'
+          '${_dueTotalCount > _dueItems.length ? ' — المعروض أول ${_dueItems.length} بالأقرب استحقاقًا، والإجماليات من كل النطاق' : ''}',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 10),
         for (final raw in _dueItems) ...[
           _dueCard(Map<String, dynamic>.from(raw as Map)),
           const SizedBox(height: 10),
@@ -1045,6 +1058,14 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
               line('الهاتف', '${party['Phone']}'),
             if ('${party['City'] ?? ''}'.isNotEmpty)
               line('المدينة', '${party['City']}'),
+            line(
+              'نطاق الكشف',
+              '${(data['scope'] as Map?)?['typeAr'] ?? (_type == 'Purchase' ? 'فواتير شراء فقط' : 'فواتير بيع فقط')}',
+            ),
+            line(
+              'أساس الإجماليات',
+              '${(data['scope'] as Map?)?['totalsNote'] ?? 'الإجماليات محسوبة من فواتير هذا النوع غير الملغاة، والدفعات المعروضة هي دفعات هذه الفواتير فقط.'}',
+            ),
             line('عدد الفواتير', '${totals['invoiceCount'] ?? 0}'),
             line('الإجمالي', '${_money(totals['grandTotal'])} ج'),
             line('المدفوع', '${_money(totals['paidAmount'])} ج'),
