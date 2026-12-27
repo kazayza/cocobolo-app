@@ -8,87 +8,94 @@ import 'package:path_provider/path_provider.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'app_colors.dart';
 import 'theme_service.dart';
 
 class UpdateService {
-  // ✅ غيّر ده باسم الريبو بتاعك
   static const String _githubOwner = 'kazayza';
   static const String _githubRepo = 'cocobolo-app';
 
-  // أسماء محتملة للريبو — لو الأول مش موجود نجرب التاني
-  static const List<String> _repoCandidates = ['cocobolo-app', 'cocobolo_app'];
+  // كاش آخر رد من GitHub: يقلل الطلبات، وعند حد المعدل (403/429) أو أي
+  // فشل شبكة نرجع لآخر رد معروف بدل ما يختفي التحديث.
+  static const String _cacheKey = 'update_release_cache_v1';
+  static const String _cacheAtKey = 'update_release_cache_at_v1';
+  static const Duration _cacheTtl = Duration(hours: 6);
 
   // ===================================
   // 🔍 تشييك لو فيه تحديث
   // ===================================
   static Future<Map<String, dynamic>?> checkForUpdate() async {
-    try {
-      final dio = Dio();
-      Map<String, dynamic>? data;
-
-      // نجرب أكتر من اسم ريبو (لو الاسم مش مضبوط)
-      for (final repo in _repoCandidates) {
-        try {
-          final response = await dio.get(
-            'https://api.github.com/repos/$_githubOwner/$repo/releases/latest',
-            options: Options(
-              headers: {'Accept': 'application/vnd.github.v3+json'},
-              receiveTimeout: const Duration(seconds: 10),
-              sendTimeout: const Duration(seconds: 10),
-            ),
-          );
-          if (response.statusCode == 200) {
-            data = response.data as Map<String, dynamic>;
-            print('📦 وجدنا الريبو: $repo');
-            break;
-          }
-        } catch (_) {
-          // جرب الريبو التاني
-        }
-      }
-
-      if (data == null) return null;
-
-      final latestVersion = (data['tag_name'] as String).replaceAll('v', '');
-      final currentInfo = await PackageInfo.fromPlatform();
-      final currentVersion = currentInfo.version;
-
-      print('📱 النسخة الحالية: $currentVersion');
-      print('🌐 آخر نسخة: $latestVersion');
-
-      if (_isNewerVersion(latestVersion, currentVersion)) {
-        // البحث عن ملف الـ APK المناسب لمعالج هذا الجهاز في الـ Assets
-        final assets = data['assets'] as List<dynamic>? ?? [];
-        final apkUrl = _pickAssetUrl(assets);
-
-        if (apkUrl != null) {
-          return {
-            'hasUpdate': true,
-            'currentVersion': currentVersion,
-            'latestVersion': latestVersion,
-            'downloadUrl': apkUrl,
-            'releaseNotes': data['body'] ?? 'تحديث جديد متاح',
-            'releaseName': data['name'] ?? 'v$latestVersion',
-          };
-        } else {
-          // فيه نسخة أحدث لكن مفيش APK مرفوع — نبلغ إن في تحديث بس من غير تحميل
-          return {
-            'hasUpdate': true,
-            'currentVersion': currentVersion,
-            'latestVersion': latestVersion,
-            'downloadUrl': null,
-            'releaseNotes': data['body'] ?? 'تحديث جديد متاح',
-            'releaseName': data['name'] ?? 'v$latestVersion',
-          };
-        }
-      }
-
-      return {'hasUpdate': false, 'currentVersion': currentVersion, 'latestVersion': latestVersion};
-    } catch (e) {
-      print('❌ خطأ في تشييك التحديث: $e');
+    final cached = await _readCache();
+    if (cached != null && cached.fresh) {
+      return _resultFromRelease(cached.data);
     }
-    return null;
+    try {
+      final response = await Dio().get(
+        'https://api.github.com/repos/$_githubOwner/$_githubRepo/releases/latest',
+        options: Options(
+          headers: {'Accept': 'application/vnd.github.v3+json'},
+          receiveTimeout: const Duration(seconds: 10),
+          sendTimeout: const Duration(seconds: 10),
+        ),
+      );
+      if (response.statusCode == 200 && response.data is Map) {
+        final data = Map<String, dynamic>.from(response.data as Map);
+        await _writeCache(data);
+        return _resultFromRelease(data);
+      }
+    } catch (_) {
+      // حد معدل أو شبكة: الكاش القديم أفضل من لا شيء.
+      if (cached != null) return _resultFromRelease(cached.data);
+    }
+    return cached == null ? null : _resultFromRelease(cached.data);
+  }
+
+  static Future<({Map<String, dynamic> data, bool fresh})?> _readCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_cacheKey);
+      final at = prefs.getInt(_cacheAtKey);
+      if (raw == null || at == null) return null;
+      final data = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      final age = DateTime.now().millisecondsSinceEpoch - at;
+      return (data: data, fresh: age < _cacheTtl.inMilliseconds);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _writeCache(Map<String, dynamic> data) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_cacheKey, jsonEncode(data));
+      await prefs.setInt(_cacheAtKey, DateTime.now().millisecondsSinceEpoch);
+    } catch (_) {}
+  }
+
+  static Future<Map<String, dynamic>?> _resultFromRelease(
+    Map<String, dynamic> data,
+  ) async {
+    final tag = data['tag_name']?.toString() ?? '';
+    final latestVersion = tag.replaceAll('v', '');
+    if (latestVersion.isEmpty) return null;
+    final currentVersion = (await PackageInfo.fromPlatform()).version;
+    if (!_isNewerVersion(latestVersion, currentVersion)) {
+      return {
+        'hasUpdate': false,
+        'currentVersion': currentVersion,
+        'latestVersion': latestVersion,
+      };
+    }
+    final assets = data['assets'] as List<dynamic>? ?? [];
+    return {
+      'hasUpdate': true,
+      'currentVersion': currentVersion,
+      'latestVersion': latestVersion,
+      'downloadUrl': _pickAssetUrl(assets),
+      'releaseNotes': data['body'] ?? 'تحديث جديد متاح',
+      'releaseName': data['name'] ?? 'v$latestVersion',
+    };
   }
 
   // ===================================
@@ -107,8 +114,6 @@ class UpdateService {
       token = 'arm64-v8a';
     } else if (abi == Abi.androidArm) {
       token = 'armeabi-v7a';
-    } else if (abi == Abi.androidX64) {
-      token = 'x86_64';
     }
 
     if (token.isNotEmpty) {
