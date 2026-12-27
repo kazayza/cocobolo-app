@@ -258,61 +258,6 @@ class PaymentService {
     return _data(_api.decode(res));
   }
 
-  /// وعود الدفع — قائمة بحسب النوع والحالة، مع عدّ المتأخر والمستحق اليوم.
-  Future<Map<String, dynamic>> getPromises({
-    required String type,
-    String? status,
-    int? transactionId,
-  }) async {
-    final res = await _api.get(
-      '/api/payments/promises',
-      query: {
-        'type': type,
-        if (status != null) 'status': status,
-        if (transactionId != null) 'transactionId': transactionId,
-      },
-      forceRefresh: true,
-    );
-    return _data(_api.decode(res));
-  }
-
-  Future<Map<String, dynamic>> createPromise({
-    required int transactionId,
-    required String promiseDate,
-    required double amount,
-    String? notes,
-  }) async {
-    final res = await _api.post(
-      '/api/payments/promises',
-      body: {
-        'transactionId': transactionId,
-        'promiseDate': promiseDate,
-        'amount': amount,
-        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
-      },
-    );
-    return _data(_api.decode(res));
-  }
-
-  Future<Map<String, dynamic>> updatePromise(
-    int promiseId, {
-    String? status,
-    String? promiseDate,
-    double? amount,
-    String? notes,
-  }) async {
-    final res = await _api.put(
-      '/api/payments/promises/$promiseId',
-      body: {
-        if (status != null) 'status': status,
-        if (promiseDate != null) 'promiseDate': promiseDate,
-        if (amount != null) 'amount': amount,
-        if (notes != null) 'notes': notes,
-      },
-    );
-    return _data(_api.decode(res));
-  }
-
   /// كشف حساب طرف — فواتيره ودفعاته ومتبقيه لنوع واحد.
   Future<Map<String, dynamic>> getPartyStatement({
     required int partyId,

@@ -104,16 +104,11 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
   String? _error;
   String? _statsError;
 
-  String _view = 'payments'; // payments | due | promises
+  String _view = 'payments'; // payments | due
   List<dynamic> _dueItems = [];
-  List<dynamic> _promiseItems = [];
   int _dueOverdue = 0;
-  int _promiseOverdue = 0;
-  int _promiseDueToday = 0;
   bool _dueLoading = false;
-  bool _promisesLoading = false;
   String? _dueError;
-  String? _promisesError;
 
   String? _method;
   int? _cashBoxId;
@@ -347,12 +342,9 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                     const SizedBox(height: 12),
                     _listBody(),
                     if (_totalCount > _pageSize) _pager(),
-                  ] else if (_view == 'due') ...[
-                    const SizedBox(height: 12),
-                    _dueBody(),
                   ] else ...[
                     const SizedBox(height: 12),
-                    _promisesBody(),
+                    _dueBody(),
                   ],
                 ],
               ),
@@ -484,7 +476,6 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
           _loadBoxes();
           _load();
           if (_view == 'due') _loadDue();
-          if (_view == 'promises') _loadPromises();
         },
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -802,7 +793,6 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
               if (_view == view) return;
               setState(() => _view = view);
               if (view == 'due') _loadDue();
-              if (view == 'promises') _loadPromises();
             },
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
@@ -836,13 +826,6 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
         tab('payments', 'المدفوعات', Icons.payments_rounded, 0),
         const SizedBox(width: 8),
         tab('due', 'تحصيلات مستحقة', Icons.schedule_rounded, _dueOverdue),
-        const SizedBox(width: 8),
-        tab(
-          'promises',
-          'وعود الدفع',
-          Icons.event_available_rounded,
-          _promiseOverdue + _promiseDueToday,
-        ),
       ],
     );
   }
@@ -878,63 +861,6 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
         });
       }
     }
-  }
-
-  Future<void> _loadPromises() async {
-    setState(() {
-      _promisesLoading = true;
-      _promisesError = null;
-    });
-    try {
-      final data = await _service.getPromises(type: _type);
-      if (!mounted) return;
-      setState(() {
-        _promiseItems = (data['items'] as List?) ?? [];
-        _promiseOverdue = (data['overdueCount'] as num?)?.toInt() ?? 0;
-        _promiseDueToday = (data['dueTodayCount'] as num?)?.toInt() ?? 0;
-        _promisesLoading = false;
-      });
-    } on ApiException catch (e) {
-      if (mounted) {
-        setState(() {
-          _promisesError = e.message;
-          _promisesLoading = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _promisesError = 'فشل الاتصال بالخادم';
-          _promisesLoading = false;
-        });
-      }
-    }
-  }
-
-  String _waDigits(String phone) {
-    var digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.startsWith('00')) digits = digits.substring(2);
-    if (digits.startsWith('0')) digits = '20${digits.substring(1)}';
-    return digits;
-  }
-
-  Future<void> _whatsAppReminder(Map<String, dynamic> row) async {
-    final phone = '${row['PartyPhone'] ?? ''}'.trim().isNotEmpty
-        ? '${row['PartyPhone']}'
-        : '${row['PartyPhone2'] ?? ''}';
-    final digits = _waDigits(phone);
-    if (digits.length < 10) {
-      _showMsg('لا يوجد رقم هاتف صالح للطرف');
-      return;
-    }
-    final message = _isPurchase
-        ? 'مرحبًا ${row['PartyName'] ?? ''}، بخصوص فاتورة ${row['ReferenceNumber'] ?? ''} المتبقي علينا ${_money(row['Remaining'])} ج، وهنرتب السداد قريبًا إن شاء الله.'
-        : 'مرحبًا ${row['PartyName'] ?? ''}، تذكير بالمبلغ المتبقي على فاتورة ${row['ReferenceNumber'] ?? ''}: ${_money(row['Remaining'])} ج. شكرًا لتعاونكم.';
-    final uri = Uri.parse(
-      'https://wa.me/$digits?text=${Uri.encodeComponent(message)}',
-    );
-    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!opened && mounted) _showMsg('تعذر فتح واتساب');
   }
 
   Widget _dueBody() {
@@ -1047,17 +973,6 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _canCreate ? () => _addPromise(row) : null,
-                  icon: const Icon(Icons.event_available_rounded, size: 18),
-                  label: const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('وعد دفع'),
-                  ),
-                ),
-              ),
             ],
           ),
         ],
@@ -1079,260 +994,6 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
     await _load();
     await _loadDue();
     if (paymentId != null && mounted) await _showReceiptById(paymentId);
-  }
-
-  Future<void> _addPromise(Map<String, dynamic> row) async {
-    final amountCtrl = TextEditingController(
-      text: _numOf(row['Remaining']).toStringAsFixed(2),
-    );
-    final notesCtrl = TextEditingController();
-    var date = DateTime.now().add(const Duration(days: 7));
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('وعد دفع جديد'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'فاتورة ${row['ReferenceNumber'] ?? ''} — ${row['PartyName'] ?? ''} — المتبقي ${_money(row['Remaining'])} ج',
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: amountCtrl,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'مبلغ الوعد *',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.calendar_month_rounded),
-                title: Text(_arabicDate(date.toIso8601String())),
-                trailing: const Icon(Icons.edit_calendar_rounded),
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: ctx,
-                    initialDate: date,
-                    firstDate: DateTime.now(),
-                    lastDate: DateTime.now().add(const Duration(days: 730)),
-                  );
-                  if (picked != null) setDialogState(() => date = picked);
-                },
-              ),
-              TextField(
-                controller: notesCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'ملاحظات',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('تراجع'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('حفظ الوعد'),
-            ),
-          ],
-        ),
-      ),
-    );
-    final amount = double.tryParse(amountCtrl.text.trim()) ?? 0;
-    final notes = notesCtrl.text.trim();
-    amountCtrl.dispose();
-    notesCtrl.dispose();
-    if (confirmed != true || !mounted) return;
-    try {
-      await _service.createPromise(
-        transactionId: (row['TransactionID'] as num).toInt(),
-        promiseDate: DateFormat('yyyy-MM-dd').format(date),
-        amount: amount,
-        notes: notes,
-      );
-      if (!mounted) return;
-      _showMsg('تم تسجيل وعد الدفع');
-      await _loadPromises();
-    } on ApiException catch (e) {
-      if (mounted) _showMsg(e.message);
-    } catch (_) {
-      if (mounted) _showMsg('تعذر تسجيل وعد الدفع');
-    }
-  }
-
-  Widget _promisesBody() {
-    if (_promisesLoading) return const AppLoading();
-    if (_promisesError != null) {
-      return AppEmpty(
-        icon: Icons.error_outline_rounded,
-        message: _promisesError!,
-        hint: 'اضغط إعادة المحاولة',
-        onRefresh: _loadPromises,
-        refreshLabel: 'إعادة المحاولة',
-      );
-    }
-    if (_promiseItems.isEmpty) {
-      return const AppEmpty(
-        icon: Icons.event_available_rounded,
-        message: 'لا توجد وعود دفع',
-        hint: 'سجّل وعدًا من تبويب التحصيلات المستحقة',
-      );
-    }
-    return Column(
-      children: [
-        if (_promiseOverdue > 0 || _promiseDueToday > 0)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Wrap(
-              spacing: 8,
-              children: [
-                if (_promiseOverdue > 0)
-                  StatusBadge(
-                    label: 'وعود متأخرة: $_promiseOverdue',
-                    color: AppColors.error,
-                    small: true,
-                  ),
-                if (_promiseDueToday > 0)
-                  StatusBadge(
-                    label: 'تستحق اليوم: $_promiseDueToday',
-                    color: AppColors.goldDark,
-                    small: true,
-                  ),
-              ],
-            ),
-          ),
-        for (final raw in _promiseItems) ...[
-          _promiseCard(Map<String, dynamic>.from(raw as Map)),
-          const SizedBox(height: 10),
-        ],
-      ],
-    );
-  }
-
-  Widget _promiseCard(Map<String, dynamic> row) {
-    final status = '${row['Status'] ?? 'Pending'}';
-    final overdue = row['IsOverdue'] == true;
-    final dueToday = row['IsDueToday'] == true;
-    final statusLabel = status == 'Fulfilled'
-        ? 'تم الوفاء'
-        : status == 'Cancelled'
-        ? 'ملغي'
-        : overdue
-        ? 'متأخر'
-        : dueToday
-        ? 'يستحق اليوم'
-        : 'قائم';
-    final statusColor = status == 'Fulfilled'
-        ? AppColors.success
-        : status == 'Cancelled'
-        ? AppColors.textSecondary(_isDark)
-        : overdue
-        ? AppColors.error
-        : AppColors.goldDark;
-    return AppCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${row['PartyName'] ?? '—'}',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              StatusBadge(label: statusLabel, color: statusColor, small: true),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 16,
-            runSpacing: 2,
-            children: [
-              _infoCell('الفاتورة', '${row['ReferenceNumber'] ?? '—'}'),
-              _infoCell('تاريخ الوعد', _arabicDate(row['PromiseDate'])),
-              _infoCell('مبلغ الوعد', '${_money(row['Amount'])} ج'),
-              _infoCell('متبقي الفاتورة', '${_money(row['Remaining'])} ج'),
-              _infoCell('سجّله', '${row['CreatedBy'] ?? '—'}'),
-              if ('${row['Notes'] ?? ''}'.trim().isNotEmpty)
-                _infoCell('ملاحظات', '${row['Notes']}'),
-            ],
-          ),
-          if (status == 'Pending') ...[
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _canCreate
-                        ? () => _openAddFormFor(row)
-                        : null,
-                    icon: const Icon(Icons.payments_rounded, size: 18),
-                    label: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('تسجيل الدفعة'),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _setPromiseStatus(row, 'Fulfilled'),
-                    icon: const Icon(Icons.check_rounded, size: 18),
-                    label: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('تم الوفاء'),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _setPromiseStatus(row, 'Cancelled'),
-                    icon: const Icon(Icons.close_rounded, size: 18),
-                    label: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('إلغاء الوعد'),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Future<void> _setPromiseStatus(
-    Map<String, dynamic> row,
-    String status,
-  ) async {
-    try {
-      await _service.updatePromise(
-        (row['PromiseID'] as num).toInt(),
-        status: status,
-      );
-      if (!mounted) return;
-      _showMsg(status == 'Fulfilled' ? 'تم تسجيل الوفاء بالوعد' : 'تم إلغاء الوعد');
-      await _loadPromises();
-    } on ApiException catch (e) {
-      if (mounted) _showMsg(e.message);
-    } catch (_) {
-      if (mounted) _showMsg('تعذر تحديث وعد الدفع');
-    }
   }
 
   Future<void> _sharePartyStatement(int partyId) async {
