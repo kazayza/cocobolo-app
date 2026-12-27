@@ -9,6 +9,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/network/api_client.dart';
 import '../services/app_colors.dart';
@@ -102,6 +103,17 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
   bool _loading = true;
   String? _error;
   String? _statsError;
+
+  String _view = 'payments'; // payments | due | promises
+  List<dynamic> _dueItems = [];
+  List<dynamic> _promiseItems = [];
+  int _dueOverdue = 0;
+  int _promiseOverdue = 0;
+  int _promiseDueToday = 0;
+  bool _dueLoading = false;
+  bool _promisesLoading = false;
+  String? _dueError;
+  String? _promisesError;
 
   String? _method;
   int? _cashBoxId;
@@ -319,19 +331,29 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                   ],
                   const SizedBox(height: 14),
                   _typeTabs(),
+                  const SizedBox(height: 12),
+                  _viewTabs(),
                   if (_transactionId != null) ...[
                     const SizedBox(height: 12),
                     _invoiceFilterBanner(),
                   ],
-                  const SizedBox(height: 12),
-                  _filtersCard(),
-                  if (_partySummary != null) ...[
+                  if (_view == 'payments') ...[
                     const SizedBox(height: 12),
-                    _partySummaryCard(),
+                    _filtersCard(),
+                    if (_partySummary != null) ...[
+                      const SizedBox(height: 12),
+                      _partySummaryCard(),
+                    ],
+                    const SizedBox(height: 12),
+                    _listBody(),
+                    if (_totalCount > _pageSize) _pager(),
+                  ] else if (_view == 'due') ...[
+                    const SizedBox(height: 12),
+                    _dueBody(),
+                  ] else ...[
+                    const SizedBox(height: 12),
+                    _promisesBody(),
                   ],
-                  const SizedBox(height: 12),
-                  _listBody(),
-                  if (_totalCount > _pageSize) _pager(),
                 ],
               ),
             ),
@@ -461,6 +483,8 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
           });
           _loadBoxes();
           _load();
+          if (_view == 'due') _loadDue();
+          if (_view == 'promises') _loadPromises();
         },
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -565,8 +589,8 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
             controller: _searchCtrl,
             decoration: _fieldDeco(
               _isPurchase
-                  ? 'بحث برقم الفاتورة أو المورد أو هاتفه أو العميل المرتبط'
-                  : 'بحث برقم الفاتورة أو العميل أو هاتفه',
+                  ? 'بحث برقم السند أو الفاتورة أو المورد أو هاتفه أو العميل المرتبط'
+                  : 'بحث برقم السند أو الفاتورة أو العميل أو هاتفه',
               icon: Icons.search_rounded,
             ),
             onChanged: (_) {
@@ -714,6 +738,23 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
               ),
             ],
           ),
+          Builder(
+            builder: (_) {
+              final first = invoices.isNotEmpty
+                  ? Map<String, dynamic>.from(invoices.first as Map)
+                  : null;
+              final partyId = (first?['PartyID'] as num?)?.toInt();
+              if (partyId == null) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: OutlinedButton.icon(
+                  onPressed: () => _sharePartyStatement(partyId),
+                  icon: const Icon(Icons.picture_as_pdf_rounded),
+                  label: const Text('كشف حساب الطرف PDF'),
+                ),
+              );
+            },
+          ),
           if (s['invoicesTruncated'] == true) ...[
             const SizedBox(height: 8),
             const Text(
@@ -747,6 +788,643 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
       ),
     );
   }
+
+  Widget _viewTabs() {
+    Widget tab(String view, String label, IconData icon, int badge) {
+      final selected = _view == view;
+      return Expanded(
+        child: Material(
+          color: selected ? AppColors.gold : AppColors.surface(_isDark),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            onTap: () {
+              if (_view == view) return;
+              setState(() => _view = view);
+              if (view == 'due') _loadDue();
+              if (view == 'promises') _loadPromises();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 18, color: selected ? AppColors.navy : null),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        badge > 0 ? '$label ($badge)' : label,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: selected ? AppColors.navy : null,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        tab('payments', 'المدفوعات', Icons.payments_rounded, 0),
+        const SizedBox(width: 8),
+        tab('due', 'تحصيلات مستحقة', Icons.schedule_rounded, _dueOverdue),
+        const SizedBox(width: 8),
+        tab(
+          'promises',
+          'وعود الدفع',
+          Icons.event_available_rounded,
+          _promiseOverdue + _promiseDueToday,
+        ),
+      ],
+    );
+  }
+
+  Future<void> _loadDue() async {
+    setState(() {
+      _dueLoading = true;
+      _dueError = null;
+    });
+    try {
+      final data = await _service.getDueCollections(
+        type: _type,
+        search: _searchCtrl.text,
+      );
+      if (!mounted) return;
+      setState(() {
+        _dueItems = (data['items'] as List?) ?? [];
+        _dueOverdue = (data['overdueCount'] as num?)?.toInt() ?? 0;
+        _dueLoading = false;
+      });
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _dueError = e.message;
+          _dueLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _dueError = 'فشل الاتصال بالخادم';
+          _dueLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _loadPromises() async {
+    setState(() {
+      _promisesLoading = true;
+      _promisesError = null;
+    });
+    try {
+      final data = await _service.getPromises(type: _type);
+      if (!mounted) return;
+      setState(() {
+        _promiseItems = (data['items'] as List?) ?? [];
+        _promiseOverdue = (data['overdueCount'] as num?)?.toInt() ?? 0;
+        _promiseDueToday = (data['dueTodayCount'] as num?)?.toInt() ?? 0;
+        _promisesLoading = false;
+      });
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _promisesError = e.message;
+          _promisesLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _promisesError = 'فشل الاتصال بالخادم';
+          _promisesLoading = false;
+        });
+      }
+    }
+  }
+
+  String _waDigits(String phone) {
+    var digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.startsWith('00')) digits = digits.substring(2);
+    if (digits.startsWith('0')) digits = '20${digits.substring(1)}';
+    return digits;
+  }
+
+  Future<void> _whatsAppReminder(Map<String, dynamic> row) async {
+    final phone = '${row['PartyPhone'] ?? ''}'.trim().isNotEmpty
+        ? '${row['PartyPhone']}'
+        : '${row['PartyPhone2'] ?? ''}';
+    final digits = _waDigits(phone);
+    if (digits.length < 10) {
+      _showMsg('لا يوجد رقم هاتف صالح للطرف');
+      return;
+    }
+    final message = _isPurchase
+        ? 'مرحبًا ${row['PartyName'] ?? ''}، بخصوص فاتورة ${row['ReferenceNumber'] ?? ''} المتبقي علينا ${_money(row['Remaining'])} ج، وهنرتب السداد قريبًا إن شاء الله.'
+        : 'مرحبًا ${row['PartyName'] ?? ''}، تذكير بالمبلغ المتبقي على فاتورة ${row['ReferenceNumber'] ?? ''}: ${_money(row['Remaining'])} ج. شكرًا لتعاونكم.';
+    final uri = Uri.parse(
+      'https://wa.me/$digits?text=${Uri.encodeComponent(message)}',
+    );
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) _showMsg('تعذر فتح واتساب');
+  }
+
+  Widget _dueBody() {
+    if (_dueLoading) return const AppLoading();
+    if (_dueError != null) {
+      return AppEmpty(
+        icon: Icons.error_outline_rounded,
+        message: _dueError!,
+        hint: 'اضغط إعادة المحاولة',
+        onRefresh: _loadDue,
+        refreshLabel: 'إعادة المحاولة',
+      );
+    }
+    if (_dueItems.isEmpty) {
+      return const AppEmpty(
+        icon: Icons.task_alt_rounded,
+        message: 'لا توجد تحصيلات مستحقة',
+        hint: 'كل فواتير هذا النوع مسددة',
+      );
+    }
+    return Column(
+      children: [
+        for (final raw in _dueItems) ...[
+          _dueCard(Map<String, dynamic>.from(raw as Map)),
+          const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+
+  Widget _dueCard(Map<String, dynamic> row) {
+    final overdue = row['IsOverdue'] == true;
+    final days = (row['DaysToDue'] as num?)?.toInt();
+    return AppCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${row['PartyName'] ?? '—'}',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              StatusBadge(
+                label: overdue
+                    ? 'متأخرة ${days == null ? '' : '${-days} يوم'}'
+                    : (days == null
+                          ? 'بلا موعد استحقاق'
+                          : days == 0
+                          ? 'تستحق اليوم'
+                          : 'بعد $days يوم'),
+                color: overdue ? AppColors.error : AppColors.goldDark,
+                small: true,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 16,
+            runSpacing: 2,
+            children: [
+              _infoCell('الفاتورة', '${row['ReferenceNumber'] ?? '—'}'),
+              _infoCell('تاريخ الفاتورة', _arabicDate(row['TransactionDate'])),
+              _infoCell('الاستحقاق', _arabicDate(row['DueDate'])),
+              _infoCell('الإجمالي', '${_money(row['GrandTotal'])} ج'),
+              _infoCell('المدفوع', '${_money(row['PaidAmount'])} ج'),
+              _infoCell('المتبقي', '${_money(row['Remaining'])} ج'),
+              if ('${row['PartyPhone'] ?? ''}'.isNotEmpty)
+                _infoCell(
+                  'الهاتف',
+                  '',
+                  child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text(
+                      '${row['PartyPhone']}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () => _whatsAppReminder(row),
+                  icon: const Icon(Icons.chat_rounded, size: 18),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('تذكير واتساب'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _canCreate
+                      ? () => _openAddFormFor(row)
+                      : null,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('تسجيل دفعة'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _canCreate ? () => _addPromise(row) : null,
+                  icon: const Icon(Icons.event_available_rounded, size: 18),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('وعد دفع'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openAddFormFor(Map<String, dynamic> row) async {
+    final paymentId = await Navigator.of(context).push<int>(
+      MaterialPageRoute(
+        builder: (_) => PaymentFormScreen(
+          username: widget.username,
+          type: _type,
+          preselectedTransactionId: (row['TransactionID'] as num?)?.toInt(),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await _load();
+    await _loadDue();
+    if (paymentId != null && mounted) await _showReceiptById(paymentId);
+  }
+
+  Future<void> _addPromise(Map<String, dynamic> row) async {
+    final amountCtrl = TextEditingController(
+      text: _numOf(row['Remaining']).toStringAsFixed(2),
+    );
+    final notesCtrl = TextEditingController();
+    var date = DateTime.now().add(const Duration(days: 7));
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('وعد دفع جديد'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'فاتورة ${row['ReferenceNumber'] ?? ''} — ${row['PartyName'] ?? ''} — المتبقي ${_money(row['Remaining'])} ج',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: amountCtrl,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'مبلغ الوعد *',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.calendar_month_rounded),
+                title: Text(_arabicDate(date.toIso8601String())),
+                trailing: const Icon(Icons.edit_calendar_rounded),
+                onTap: () async {
+                  final picked = await showDatePicker(
+                    context: ctx,
+                    initialDate: date,
+                    firstDate: DateTime.now(),
+                    lastDate: DateTime.now().add(const Duration(days: 730)),
+                  );
+                  if (picked != null) setDialogState(() => date = picked);
+                },
+              ),
+              TextField(
+                controller: notesCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'ملاحظات',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('تراجع'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حفظ الوعد'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final amount = double.tryParse(amountCtrl.text.trim()) ?? 0;
+    final notes = notesCtrl.text.trim();
+    amountCtrl.dispose();
+    notesCtrl.dispose();
+    if (confirmed != true || !mounted) return;
+    try {
+      await _service.createPromise(
+        transactionId: (row['TransactionID'] as num).toInt(),
+        promiseDate: DateFormat('yyyy-MM-dd').format(date),
+        amount: amount,
+        notes: notes,
+      );
+      if (!mounted) return;
+      _showMsg('تم تسجيل وعد الدفع');
+      await _loadPromises();
+    } on ApiException catch (e) {
+      if (mounted) _showMsg(e.message);
+    } catch (_) {
+      if (mounted) _showMsg('تعذر تسجيل وعد الدفع');
+    }
+  }
+
+  Widget _promisesBody() {
+    if (_promisesLoading) return const AppLoading();
+    if (_promisesError != null) {
+      return AppEmpty(
+        icon: Icons.error_outline_rounded,
+        message: _promisesError!,
+        hint: 'اضغط إعادة المحاولة',
+        onRefresh: _loadPromises,
+        refreshLabel: 'إعادة المحاولة',
+      );
+    }
+    if (_promiseItems.isEmpty) {
+      return const AppEmpty(
+        icon: Icons.event_available_rounded,
+        message: 'لا توجد وعود دفع',
+        hint: 'سجّل وعدًا من تبويب التحصيلات المستحقة',
+      );
+    }
+    return Column(
+      children: [
+        if (_promiseOverdue > 0 || _promiseDueToday > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                if (_promiseOverdue > 0)
+                  StatusBadge(
+                    label: 'وعود متأخرة: $_promiseOverdue',
+                    color: AppColors.error,
+                    small: true,
+                  ),
+                if (_promiseDueToday > 0)
+                  StatusBadge(
+                    label: 'تستحق اليوم: $_promiseDueToday',
+                    color: AppColors.goldDark,
+                    small: true,
+                  ),
+              ],
+            ),
+          ),
+        for (final raw in _promiseItems) ...[
+          _promiseCard(Map<String, dynamic>.from(raw as Map)),
+          const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+
+  Widget _promiseCard(Map<String, dynamic> row) {
+    final status = '${row['Status'] ?? 'Pending'}';
+    final overdue = row['IsOverdue'] == true;
+    final dueToday = row['IsDueToday'] == true;
+    final statusLabel = status == 'Fulfilled'
+        ? 'تم الوفاء'
+        : status == 'Cancelled'
+        ? 'ملغي'
+        : overdue
+        ? 'متأخر'
+        : dueToday
+        ? 'يستحق اليوم'
+        : 'قائم';
+    final statusColor = status == 'Fulfilled'
+        ? AppColors.success
+        : status == 'Cancelled'
+        ? AppColors.textSecondary(_isDark)
+        : overdue
+        ? AppColors.error
+        : AppColors.goldDark;
+    return AppCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${row['PartyName'] ?? '—'}',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              StatusBadge(label: statusLabel, color: statusColor, small: true),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 16,
+            runSpacing: 2,
+            children: [
+              _infoCell('الفاتورة', '${row['ReferenceNumber'] ?? '—'}'),
+              _infoCell('تاريخ الوعد', _arabicDate(row['PromiseDate'])),
+              _infoCell('مبلغ الوعد', '${_money(row['Amount'])} ج'),
+              _infoCell('متبقي الفاتورة', '${_money(row['Remaining'])} ج'),
+              _infoCell('سجّله', '${row['CreatedBy'] ?? '—'}'),
+              if ('${row['Notes'] ?? ''}'.trim().isNotEmpty)
+                _infoCell('ملاحظات', '${row['Notes']}'),
+            ],
+          ),
+          if (status == 'Pending') ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _canCreate
+                        ? () => _openAddFormFor(row)
+                        : null,
+                    icon: const Icon(Icons.payments_rounded, size: 18),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('تسجيل الدفعة'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _setPromiseStatus(row, 'Fulfilled'),
+                    icon: const Icon(Icons.check_rounded, size: 18),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('تم الوفاء'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _setPromiseStatus(row, 'Cancelled'),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('إلغاء الوعد'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _setPromiseStatus(
+    Map<String, dynamic> row,
+    String status,
+  ) async {
+    try {
+      await _service.updatePromise(
+        (row['PromiseID'] as num).toInt(),
+        status: status,
+      );
+      if (!mounted) return;
+      _showMsg(status == 'Fulfilled' ? 'تم تسجيل الوفاء بالوعد' : 'تم إلغاء الوعد');
+      await _loadPromises();
+    } on ApiException catch (e) {
+      if (mounted) _showMsg(e.message);
+    } catch (_) {
+      if (mounted) _showMsg('تعذر تحديث وعد الدفع');
+    }
+  }
+
+  Future<void> _sharePartyStatement(int partyId) async {
+    try {
+      final data = await _service.getPartyStatement(
+        partyId: partyId,
+        type: _type,
+      );
+      final party = Map<String, dynamic>.from(data['party'] as Map);
+      final totals = Map<String, dynamic>.from(data['totals'] as Map);
+      final invoices = (data['invoices'] as List?) ?? [];
+      final payments = (data['payments'] as List?) ?? [];
+      final regular = await PdfGoogleFonts.tajawalRegular();
+      final bold = await PdfGoogleFonts.tajawalBold();
+      final document = pw.Document();
+      pw.Widget line(String label, String value) => pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 5),
+        child: pw.Row(
+          children: [
+            pw.SizedBox(
+              width: 130,
+              child: pw.Text(
+                label,
+                style: pw.TextStyle(font: regular, fontSize: 11),
+              ),
+            ),
+            pw.Expanded(
+              child: pw.Text(
+                value,
+                style: pw.TextStyle(font: bold, fontSize: 11),
+              ),
+            ),
+          ],
+        ),
+      );
+      document.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(28),
+          textDirection: pw.TextDirection.rtl,
+          theme: pw.ThemeData.withFont(base: regular, bold: bold),
+          build: (_) => [
+            pw.Text(
+              'كشف حساب ${party['PartyName'] ?? ''}',
+              style: pw.TextStyle(font: bold, fontSize: 16),
+            ),
+            pw.SizedBox(height: 6),
+            if ('${party['Phone'] ?? ''}'.isNotEmpty)
+              line('الهاتف', '${party['Phone']}'),
+            if ('${party['City'] ?? ''}'.isNotEmpty)
+              line('المدينة', '${party['City']}'),
+            line('عدد الفواتير', '${totals['invoiceCount'] ?? 0}'),
+            line('الإجمالي', '${_money(totals['grandTotal'])} ج'),
+            line('المدفوع', '${_money(totals['paidAmount'])} ج'),
+            line('المتبقي', '${_money(totals['remaining'])} ج'),
+            pw.SizedBox(height: 12),
+            pw.Text('الفواتير', style: pw.TextStyle(font: bold, fontSize: 13)),
+            pw.SizedBox(height: 6),
+            for (final raw in invoices)
+              line(
+                '${(raw as Map)['ReferenceNumber'] ?? '—'}',
+                '${_arabicDate((raw as Map)['TransactionDate'])} — إجمالي ${_money((raw as Map)['GrandTotal'])} ج — مدفوع ${_money((raw as Map)['PaidAmount'])} ج — متبقي ${_money((raw as Map)['Remaining'])} ج',
+              ),
+            pw.SizedBox(height: 12),
+            pw.Text('الدفعات', style: pw.TextStyle(font: bold, fontSize: 13)),
+            pw.SizedBox(height: 6),
+            for (final raw in payments)
+              line(
+                '${(raw as Map)['ReceiptNumber'] ?? '—'}',
+                '${_arabicDate((raw as Map)['PaymentDate'])} — ${_money((raw as Map)['Amount'])} ج — ${(raw as Map)['PaymentMethodAr'] ?? ''} — فاتورة ${(raw as Map)['ReferenceNumber'] ?? ''}',
+              ),
+          ],
+        ),
+      );
+      final bytes = await document.save();
+      final directory = await getApplicationDocumentsDirectory();
+      final file = File('${directory.path}/party_statement_$partyId.pdf');
+      await file.writeAsBytes(bytes, flush: true);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path, mimeType: 'application/pdf')],
+          subject: 'كشف حساب ${party['PartyName'] ?? ''}',
+          text: 'كشف حساب ${party['PartyName'] ?? ''}',
+        ),
+      );
+    } on ApiException catch (e) {
+      if (mounted) _showMsg(e.message);
+    } catch (_) {
+      if (mounted) _showMsg('تعذر إنشاء كشف حساب الطرف');
+    }
+  }
+
 
   Widget _pager() {
     final pages = (_totalCount / _pageSize).ceil();
