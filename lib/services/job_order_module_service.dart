@@ -54,6 +54,10 @@ class JobOrderModuleService {
     final res = await _api.get(
       '$_base/execution-orders/invoice/$invoiceId',
       forceRefresh: true,
+      // التفاصيل تجمّع الناس والبنود والصور والعينة؛ المهلة
+      // العامة 15 ثانية كانت تسقطها فتظهر خطأً بلا بيانات،
+      // كقائمة أوامر التنفيذ نفسها.
+      timeout: const Duration(seconds: 45),
     );
     return _map(_api.decode(res), 'أمر التنفيذ');
   }
