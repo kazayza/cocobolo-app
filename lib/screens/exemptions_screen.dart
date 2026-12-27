@@ -23,10 +23,14 @@ class ExemptionsScreen extends StatefulWidget {
   final int userId;
   final String username;
 
+  /// طلب مقصود من إشعار إذن إجازة: يُميّز في القائمة.
+  final int? initialExemptionId;
+
   const ExemptionsScreen({
     super.key,
     required this.userId,
     required this.username,
+    this.initialExemptionId,
   });
 
   @override
@@ -85,8 +89,18 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
       ]);
       if (!mounted) return;
       final all = results[1];
+      final rows = List<dynamic>.from(results[0]);
+      // طلب الإشعار أولًا حتى يراه المدير فور الفتح
+      final targetId = widget.initialExemptionId;
+      if (targetId != null && targetId > 0) {
+        rows.sort((a, b) {
+          final aHit = (a as Map)['ExemptionID'] == targetId ? 0 : 1;
+          final bHit = (b as Map)['ExemptionID'] == targetId ? 0 : 1;
+          return aHit - bHit;
+        });
+      }
       setState(() {
-        _rows = results[0];
+        _rows = rows;
         _counts = {
           'all': all.length,
           'pending': all.where((r) => exemptionStatusKey(r as Map) == 'pending').length,
@@ -436,6 +450,8 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
     final hours = row['Hours'];
     final isDeducted = row['IsDeducted'] != false && row['IsDeducted'] != 0;
     final canDecide = statusKey == 'pending' && _canApprove;
+    final isTarget = widget.initialExemptionId != null &&
+        row['ExemptionID'] == widget.initialExemptionId;
 
     return AppCard(
       padding: const EdgeInsets.all(14),
@@ -467,6 +483,15 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
                   ],
                 ),
               ),
+              if (isTarget) ...[
+                const StatusBadge(
+                  label: 'طلب الإشعار',
+                  color: AppColors.gold,
+                  icon: Icons.notifications_active_rounded,
+                  small: true,
+                ),
+                const SizedBox(width: 6),
+              ],
               StatusBadge(
                 label: exemptionStatusLabel(statusKey),
                 color: exemptionStatusColor(statusKey, _isDark),

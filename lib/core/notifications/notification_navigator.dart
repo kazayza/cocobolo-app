@@ -27,6 +27,7 @@ import '../../screens/materials/material_requests_screen.dart';
 import '../../screens/materials/materials_dashboard_screen.dart';
 import '../../screens/add_expense_screen.dart';
 import '../../screens/attendance_screen.dart';
+import '../../screens/exemptions_screen.dart';
 import '../../screens/cashbox/cashbox_dashboard_screen.dart';
 import '../../screens/cashbox_manual_screen.dart';
 import '../../screens/cashbox_transactions_screen.dart';
@@ -396,6 +397,14 @@ class NotificationNavigator {
         );
       case MobileNotifTarget.attendance:
         return AttendanceScreen(userId: userId, username: username);
+      case MobileNotifTarget.exemptions:
+        // شاشة الاستثناءات نفسها: المدير يعتمد ويرفض، والموظف
+        // يرى طلباته بنطاق الخادم، والطلب المقصود مميّز.
+        return ExemptionsScreen(
+          userId: userId,
+          username: username,
+          initialExemptionId: d.relatedId,
+        );
       case MobileNotifTarget.tasks:
         return FollowUpsScreen(userId: userId, username: username);
       case MobileNotifTarget.pipeline:

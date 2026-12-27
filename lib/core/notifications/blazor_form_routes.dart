@@ -102,6 +102,7 @@ class BlazorFormNames {
   static const frmPayrollPayment = 'frm_PayrollPayment';
   static const frmPayroll = 'frm_Payroll';
   static const frmPayments = 'frm_Payments';
+  static const frmDailyExemptions = 'frmDailyExemptions';
 
   // ── Mobile-era aliases (accept for backward compatibility) ──
   static const aliasLeadDetail = 'lead_detail_screen';
@@ -146,6 +147,7 @@ enum MobileNotifTarget {
   offPayroll,
   hrDashboard,
   attendance,
+  exemptions,
   tasks,
   pipeline,
   clients,
@@ -761,6 +763,16 @@ class BlazorNotificationRouter {
       );
     }
 
+    // طلبات إذن الإجازة (الاستثناءات اليومية): من الويب أو الفلاتر
+    if (table == 'dailyexemptions' || table == 'exemptions') {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.exemptions,
+        relatedId: id,
+        relatedTable: relatedTable,
+        rawFormName: formName,
+      );
+    }
+
     if (table == 'attendance' || table == 'employeeshifts') {
       return NotifRouteDecision(
         target: MobileNotifTarget.attendance,
@@ -1025,6 +1037,21 @@ class BlazorNotificationRouter {
     ])) {
       return NotifRouteDecision(
         target: MobileNotifTarget.additionalCharges,
+        relatedId: id,
+        relatedTable: relatedTable,
+        rawFormName: formName,
+      );
+    }
+
+    // طلبات إذن الإجازة: نموذج الويب والفلاتر واحد
+    if (_match(formLower, [
+      BlazorFormNames.frmDailyExemptions,
+      'dailyexemptions',
+      'exemptions',
+      'my-exemptions',
+    ])) {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.exemptions,
         relatedId: id,
         relatedTable: relatedTable,
         rawFormName: formName,
