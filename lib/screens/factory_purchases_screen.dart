@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:excel/excel.dart' as excel;
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -213,20 +212,20 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('تأكيد استلام توريد المصنع',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+            style: TextStyle(fontWeight: FontWeight.w800)),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(
             'سيتم إدخال ${_int(row['ItemsCount'])} صنف إلى مخزن ${row['WarehouseName'] ?? ''} وإغلاق أمر التوريد.',
-            style: GoogleFonts.cairo(height: 1.5),
+            style: TextStyle(height: 1.5),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: notes,
             maxLines: 3,
-            style: GoogleFonts.cairo(),
+            style: TextStyle(),
             decoration: InputDecoration(
               labelText: 'ملاحظات الاستلام',
-              labelStyle: GoogleFonts.cairo(),
+              labelStyle: TextStyle(),
               border:
                   OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
             ),
@@ -235,12 +234,12 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text('إلغاء', style: GoogleFonts.cairo()),
+            child: Text('إلغاء', style: TextStyle()),
           ),
           FilledButton.icon(
             onPressed: () => Navigator.pop(dialogContext, true),
             icon: const Icon(Icons.inventory_rounded),
-            label: Text('تأكيد الاستلام', style: GoogleFonts.cairo()),
+            label: Text('تأكيد الاستلام', style: TextStyle()),
           ),
         ],
       ),
@@ -259,22 +258,22 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('إلغاء فاتورة شراء المصنع',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+            style: TextStyle(fontWeight: FontWeight.w800)),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(
             row['IsDelivered'] == true
                 ? 'الفاتورة مستلمة. سيتم عكس المخزون فقط إذا كان الرصيد الحالي يسمح بذلك.'
                 : 'سيتم إغلاق الفاتورة وأمر التوريد.',
-            style: GoogleFonts.cairo(height: 1.5),
+            style: TextStyle(height: 1.5),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: reason,
             maxLines: 3,
-            style: GoogleFonts.cairo(),
+            style: TextStyle(),
             decoration: InputDecoration(
               labelText: 'سبب الإلغاء *',
-              labelStyle: GoogleFonts.cairo(),
+              labelStyle: TextStyle(),
               border:
                   OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
             ),
@@ -283,7 +282,7 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text('رجوع', style: GoogleFonts.cairo()),
+            child: Text('رجوع', style: TextStyle()),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.error),
@@ -291,7 +290,7 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
               if (reason.text.trim().isEmpty) return;
               Navigator.pop(dialogContext, true);
             },
-            child: Text('إلغاء الفاتورة', style: GoogleFonts.cairo()),
+            child: Text('إلغاء الفاتورة', style: TextStyle()),
           ),
         ],
       ),
@@ -393,7 +392,7 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
         title: Text('فواتير شراء المصنع',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+            style: TextStyle(fontWeight: FontWeight.w800)),
         actions: [
           IconButton(
             onPressed: _exporting ? null : _export,
@@ -413,7 +412,7 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
               foregroundColor: AppColors.navy,
               icon: const Icon(Icons.add_rounded),
               label: Text('فاتورة شراء',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+                  style: TextStyle(fontWeight: FontWeight.w800)),
             )
           : null,
       body: Stack(children: [
@@ -456,7 +455,7 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
                                         strokeWidth: 2))
                                 : const Icon(Icons.expand_more_rounded),
                             label: Text('تحميل المزيد',
-                                style: GoogleFonts.cairo()),
+                                style: TextStyle()),
                           ),
                         );
                       }
@@ -507,13 +506,13 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('التوريد والتصنيع للمخزون',
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                       color: Colors.white,
                       fontSize: 17,
                       fontWeight: FontWeight.w900)),
               Text('فاتورة المصنع، أمر التوريد، الاستلام، والمخزون',
                   style:
-                      GoogleFonts.cairo(color: Colors.white60, fontSize: 10.5)),
+                      TextStyle(color: Colors.white60, fontSize: 11.5)),
             ]),
           ),
         ]),
@@ -567,7 +566,7 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
       },
       borderRadius: BorderRadius.circular(13),
       child: Container(
-        width: 112,
+        width: 126,
         margin: const EdgeInsetsDirectional.only(end: 8),
         padding: const EdgeInsets.all(9),
         decoration: BoxDecoration(
@@ -582,9 +581,8 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
           AmountText(
               value: '${_int(value)}', color: Colors.white, size: 14),
           Text(label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.cairo(color: Colors.white60, fontSize: 8.5)),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70, fontSize: 11)),
         ]),
       ),
     );
@@ -595,7 +593,7 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
           AmountText(
               value: _money(value), color: Colors.white, size: 11),
           Text(label,
-              style: GoogleFonts.cairo(color: Colors.white54, fontSize: 8.5)),
+              style: TextStyle(color: Colors.white54, fontSize: 11)),
         ]),
       );
 
@@ -610,10 +608,10 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
         TextField(
           controller: _searchController,
           onChanged: _searchChanged,
-          style: GoogleFonts.cairo(),
+          style: TextStyle(),
           decoration: InputDecoration(
             hintText: 'رقم الفاتورة، العميل المرتبط، المخزن',
-            hintStyle: GoogleFonts.cairo(fontSize: 11),
+            hintStyle: TextStyle(fontSize: 11),
             prefixIcon: const Icon(Icons.search_rounded),
             filled: true,
             fillColor: AppColors.inputFill(_isDark),
@@ -629,18 +627,18 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
               initialValue: _status,
               decoration: InputDecoration(
                 labelText: 'الحالة المالية',
-                labelStyle: GoogleFonts.cairo(fontSize: 10),
+                labelStyle: TextStyle(fontSize: 11),
                 border:
                     OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
               items: <DropdownMenuItem<String?>>[
                 DropdownMenuItem<String?>(
                     value: null,
-                    child: Text('كل الحالات', style: GoogleFonts.cairo())),
+                    child: Text('كل الحالات', style: TextStyle())),
                 ..._statusNames.entries
                     .map((entry) => DropdownMenuItem<String?>(
                           value: entry.key,
-                          child: Text(entry.value, style: GoogleFonts.cairo()),
+                          child: Text(entry.value, style: TextStyle()),
                         )),
               ],
               onChanged: (value) {
@@ -670,7 +668,7 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
               },
               icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
               label:
-                  Text('مسح الفلاتر', style: GoogleFonts.cairo(fontSize: 10)),
+                  Text('مسح الفلاتر', style: TextStyle(fontSize: 11)),
             ),
           ),
         ]),
@@ -684,8 +682,8 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
         style: OutlinedButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
         ),
-        child: Text(date == null ? label : DateFormat('MM/dd').format(date),
-            style: GoogleFonts.cairo(fontSize: 9.5)),
+        child: Text(date == null ? label : DateFormat('d MMMM', 'ar').format(date),
+            style: TextStyle(fontSize: 11.5)),
       );
 
   Widget _purchaseCard(Map<String, dynamic> row) {
@@ -723,7 +721,7 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${row['ReferenceNumber'] ?? '#${row['TransactionID']}'}',
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                       color: AppColors.text(_isDark),
                       fontSize: 13.5,
                       fontWeight: FontWeight.w900)),
@@ -731,8 +729,8 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
                 row['LinkedCustomerName'] == null
                     ? '${row['SupplierName'] ?? 'المصنع'}'
                     : '${row['SupplierName'] ?? 'المصنع'} — ${row['LinkedCustomerName']}',
-                style: GoogleFonts.cairo(
-                    color: AppColors.textSecondary(_isDark), fontSize: 9.5),
+                style: TextStyle(
+                    color: AppColors.textSecondary(_isDark), fontSize: 11.5),
               ),
             ]),
           ),
@@ -745,49 +743,73 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
             _badge(receiptStatus, receiptColor),
           ]),
         ]),
-        const SizedBox(height: 9),
-        Wrap(spacing: 7, runSpacing: 6, children: [
-          _chip(Icons.warehouse_rounded, '${row['WarehouseName'] ?? '—'}'),
-          _chip(Icons.inventory_2_outlined,
+        const SizedBox(height: 10),
+        _infoGrid([
+          ('المخزن المستلم', '${row['WarehouseName'] ?? '—'}'),
+          ('الأصناف والكمية',
               '${_int(row['ItemsCount'])} صنف — كمية ${_num(row['TotalQuantity']).toStringAsFixed(0)}'),
-          _chip(Icons.event_rounded, _date(row['DueDate'])),
-          _chip(Icons.payments_outlined, _statusName(invoiceStatus),
-              color: _invoiceStatusColor(invoiceStatus)),
+          ('تاريخ الفاتورة', _date(row['TransactionDate'])),
+          ('موعد الاستلام', _date(row['DueDate'])),
+          ('الحالة المالية', _statusName(invoiceStatus)),
           if (_int(row['AlternativeItemsCount']) > 0)
-            _chip(Icons.tune_rounded,
-                '${_int(row['AlternativeItemsCount'])} بديل'),
+            ('بدائل المصنع', '${_int(row['AlternativeItemsCount'])} بديل'),
+          if (_can('canSeeAmounts')) ...[
+            ('المدفوع', _money(row['PaidAmount'])),
+            ('المتبقي', _money(row['RemainingAmount'])),
+          ],
         ]),
-        const SizedBox(height: 9),
+        const SizedBox(height: 10),
         Row(children: [
-          IconButton(
-            onPressed: _can('canOpenInvoice') ? () => _openInvoice(row) : null,
-            icon: const Icon(Icons.receipt_long_rounded),
-            tooltip: 'تفاصيل الفاتورة',
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed:
+                  _can('canOpenInvoice') ? () => _openInvoice(row) : null,
+              icon: const Icon(Icons.receipt_long_rounded, size: 17),
+              label: const FittedBox(
+                  fit: BoxFit.scaleDown, child: Text('تفاصيل الفاتورة')),
+            ),
           ),
-          IconButton(
-            onPressed:
-                _can('canOpenJobOrder') ? () => _openJobOrder(row) : null,
-            icon: const Icon(Icons.factory_rounded),
-            tooltip: 'أمر التوريد',
+          const SizedBox(width: 7),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed:
+                  _can('canOpenJobOrder') ? () => _openJobOrder(row) : null,
+              icon: const Icon(Icons.factory_rounded, size: 17),
+              label: const FittedBox(
+                  fit: BoxFit.scaleDown, child: Text('أمر التوريد')),
+            ),
           ),
-          const Spacer(),
-          if (!received && _can('canReceive'))
-            FilledButton.icon(
-              onPressed: _busy ? null : () => _receive(row),
-              icon: const Icon(Icons.inventory_rounded, size: 17),
-              label: Text('استلام', style: GoogleFonts.cairo(fontSize: 10)),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.success,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(11)),
+          if (!received && _can('canReceive')) ...[
+            const SizedBox(width: 7),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _busy ? null : () => _receive(row),
+                icon: const Icon(Icons.inventory_rounded, size: 17),
+                label: const FittedBox(
+                    fit: BoxFit.scaleDown, child: Text('استلام')),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.gold,
+                  foregroundColor: AppColors.navy,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11)),
+                ),
               ),
             ),
-          if (_can('canCancel'))
-            IconButton(
-              onPressed: _busy ? null : () => _cancel(row),
-              icon: const Icon(Icons.cancel_outlined, color: AppColors.error),
-              tooltip: 'إلغاء الفاتورة',
+          ],
+          if (_can('canCancel')) ...[
+            const SizedBox(width: 7),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _busy ? null : () => _cancel(row),
+                icon: const Icon(Icons.cancel_outlined,
+                    color: AppColors.error, size: 17),
+                label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('إلغاء',
+                        style: TextStyle(color: AppColors.error))),
+              ),
             ),
+          ],
         ]),
       ]),
     );
@@ -796,20 +818,39 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
   Widget _badge(String text, Color color) =>
       StatusBadge(label: text, color: color, small: true);
 
-  Widget _chip(IconData icon, String text, {Color? color}) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-        decoration: BoxDecoration(
-          color: (color ?? AppColors.navy).withValues(alpha: 0.07),
-          borderRadius: BorderRadius.circular(9),
+  Widget _infoGrid(List<(String, String)> cells) {
+    final rows = <Widget>[];
+    for (var i = 0; i < cells.length; i += 2) {
+      rows.add(Padding(
+        padding: const EdgeInsets.only(bottom: 7),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: _infoCell(cells[i])),
+            const SizedBox(width: 10),
+            Expanded(
+                child: i + 1 < cells.length
+                    ? _infoCell(cells[i + 1])
+                    : const SizedBox()),
+          ],
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon,
-              size: 13, color: color ?? AppColors.textSecondary(_isDark)),
-          const SizedBox(width: 4),
-          Text(text,
-              style: GoogleFonts.cairo(
-                  color: AppColors.textSecondary(_isDark), fontSize: 9)),
-        ]),
+      ));
+    }
+    return Column(children: rows);
+  }
+
+  Widget _infoCell((String, String) cell) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(cell.$1,
+              style: TextStyle(
+                  color: AppColors.textSecondary(_isDark), fontSize: 11)),
+          Text(cell.$2,
+              style: TextStyle(
+                  color: AppColors.text(_isDark),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700)),
+        ],
       );
 
   Color _invoiceStatusColor(String status) => switch (status) {
@@ -822,7 +863,7 @@ class _FactoryPurchasesScreenState extends State<FactoryPurchasesScreen> {
 
   String _date(dynamic value) {
     final date = DateTime.tryParse('${value ?? ''}');
-    return date == null ? 'غير محدد' : DateFormat('yyyy/MM/dd').format(date);
+    return date == null ? 'غير محدد' : DateFormat('d MMMM yyyy', 'ar').format(date);
   }
 
   String _money(dynamic value) =>

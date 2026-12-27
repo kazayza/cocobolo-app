@@ -2,7 +2,6 @@ import 'dart:async';
 import '../widgets/app_snackbar.dart';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 import '../services/app_colors.dart';
@@ -341,7 +340,7 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
         title: Text('فاتورة شراء مصنع جديدة',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+            style: TextStyle(fontWeight: FontWeight.w800)),
         actions: [
           if (_saving)
             const Padding(
@@ -398,7 +397,7 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
                             ));
                           }),
                           icon: const Icon(Icons.add_rounded, size: 17),
-                          label: Text('إضافة', style: GoogleFonts.cairo()),
+                          label: Text('إضافة', style: TextStyle()),
                         ),
                         child: _chargesSection(),
                       ),
@@ -422,18 +421,45 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
                     top: BorderSide(color: AppColors.divider(_isDark)),
                   ),
                 ),
-                child: FilledButton.icon(
-                  onPressed: _saving ? null : _save,
-                  icon: const Icon(Icons.save_rounded),
-                  label: Text(
-                    _saving ? 'جاري الحفظ' : 'إنشاء الفاتورة وأمر التوريد',
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.w800),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('الإجمالي النهائي',
+                              style: TextStyle(
+                                  color: AppColors.textSecondary(_isDark),
+                                  fontSize: 11)),
+                          AmountText(
+                              value: _money(_grandTotal),
+                              color: AppColors.goldDark,
+                              size: 17),
+                        ]),
                   ),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(50),
-                    backgroundColor: AppColors.navy,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _saving ? null : _save,
+                      icon: const Icon(Icons.save_rounded),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _saving
+                              ? 'جاري الحفظ'
+                              : 'إنشاء الفاتورة وأمر التوريد',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                        backgroundColor: AppColors.gold,
+                        foregroundColor: AppColors.navy,
+                      ),
+                    ),
                   ),
-                ),
+                ]),
               ),
             ),
     );
@@ -450,7 +476,8 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: AppColors.gold.withValues(alpha: 0.35)),
         ),
-        child: Row(children: [
+        child: Column(children: [
+          Row(children: [
           Container(
             width: 48,
             height: 48,
@@ -466,16 +493,43 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('شراء منتجات المعرض من المصنع',
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                       color: Colors.white,
                       fontSize: 16,
                       fontWeight: FontWeight.w900)),
               Text(
                 'يُنشأ أمر توريد الآن، والمخزون يدخل فقط عند تأكيد الاستلام',
-                style: GoogleFonts.cairo(color: Colors.white60, fontSize: 9.5),
+                style: TextStyle(color: Colors.white70, fontSize: 11),
               ),
             ]),
           ),
+        ]),
+        const SizedBox(height: 14),
+        Row(children: [
+          Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('إجمالي فاتورة الشراء',
+                      style:
+                          TextStyle(color: Colors.white70, fontSize: 11)),
+                  AmountText(
+                      value: _money(_grandTotal),
+                      color: AppColors.gold,
+                      size: 24),
+                ]),
+          ),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text('${_items.length} صنف',
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800)),
+            Text('المتبقي ${_money(_remaining)}',
+                style:
+                    const TextStyle(color: Colors.white70, fontSize: 11)),
+          ]),
+        ]),
         ]),
       );
 
@@ -505,12 +559,12 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
     return Column(children: [
       TextField(
         controller: _referenceController,
-        style: GoogleFonts.cairo(),
+        style: TextStyle(),
         decoration: InputDecoration(
           labelText: 'رقم الفاتورة',
           hintText: 'اتركه فارغًا للتوليد التلقائي',
-          labelStyle: GoogleFonts.cairo(),
-          hintStyle: GoogleFonts.cairo(fontSize: 10),
+          labelStyle: TextStyle(),
+          hintStyle: TextStyle(fontSize: 11),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
@@ -538,7 +592,7 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
         isExpanded: true,
         decoration: InputDecoration(
           labelText: 'المخزن المستلم *',
-          labelStyle: GoogleFonts.cairo(),
+          labelStyle: TextStyle(),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         ),
         items: _warehouses
@@ -547,7 +601,7 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
                   child: Text(
                     '${warehouse['WarehouseName'] ?? ''} — ${warehouse['BranchName'] ?? ''}',
                     overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.cairo(fontSize: 11),
+                    style: TextStyle(fontSize: 11),
                   ),
                 ))
             .toList(),
@@ -557,10 +611,10 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
       TextField(
         controller: _notesController,
         maxLines: 2,
-        style: GoogleFonts.cairo(),
+        style: TextStyle(),
         decoration: InputDecoration(
           labelText: 'ملاحظات الفاتورة',
-          labelStyle: GoogleFonts.cairo(),
+          labelStyle: TextStyle(),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
@@ -578,7 +632,7 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: GoogleFonts.cairo(fontSize: 10),
+          labelStyle: TextStyle(fontSize: 11),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         ),
         child: Row(children: [
@@ -586,8 +640,8 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
           const SizedBox(width: 5),
           Expanded(
             child: Text(
-              date == null ? 'غير محدد' : DateFormat('yyyy/MM/dd').format(date),
-              style: GoogleFonts.cairo(fontSize: 10.5),
+              date == null ? 'غير محدد' : DateFormat('d MMMM yyyy', 'ar').format(date),
+              style: TextStyle(fontSize: 11.5),
             ),
           ),
         ]),
@@ -609,7 +663,7 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
           Expanded(
             child: Text(
               'المورد الثابت: ${_supplier?['PartyName'] ?? 'المصنع'} — كود ${_supplier?['PartyID'] ?? 11}',
-              style: GoogleFonts.cairo(
+              style: TextStyle(
                   color: AppColors.text(_isDark),
                   fontSize: 11,
                   fontWeight: FontWeight.w700),
@@ -621,7 +675,7 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
       TextField(
         controller: _customerSearchController,
         onChanged: _searchCustomers,
-        style: GoogleFonts.cairo(),
+        style: TextStyle(),
         decoration: InputDecoration(
           labelText: 'عميل مرتبط اختياري',
           hintText: 'ابحث بالاسم أو الهاتف',
@@ -635,8 +689,8 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
                   }),
                   icon: const Icon(Icons.clear_rounded),
                 ),
-          labelStyle: GoogleFonts.cairo(),
-          hintStyle: GoogleFonts.cairo(fontSize: 10),
+          labelStyle: TextStyle(),
+          hintStyle: TextStyle(fontSize: 11),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
@@ -653,9 +707,9 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
                 dense: true,
                 leading: const Icon(Icons.person_outline_rounded),
                 title: Text('${customer['PartyName'] ?? ''}',
-                    style: GoogleFonts.cairo(fontSize: 11.5)),
+                    style: TextStyle(fontSize: 11.5)),
                 subtitle: Text('${customer['Phone'] ?? ''}',
-                    style: GoogleFonts.cairo(fontSize: 9.5)),
+                    style: TextStyle(fontSize: 11.5)),
                 onTap: () => setState(() {
                   _linkedCustomer = customer;
                   _customerSearchController.text =
@@ -675,13 +729,13 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
       TextField(
         controller: _productSearchController,
         onChanged: _searchProducts,
-        style: GoogleFonts.cairo(),
+        style: TextStyle(),
         decoration: InputDecoration(
           labelText: 'ابحث عن منتج معرض لإضافته',
           hintText: 'اسم المنتج أو الكود',
           prefixIcon: const Icon(Icons.search_rounded),
-          labelStyle: GoogleFonts.cairo(),
-          hintStyle: GoogleFonts.cairo(fontSize: 10),
+          labelStyle: TextStyle(),
+          hintStyle: TextStyle(fontSize: 11),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
@@ -701,10 +755,10 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
                 leading: const Icon(Icons.inventory_2_outlined,
                     color: AppColors.goldDark),
                 title: Text('${product['ProductName'] ?? ''}',
-                    style: GoogleFonts.cairo(fontSize: 11.5)),
+                    style: TextStyle(fontSize: 11.5)),
                 subtitle: Text(
                   '${product['GroupName'] ?? ''} — مدة ${_int(product['Period'])} يوم — ${_int(product['AlternativesCount'])} بديل',
-                  style: GoogleFonts.cairo(fontSize: 9.5),
+                  style: TextStyle(fontSize: 11.5),
                 ),
                 trailing: Icon(
                   added ? Icons.check_circle_rounded : Icons.add_circle_outline,
@@ -734,15 +788,15 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
       margin: const EdgeInsets.only(bottom: 9),
       padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
-        color: AppColors.inputFill(_isDark),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.divider(_isDark)),
+        color: AppColors.card(_isDark),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.35)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(
             child: Text(item.productName,
-                style: GoogleFonts.cairo(
+                style: TextStyle(
                     fontSize: 12.5, fontWeight: FontWeight.w800)),
           ),
           IconButton(
@@ -759,10 +813,8 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
         ]),
         if (item.productDescription.isNotEmpty)
           Text(item.productDescription,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.cairo(
-                  fontSize: 9.5, color: AppColors.textSecondary(_isDark))),
+              style: TextStyle(
+                  fontSize: 11.5, color: AppColors.textSecondary(_isDark))),
         const SizedBox(height: 8),
         Row(children: [
           Expanded(
@@ -770,7 +822,7 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
               initialValue: item.tier,
               decoration: InputDecoration(
                 labelText: 'الباقة',
-                labelStyle: GoogleFonts.cairo(fontSize: 10),
+                labelStyle: TextStyle(fontSize: 11),
                 border:
                     OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               ),
@@ -791,7 +843,7 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
               isExpanded: true,
               decoration: InputDecoration(
                 labelText: 'بديل المصنع',
-                labelStyle: GoogleFonts.cairo(fontSize: 10),
+                labelStyle: TextStyle(fontSize: 11),
                 border:
                     OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               ),
@@ -799,13 +851,13 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
                 DropdownMenuItem<int?>(
                     value: null,
                     child: Text('المنتج الأساسي',
-                        style: GoogleFonts.cairo(fontSize: 10))),
+                        style: TextStyle(fontSize: 11))),
                 ...item.alternatives
                     .map((alternative) => DropdownMenuItem<int?>(
                           value: _int(alternative['AlternativeID']),
                           child: Text('${alternative['AlternativeName'] ?? ''}',
                               overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.cairo(fontSize: 10)),
+                              style: TextStyle(fontSize: 11)),
                         )),
               ],
               onChanged: item.setAlternative,
@@ -821,7 +873,7 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
                   const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
                 labelText: 'الكمية',
-                labelStyle: GoogleFonts.cairo(fontSize: 10),
+                labelStyle: TextStyle(fontSize: 11),
                 border:
                     OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               ),
@@ -836,7 +888,7 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
               decoration: InputDecoration(
                 labelText: 'سعر الشراء',
                 suffixText: 'ج.م',
-                labelStyle: GoogleFonts.cairo(fontSize: 10),
+                labelStyle: TextStyle(fontSize: 11),
                 border:
                     OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               ),
@@ -865,15 +917,15 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 13, color: AppColors.info),
           const SizedBox(width: 4),
-          Text(text, style: GoogleFonts.cairo(fontSize: 9)),
+          Text(text, style: TextStyle(fontSize: 11)),
         ]),
       );
 
   Widget _chargesSection() {
     if (_charges.isEmpty) {
       return Text('لا توجد رسوم إضافية',
-          style: GoogleFonts.cairo(
-              color: AppColors.textSecondary(_isDark), fontSize: 10.5));
+          style: TextStyle(
+              color: AppColors.textSecondary(_isDark), fontSize: 11.5));
     }
     return Column(
       children: _charges.asMap().entries.map((entry) {
@@ -885,10 +937,10 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
               flex: 2,
               child: TextField(
                 controller: charge.descriptionController,
-                style: GoogleFonts.cairo(fontSize: 11),
+                style: TextStyle(fontSize: 11),
                 decoration: InputDecoration(
                   labelText: 'الوصف',
-                  labelStyle: GoogleFonts.cairo(fontSize: 10),
+                  labelStyle: TextStyle(fontSize: 11),
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10)),
                 ),
@@ -900,10 +952,10 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
                 controller: charge.amountController,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
-                style: GoogleFonts.cairo(fontSize: 11),
+                style: TextStyle(fontSize: 11),
                 decoration: InputDecoration(
                   labelText: 'المبلغ',
-                  labelStyle: GoogleFonts.cairo(fontSize: 10),
+                  labelStyle: TextStyle(fontSize: 11),
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10)),
                 ),
@@ -931,11 +983,11 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
           child: TextField(
             controller: _discountController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            style: GoogleFonts.cairo(),
+            style: TextStyle(),
             decoration: InputDecoration(
               labelText: 'نسبة الخصم',
               suffixText: '%',
-              labelStyle: GoogleFonts.cairo(fontSize: 10),
+              labelStyle: TextStyle(fontSize: 11),
               border:
                   OutlineInputBorder(borderRadius: BorderRadius.circular(11)),
             ),
@@ -947,7 +999,7 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
             initialValue: _paymentMethod,
             decoration: InputDecoration(
               labelText: 'طريقة الدفع',
-              labelStyle: GoogleFonts.cairo(fontSize: 10),
+              labelStyle: TextStyle(fontSize: 11),
               border:
                   OutlineInputBorder(borderRadius: BorderRadius.circular(11)),
             ),
@@ -969,11 +1021,11 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
           child: TextField(
             controller: _paidController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            style: GoogleFonts.cairo(),
+            style: TextStyle(),
             decoration: InputDecoration(
               labelText: 'دفعة عند الإنشاء',
               suffixText: 'ج.م',
-              labelStyle: GoogleFonts.cairo(fontSize: 10),
+              labelStyle: TextStyle(fontSize: 11),
               border:
                   OutlineInputBorder(borderRadius: BorderRadius.circular(11)),
             ),
@@ -986,7 +1038,7 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
             isExpanded: true,
             decoration: InputDecoration(
               labelText: 'الخزينة',
-              labelStyle: GoogleFonts.cairo(fontSize: 10),
+              labelStyle: TextStyle(fontSize: 11),
               border:
                   OutlineInputBorder(borderRadius: BorderRadius.circular(11)),
             ),
@@ -995,7 +1047,7 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
                       value: _int(cashbox['CashBoxID']),
                       child: Text('${cashbox['CashBoxName'] ?? ''}',
                           overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.cairo(fontSize: 10)),
+                          style: TextStyle(fontSize: 11)),
                     ))
                 .toList(),
             onChanged: _paidAmount > 0
@@ -1025,9 +1077,9 @@ class _FactoryPurchaseFormScreenState extends State<FactoryPurchaseFormScreen> {
       child: Row(children: [
         Expanded(
           child: Text(label,
-              style: GoogleFonts.cairo(
+              style: TextStyle(
                   color: AppColors.textSecondary(_isDark),
-                  fontSize: 10.5,
+                  fontSize: 11.5,
                   fontWeight: bold ? FontWeight.w800 : FontWeight.w500)),
         ),
         AmountText(
