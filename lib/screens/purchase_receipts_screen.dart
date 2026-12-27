@@ -2,7 +2,6 @@ import 'dart:async';
 import '../widgets/app_snackbar.dart';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 import '../services/app_colors.dart';
@@ -175,23 +174,23 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('تأكيد استلام فاتورة الشراء',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+            style: TextStyle(fontWeight: FontWeight.w800)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'سيتم إدخال جميع أصناف ${row['ReferenceNumber'] ?? '#${row['TransactionID']}'} إلى مخزن ${row['WarehouseName'] ?? ''}.',
-              style: GoogleFonts.cairo(height: 1.5),
+              style: TextStyle(height: 1.5),
             ),
             const SizedBox(height: 14),
             TextField(
               controller: notesController,
               maxLines: 3,
-              style: GoogleFonts.cairo(),
+              style: TextStyle(),
               decoration: InputDecoration(
                 labelText: 'ملاحظات الاستلام',
-                labelStyle: GoogleFonts.cairo(),
+                labelStyle: TextStyle(),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                 ),
@@ -202,12 +201,15 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text('إلغاء', style: GoogleFonts.cairo()),
+            child: Text('إلغاء', style: TextStyle()),
           ),
           FilledButton.icon(
+            style: FilledButton.styleFrom(
+                backgroundColor: AppColors.gold,
+                foregroundColor: AppColors.navy),
             onPressed: () => Navigator.pop(dialogContext, true),
             icon: const Icon(Icons.inventory_rounded, size: 18),
-            label: Text('تأكيد الاستلام', style: GoogleFonts.cairo()),
+            label: Text('تأكيد الاستلام', style: TextStyle()),
           ),
         ],
       ),
@@ -269,7 +271,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
         title: Text('استلامات الشراء',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+            style: TextStyle(fontWeight: FontWeight.w800)),
         actions: [
           IconButton(
             onPressed: _busy ? null : _load,
@@ -317,7 +319,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
                                         onPressed: () => _load(append: true),
                                         icon: const Icon(Icons.expand_more),
                                         label: Text('تحميل المزيد',
-                                            style: GoogleFonts.cairo()),
+                                            style: TextStyle()),
                                       ),
                               ),
                             );
@@ -375,21 +377,19 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('متابعة توريدات المعرض',
-                      style: GoogleFonts.cairo(
+                      style: TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w900,
                           fontSize: 17)),
                   Text('تأكيد الاستلام وإضافة الأصناف إلى المخزون',
-                      style: GoogleFonts.cairo(
-                          color: Colors.white60, fontSize: 10.5)),
+                      style: TextStyle(
+                          color: Colors.white60, fontSize: 11)),
                 ],
               ),
             ),
           ]),
           const SizedBox(height: 14),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
+          Row(children: [
               _stat('الكل', _stats['TotalCount'], Icons.list_alt_rounded,
                   AppColors.gold, 'all'),
               _stat('بانتظار الاستلام', _stats['PendingCount'],
@@ -398,8 +398,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
                   Icons.inventory_rounded, AppColors.success, 'received'),
               _stat('متأخر', _stats['OverdueCount'], Icons.warning_rounded,
                   AppColors.error, 'overdue'),
-            ]),
-          ),
+          ]),
           if (canSeeAmounts) ...[
             const SizedBox(height: 12),
             Row(children: [
@@ -421,8 +420,9 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
     String status,
   ) {
     final active = _status == status;
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(end: 8),
+    return Expanded(
+      child: Padding(
+      padding: const EdgeInsetsDirectional.only(end: 6),
       child: InkWell(
         onTap: () {
           setState(() => _status = status);
@@ -430,8 +430,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
         },
         borderRadius: BorderRadius.circular(13),
         child: Container(
-          width: 112,
-          padding: const EdgeInsets.all(9),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
           decoration: BoxDecoration(
             color: active
                 ? color.withValues(alpha: 0.23)
@@ -439,27 +438,16 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
             borderRadius: BorderRadius.circular(13),
             border: Border.all(color: active ? color : Colors.white12),
           ),
-          child: Row(children: [
-            Icon(icon, size: 17, color: color),
-            const SizedBox(width: 7),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AmountText(
-                      value: '${_int(value)}',
-                      color: Colors.white,
-                      size: 14),
-                  Text(label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.cairo(
-                          color: Colors.white60, fontSize: 8.5)),
-                ],
-              ),
-            ),
+          child: Column(children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(height: 4),
+            AmountText(value: '${_int(value)}', color: Colors.white, size: 16),
+            Text(label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontSize: 11)),
           ]),
         ),
+      ),
       ),
     );
   }
@@ -467,10 +455,13 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
   Widget _amount(String label, dynamic value) {
     return Expanded(
       child: Column(children: [
-        AmountText(
-            value: _money(value), color: Colors.white, size: 12),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: AmountText(
+              value: _money(value), color: AppColors.gold, size: 14),
+        ),
         Text(label,
-            style: GoogleFonts.cairo(color: Colors.white54, fontSize: 9)),
+            style: const TextStyle(color: Colors.white70, fontSize: 11)),
       ]),
     );
   }
@@ -486,10 +477,10 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
         TextField(
           controller: _searchController,
           onChanged: _searchChanged,
-          style: GoogleFonts.cairo(),
+          style: TextStyle(),
           decoration: InputDecoration(
             hintText: 'ابحث بالمورد أو الفاتورة أو المخزن',
-            hintStyle: GoogleFonts.cairo(fontSize: 12),
+            hintStyle: TextStyle(fontSize: 12),
             prefixIcon: const Icon(Icons.search_rounded),
             suffixIcon: _searchController.text.isEmpty
                 ? null
@@ -515,7 +506,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
               initialValue: _dateType,
               decoration: InputDecoration(
                 labelText: 'نوع التاريخ',
-                labelStyle: GoogleFonts.cairo(fontSize: 11),
+                labelStyle: TextStyle(fontSize: 11),
                 border:
                     OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
               ),
@@ -555,7 +546,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
               },
               icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
               label:
-                  Text('مسح التاريخ', style: GoogleFonts.cairo(fontSize: 11)),
+                  Text('مسح التاريخ', style: TextStyle(fontSize: 11)),
             ),
           ),
         ],
@@ -568,8 +559,8 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
     return OutlinedButton.icon(
       onPressed: onTap,
       icon: const Icon(Icons.calendar_month_rounded, size: 16),
-      label: Text(date == null ? label : DateFormat('MM/dd').format(date),
-          style: GoogleFonts.cairo(fontSize: 10)),
+      label: Text(date == null ? label : _date(date),
+          style: TextStyle(fontSize: 11)),
       style: OutlinedButton.styleFrom(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 15),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
@@ -614,57 +605,72 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${row['SupplierName'] ?? 'المصنع'}',
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                       color: AppColors.text(_isDark),
                       fontWeight: FontWeight.w800,
                       fontSize: 14)),
               Text('${row['ReferenceNumber'] ?? '#${row['TransactionID']}'}',
-                  style: GoogleFonts.cairo(
-                      color: AppColors.textSecondary(_isDark), fontSize: 10)),
+                  style: TextStyle(
+                      color: AppColors.textSecondary(_isDark), fontSize: 11)),
             ]),
           ),
           _badge(status, color),
         ]),
         const SizedBox(height: 11),
-        Wrap(spacing: 8, runSpacing: 7, children: [
-          _chip(Icons.warehouse_rounded, '${row['WarehouseName'] ?? '—'}'),
-          _chip(Icons.inventory_2_outlined, '${_int(row['ItemsCount'])} صنف'),
-          _chip(Icons.event_rounded, _date(row['DueDate'])),
+        Wrap(spacing: 16, runSpacing: 8, children: [
+          _infoCell('المخزن المستلم', '${row['WarehouseName'] ?? '—'}'),
+          _infoCell('الأصناف', '${_int(row['ItemsCount'])} صنف'),
+          _infoCell('موعد الاستلام', _date(row['DueDate'])),
           if (_can('canSeeAmounts'))
-            _chip(Icons.payments_outlined, _money(row['GrandTotal']),
-                color: AppColors.goldDark),
+            _infoCell('الإجمالي', _money(row['GrandTotal'])),
         ]),
         const SizedBox(height: 10),
         Row(children: [
-          OutlinedButton.icon(
-            onPressed: () => _showDetails(row),
-            icon: const Icon(Icons.visibility_rounded, size: 17),
-            label: Text('التفاصيل', style: GoogleFonts.cairo(fontSize: 10)),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => _showDetails(row),
+              icon: const Icon(Icons.visibility_rounded, size: 17),
+              label: const FittedBox(
+                  fit: BoxFit.scaleDown, child: Text('التفاصيل')),
+            ),
           ),
           const SizedBox(width: 7),
-          IconButton(
-            onPressed: () => _openJobOrder(row),
-            icon: const Icon(Icons.factory_rounded),
-            tooltip: 'أمر التوريد',
-          ),
-          if (_can('canOpenInvoice'))
-            IconButton(
-              onPressed: () => _openInvoice(row),
-              icon: const Icon(Icons.receipt_long_rounded),
-              tooltip: 'الفاتورة',
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => _openJobOrder(row),
+              icon: const Icon(Icons.factory_rounded, size: 17),
+              label: const FittedBox(
+                  fit: BoxFit.scaleDown, child: Text('أمر التوريد')),
             ),
-          const Spacer(),
-          if (!received && _can('canConfirmReceipt'))
-            FilledButton.icon(
-              onPressed: _busy ? null : () => _confirm(row),
-              icon: const Icon(Icons.inventory_rounded, size: 17),
-              label: Text('استلام', style: GoogleFonts.cairo(fontSize: 11)),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.success,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
+          ),
+          if (_can('canOpenInvoice')) ...[
+            const SizedBox(width: 7),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _openInvoice(row),
+                icon: const Icon(Icons.receipt_long_rounded, size: 17),
+                label: const FittedBox(
+                    fit: BoxFit.scaleDown, child: Text('الفاتورة')),
               ),
             ),
+          ],
+          if (!received && _can('canConfirmReceipt')) ...[
+            const SizedBox(width: 7),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _busy ? null : () => _confirm(row),
+                icon: const Icon(Icons.inventory_rounded, size: 17),
+                label: const FittedBox(
+                    fit: BoxFit.scaleDown, child: Text('استلام')),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.gold,
+                  foregroundColor: AppColors.navy,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ),
+          ],
         ]),
       ]),
     );
@@ -703,7 +709,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
               ),
               const SizedBox(height: 16),
               Text('تفاصيل استلام ${detail['ReferenceNumber'] ?? ''}',
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                       color: AppColors.text(_isDark),
                       fontSize: 17,
                       fontWeight: FontWeight.w900)),
@@ -718,7 +724,7 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
               ],
               const Divider(height: 28),
               Text('الأصناف',
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                       color: AppColors.text(_isDark),
                       fontWeight: FontWeight.w800)),
               const SizedBox(height: 8),
@@ -726,18 +732,18 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
                 Builder(builder: (_) {
                   final item = _map(raw);
                   return ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 6),
                     leading: const Icon(Icons.inventory_2_outlined,
                         color: AppColors.goldDark),
                     title: Text('${item['ProductName'] ?? '—'}',
-                        style: GoogleFonts.cairo(fontWeight: FontWeight.w700)),
+                        style: TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text('الكمية: ${item['Quantity'] ?? 0}',
-                        style: GoogleFonts.cairo(fontSize: 11)),
+                        style: TextStyle(fontSize: 11)),
                     trailing: _can('canSeeAmounts')
                         ? Text(_money(item['TotalAmount']),
                             style:
-                                GoogleFonts.cairo(fontWeight: FontWeight.w700))
+                                TextStyle(fontWeight: FontWeight.w700))
                         : null,
                   );
                 }),
@@ -760,12 +766,12 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
         SizedBox(
           width: 110,
           child: Text(label,
-              style: GoogleFonts.cairo(
+              style: TextStyle(
                   color: AppColors.textSecondary(_isDark), fontSize: 11)),
         ),
         Expanded(
           child: Text('${value ?? '—'}',
-              style: GoogleFonts.cairo(
+              style: TextStyle(
                   color: AppColors.text(_isDark),
                   fontWeight: FontWeight.w700,
                   fontSize: 12)),
@@ -777,27 +783,35 @@ class _PurchaseReceiptsScreenState extends State<PurchaseReceiptsScreen> {
   Widget _badge(String text, Color color) =>
       StatusBadge(label: text, color: color, small: true);
 
-  Widget _chip(IconData icon, String text, {Color? color}) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(
-          color: (color ?? AppColors.navy).withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon,
-              size: 14, color: color ?? AppColors.textSecondary(_isDark)),
-          const SizedBox(width: 5),
-          Text(text,
-              style: GoogleFonts.cairo(
-                  color: AppColors.textSecondary(_isDark), fontSize: 9.5)),
-        ]),
-      );
+  Widget _infoCell(String label, String value) {
+    return SizedBox(
+      width: 150,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label,
+            style: TextStyle(
+                color: AppColors.textSecondary(_isDark), fontSize: 11)),
+        const SizedBox(height: 2),
+        Text(value,
+            style: TextStyle(
+                color: AppColors.text(_isDark),
+                fontWeight: FontWeight.w700,
+                fontSize: 12.5)),
+      ]),
+    );
+  }
 
   String _money(dynamic value) =>
       '${NumberFormat('#,##0.00').format(_num(value))} ج.م';
 
+  static const _monthNames = [
+    'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+    'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+  ];
+
   String _date(dynamic value) {
     final date = DateTime.tryParse('${value ?? ''}');
-    return date == null ? 'غير محدد' : DateFormat('yyyy/MM/dd').format(date);
+    return date == null
+        ? 'غير محدد'
+        : '${date.day} ${_monthNames[date.month - 1]} ${date.year}';
   }
 }
