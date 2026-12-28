@@ -101,4 +101,13 @@ void main() {
       expect(perms.canDeleteCommissions, isTrue);
     });
   });
+
+  group('متابعة الصيانة', () {
+    test('HrOperation يعرض فقط ليفتح إشعاره: لا إنشاء ولا انتقال', () {
+      _init('HrOperation');
+      expect(perms.canViewMaintenance, isTrue);
+      expect(perms.canCreateMaintenanceOrder, isFalse);
+      expect(perms.canTransitionMaintenance, isFalse);
+    });
+  });
 }

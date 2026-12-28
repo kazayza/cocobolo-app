@@ -948,7 +948,9 @@ class PermissionService {
   // وأعلام actions لكل أمر ويحجب المبالغ بحسب الدور.
 
   /// عرض متابعة الصيانة: إدارة/حسابات/إنتاج/مصنع/تسليمات/
-  /// موارد بشرية/مبيعات أو مطالبة العرض الشخصية.
+  /// موارد بشرية/مبيعات أو مطالبة العرض الشخصية. HrOperation
+  /// متلقّي متابعة الصيانة: عرض فقط ليفتح الأمر من إشعاره،
+  /// بلا إنشاء/انتقال/حسم (الخادم يحجب المبالغ والإجراءات).
   bool get canViewMaintenance =>
       isAdmin ||
       isAccountManager ||
@@ -956,6 +958,7 @@ class PermissionService {
       isFactoryManager ||
       isDeliveryOfficer ||
       isHrManager ||
+      isHrOperation ||
       isSales ||
       canView(FormNames.deliveryMaintenance);
 
