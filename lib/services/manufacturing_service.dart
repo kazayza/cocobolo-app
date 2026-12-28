@@ -275,13 +275,21 @@ class ManufacturingService {
   }
 
   /// قرار طلب تغيير التاريخ — POST /date-change-requests/:id/decide.
+  /// الاعتماد يحتاج اختيار ترحيل صريحًا: all كل اللاحقة غير
+  /// البادئة، selected مراحل محددة منها، none بلا ترحيل.
   Future<Map<String, dynamic>> decideDateChange(
     int requestId, {
     required bool approve,
+    String? shiftMode,
+    List<int> selectedStageIds = const [],
   }) async {
     final res = await _api.post(
       '$_base/date-change-requests/$requestId/decide',
-      body: {'approve': approve},
+      body: {
+        'approve': approve,
+        if (approve) 'shiftMode': shiftMode,
+        if (approve) 'selectedStageIds': selectedStageIds,
+      },
     );
     final data = _map(
         _api.decode(res, allowEmpty: true) ?? const {}, 'قرار تغيير التاريخ');
