@@ -7,7 +7,8 @@ import '../core/network/api_client.dart';
 /// خدمة Module C — /api/job-order: مراجعة الجوب أوردر لكل
 /// فاتورة وورقته وأمر التنفيذ والعينة الواحدة. مرآة بلازور
 /// عند 301b3e9. لا أسعار ولا تكاليف في أي استجابة هنا إطلاقًا.
-/// الأخطاء ترمي [ApiException] برسالة الخادم العربية كما هي.
+/// أخطاء المعرض تُعرض عربيًا واضحة فقط: أي رسالة قاعدة
+/// بيانات خام من الخادم تُترجم هنا ولا تصل للمستخدم.
 class JobOrderModuleService {
   final ApiClient _api = ApiClient.instance;
 
@@ -28,6 +29,145 @@ class JobOrderModuleService {
   }
 
   Future<void> _invalidate() => _api.invalidateCache(_base);
+
+  /// الأنواع الكاملة لخانات صور الجوب أوردر كما يعرفها
+  /// الخادم (WholeKinds): لا تُرسل أسماء قديمة أو مختصرة.
+  static const List<String> galleryKinds = [
+    'Model3D',
+    'Gallery',
+    'Drawing',
+    'Manufacturing',
+    'Final',
+  ];
+
+  /// تطبيع نوع خانة للنوع الكامل المعتمد قبل أي كتابة:
+  /// Main وThreeD القديمتان تصبحان Model3D، وReference
+  /// تصبح Gallery، واختلاف حالة الأحرف لا يغيّر الخانة.
+  /// غير المعروف يرجع null فيُرفض عربيًا قبل الإرسال.
+  static String? canonicalGalleryKind(dynamic value) {
+    final raw = (value ?? '').toString().trim();
+    if (raw.isEmpty) return null;
+    for (final kind in galleryKinds) {
+      if (kind.toLowerCase() == raw.toLowerCase()) return kind;
+    }
+    return switch (raw.toLowerCase()) {
+      'main' || 'threed' || '3d' => 'Model3D',
+      'reference' => 'Gallery',
+      'drawing2d' || '2d' => 'Drawing',
+      _ => null,
+    };
+  }
+
+  static bool _isRawTechnical(String text) {
+    final lower = text.toLowerCase();
+    const markers = [
+      'sql', 'dbo.', 'joborderimages', 'joborderimageevents',
+      'constraint', 'violation', 'duplicate key', 'cannot insert',
+      'string or binary', 'truncat', 'foreign key', 'check constraint',
+      'invalid column', 'invalid object', 'deadlock', 'exception',
+      'stack trace', 'socket', 'handshake', 'formatexception',
+      'type cast', 'null check operator', 'errno', 'econn',
+      'timed out', 'timeoutexception', 'clientexception',
+      'xmlhttprequest', 'failed host lookup', 'connection refused',
+      'connection reset', 'network is unreachable',
+    ];
+    return markers.any(lower.contains);
+  }
+
+  static bool _hasArabic(String text) =>
+      RegExp(r'[\u0600-\u06FF]').hasMatch(text);
+
+  /// رسالة آمنة للعرض: العربية الواضحة من الخادم تبقى،
+  /// وأي نص تقني خام يُستبدل ببديل عربي واضح.
+  static String safeGalleryMessage(
+    dynamic value, {
+    String fallback = 'تم تنفيذ العملية.',
+  }) {
+    final text = (value ?? '').toString().trim();
+    if (text.isEmpty || text == 'null') return fallback;
+    if (_isRawTechnical(text) || !_hasArabic(text) || text.length > 320) {
+      return fallback;
+    }
+    return text;
+  }
+
+  /// ترجمة أي خطأ معرض لرسالة عربية واضحة بلا رسائل قاعدة
+  /// بيانات خام، مع الحفاظ على رسالة الخادم العربية السليمة
+  /// وعدم ابتلاع الخطأ نفسه.
+  static String friendlyGalleryError(
+    Object error, {
+    String fallback = 'تعذر تنفيذ عملية صور الجوب أوردر. حاول مرة أخرى.',
+  }) {
+    final raw = error is ApiException ? error.message : error.toString();
+    final lower = raw.toLowerCase();
+    if (lower.contains('timed out') ||
+        lower.contains('timeoutexception') ||
+        lower.contains('socket') ||
+        lower.contains('connection') ||
+        lower.contains('failed host lookup') ||
+        lower.contains('network is unreachable') ||
+        lower.contains('handshake') ||
+        lower.contains('clientexception')) {
+      return 'تعذر الاتصال بالخادم. تحقق من الإنترنت ثم حاول مرة أخرى.';
+    }
+    if (lower.contains('duplicate key') ||
+        lower.contains('constraint') ||
+        lower.contains('violation') ||
+        lower.contains('deadlock')) {
+      return 'تعارضت صورة هذه الخانة مع صورة موجودة أو تغيّرت للتو. '
+          'حدّث المعرض ثم حاول مرة أخرى.';
+    }
+    if (_isRawTechnical(raw)) return fallback;
+    if (error is ApiException) {
+      final safe = safeGalleryMessage(raw, fallback: '');
+      if (safe.isNotEmpty) return safe;
+      return switch (error.statusCode) {
+        401 => 'انتهت جلسة الدخول. سجّل الدخول مرة أخرى ثم حاول.',
+        403 => 'ليس لديك صلاحية تنفيذ عملية الصور هذه.',
+        404 => 'الصورة أو خانة الصورة المطلوبة غير موجودة. حدّث المعرض.',
+        409 => 'تغيّرت صورة هذه الخانة للتو. حدّث المعرض وحاول مرة أخرى.',
+        400 || 422 => 'بيانات صورة الجوب أوردر غير مكتملة أو غير صحيحة.',
+        >= 500 => 'حدث خطأ في الخادم أثناء عملية الصور. حاول مرة أخرى.',
+        _ => fallback,
+      };
+    }
+    final safe = safeGalleryMessage(raw, fallback: '');
+    return safe.isNotEmpty ? safe : fallback;
+  }
+
+  Future<Map<String, dynamic>> _galleryGuard(
+    Future<Map<String, dynamic>> Function() action, {
+    required String fallback,
+  }) async {
+    try {
+      final data = await action();
+      if (data.containsKey('message')) {
+        data['message'] = safeGalleryMessage(
+          data['message'],
+          fallback: 'تم تنفيذ العملية.',
+        );
+      }
+      return data;
+    } catch (e) {
+      throw ApiException(
+        statusCode: e is ApiException ? e.statusCode : 0,
+        message: friendlyGalleryError(e, fallback: fallback),
+        code: e is ApiException ? e.code : null,
+      );
+    }
+  }
+
+  String _requireGalleryKind(dynamic value) {
+    final kind = canonicalGalleryKind(value);
+    if (kind == null) {
+      throw const ApiException(
+        statusCode: 400,
+        message: 'نوع خانة الصورة غير معروف. حدّث المعرض واختر الخانة مرة أخرى.',
+      );
+    }
+    return kind;
+  }
+
 
   // ═══ أوامر التنفيذ ═══
 
@@ -362,22 +502,36 @@ class JobOrderModuleService {
   /// معرض فاتورة: بنودها ومكوناتها بخاناتها وصورها المعنونة
   /// واقتراحات الكتالوج وعدّ الناقص وأعلام الصلاحيات
   /// والتجميد وحالة التفعيل من الخادم كما هي.
-  Future<Map<String, dynamic>> getGallery(int invoiceId) async {
-    final res = await _api.get(
-      '$_base/gallery/invoice/$invoiceId',
-      forceRefresh: true,
-      timeout: const Duration(seconds: 45),
+  Future<Map<String, dynamic>> getGallery(int invoiceId) {
+    return _galleryGuard(
+      () async {
+        final res = await _api.get(
+          '$_base/gallery/invoice/$invoiceId',
+          forceRefresh: true,
+          timeout: const Duration(seconds: 45),
+        );
+        final data = _map(_api.decode(res), 'معرض صور الجوب أوردر');
+        final gallery = data['gallery'] is Map
+            ? Map<String, dynamic>.from(data['gallery'] as Map)
+            : data;
+        if (gallery.containsKey('message')) {
+          gallery['message'] = safeGalleryMessage(
+            gallery['message'],
+            fallback: 'معرض صور الجوب أوردر غير مفعّل بعد. '
+                'تواصل مع الإدارة لتفعيله.',
+          );
+        }
+        return gallery;
+      },
+      fallback: 'تعذر تحميل معرض صور الجوب أوردر. حاول مرة أخرى.',
     );
-    final data = _map(_api.decode(res), 'معرض صور الجوب أوردر');
-    return data['gallery'] is Map
-        ? Map<String, dynamic>.from(data['gallery'] as Map)
-        : data;
   }
 
   /// رفع صورة معنونة لبند بعينه (منتج أو مكوّنه) بمقاساتها
   /// وملاحظاتها منفصلين. استبدال صورة معرض إضافي بعينها
   /// بـ[replaceGalleryImageId]، وإضافة جديدة بدونه. الخادم
   /// يفرض نوع الصورة لهدفها وصلاحية الخانة والتجميد.
+  /// النوع يُرسل دائمًا بصيغته الكاملة المعتمدة.
   Future<Map<String, dynamic>> addGalleryImage(
     int invoiceId, {
     required int detailId,
@@ -388,43 +542,57 @@ class JobOrderModuleService {
     String? note,
     String? dimensions,
     int? replaceGalleryImageId,
-  }) async {
-    final request = http.MultipartRequest(
-      'POST',
-      _api.uri('$_base/gallery/invoice/$invoiceId/images'),
+  }) {
+    return _galleryGuard(
+      () async {
+        final canonicalKind = _requireGalleryKind(kind);
+        final request = http.MultipartRequest(
+          'POST',
+          _api.uri('$_base/gallery/invoice/$invoiceId/images'),
+        );
+        final token = SessionService.instance.accessToken;
+        if (token != null && token.isNotEmpty) {
+          request.headers['Authorization'] = 'Bearer $token';
+        }
+        request.fields['detailId'] = '$detailId';
+        request.fields['productId'] = '$productId';
+        if (componentId != null) {
+          request.fields['componentId'] = '$componentId';
+        }
+        request.fields['kind'] = canonicalKind;
+        if (replaceGalleryImageId != null) {
+          request.fields['replaceGalleryImageId'] = '$replaceGalleryImageId';
+        }
+        if (note != null && note.trim().isNotEmpty) {
+          request.fields['note'] = note.trim();
+        }
+        if (dimensions != null && dimensions.trim().isNotEmpty) {
+          request.fields['dimensions'] = dimensions.trim();
+        }
+        request.files.add(
+          await http.MultipartFile.fromPath('image', filePath),
+        );
+        final streamed = await request.send().timeout(
+          const Duration(seconds: 60),
+        );
+        final res = await http.Response.fromStream(streamed);
+        final data = _map(
+          _api.decode(res, allowEmpty: true) ?? const {},
+          'إضافة صورة المعرض',
+        );
+        await _invalidate();
+        return data;
+      },
+      fallback: 'تعذر إضافة صورة الجوب أوردر. حاول مرة أخرى.',
     );
-    final token = SessionService.instance.accessToken;
-    if (token != null && token.isNotEmpty) {
-      request.headers['Authorization'] = 'Bearer $token';
-    }
-    request.fields['detailId'] = '$detailId';
-    request.fields['productId'] = '$productId';
-    if (componentId != null) request.fields['componentId'] = '$componentId';
-    request.fields['kind'] = kind;
-    if (replaceGalleryImageId != null) {
-      request.fields['replaceGalleryImageId'] = '$replaceGalleryImageId';
-    }
-    if (note != null && note.trim().isNotEmpty) {
-      request.fields['note'] = note.trim();
-    }
-    if (dimensions != null && dimensions.trim().isNotEmpty) {
-      request.fields['dimensions'] = dimensions.trim();
-    }
-    request.files.add(await http.MultipartFile.fromPath('image', filePath));
-    final streamed = await request.send().timeout(const Duration(seconds: 60));
-    final res = await http.Response.fromStream(streamed);
-    final data = _map(
-      _api.decode(res, allowEmpty: true) ?? const {},
-      'إضافة صورة المعرض',
-    );
-    await _invalidate();
-    return data;
   }
 
   /// تبنّي اقتراح كتالوج على بند بعينه في هذا الجوب أوردر:
   /// تُنسخ الصورة لصف خاص بالفاتورة «جاهزة» ولا يمس
   /// الكتالوج الأصلي. استبدال صورة معرض إضافي بعينها
-  /// بـ[replaceGalleryImageId].
+  /// بـ[replaceGalleryImageId]. نوع الخانة يُرسل صريحًا
+  /// وبصيغته الكاملة: صورة منتج بلا نوع تعني Model3D،
+  /// واقتراح مكوّن بلا نوع يُرفض بدل إيداعه خانة خاطئة.
   Future<Map<String, dynamic>> adoptCatalogImage(
     int invoiceId, {
     required int detailId,
@@ -436,24 +604,61 @@ class JobOrderModuleService {
     String? dimensions,
     String? kind,
     int? replaceGalleryImageId,
-  }) async {
-    final res = await _api.post(
-      '$_base/gallery/invoice/$invoiceId/approve-catalog',
-      body: {
-        'detailId': detailId,
-        'productId': productId,
-        'componentId': componentId,
-        'catalogImageId': catalogImageId,
-        'componentImageId': componentImageId,
-        'note': note?.trim(),
-        'dimensions': dimensions?.trim(),
-        'kind': kind,
-        'replaceGalleryImageId': replaceGalleryImageId,
+  }) {
+    return _galleryGuard(
+      () async {
+        if (detailId <= 0 || productId <= 0) {
+          throw const ApiException(
+            statusCode: 400,
+            message: 'بند الجوب أوردر غير محدد. حدّث المعرض وحاول مرة أخرى.',
+          );
+        }
+        final hasCatalog = catalogImageId != null && catalogImageId > 0;
+        final hasComponent =
+            componentImageId != null && componentImageId > 0;
+        if (hasCatalog == hasComponent) {
+          throw const ApiException(
+            statusCode: 400,
+            message: 'اختر صورة كتالوج مقترحة واحدة لتبنيها.',
+          );
+        }
+        if (componentId != null && !hasComponent) {
+          throw const ApiException(
+            statusCode: 400,
+            message: 'اقتراح المكوّن يُتبنى من صور كتالوج المكوّن نفسه.',
+          );
+        }
+        if (componentId == null && !hasCatalog) {
+          throw const ApiException(
+            statusCode: 400,
+            message: 'اقتراح المنتج يُتبنى من صور كتالوج المنتج نفسه.',
+          );
+        }
+        final canonicalKind = _requireGalleryKind(
+          kind ?? (hasCatalog ? 'Model3D' : null),
+        );
+        final res = await _api.post(
+          '$_base/gallery/invoice/$invoiceId/approve-catalog',
+          body: {
+            'detailId': detailId,
+            'productId': productId,
+            'componentId': componentId,
+            'catalogImageId': hasCatalog ? catalogImageId : null,
+            'componentImageId': hasComponent ? componentImageId : null,
+            'note': (note == null || note.trim().isEmpty) ? null : note.trim(),
+            'dimensions': (dimensions == null || dimensions.trim().isEmpty)
+                ? null
+                : dimensions.trim(),
+            'kind': canonicalKind,
+            'replaceGalleryImageId': replaceGalleryImageId,
+          },
+        );
+        final data = _map(_api.decode(res), 'تبنّي اقتراح الكتالوج');
+        await _invalidate();
+        return data;
       },
+      fallback: 'تعذر تبنّي صورة الكتالوج في خانة الصورة. حاول مرة أخرى.',
     );
-    final data = _map(_api.decode(res), 'تبنّي اقتراح الكتالوج');
-    await _invalidate();
-    return data;
   }
 
   /// تبنّي كل مقترحات الكتالوج للأمر كله أو لبند واحد
@@ -463,14 +668,19 @@ class JobOrderModuleService {
     int invoiceId, {
     int? detailId,
     int? productId,
-  }) async {
-    final res = await _api.post(
-      '$_base/gallery/invoice/$invoiceId/approve-all-catalog',
-      body: {'detailId': detailId, 'productId': productId},
+  }) {
+    return _galleryGuard(
+      () async {
+        final res = await _api.post(
+          '$_base/gallery/invoice/$invoiceId/approve-all-catalog',
+          body: {'detailId': detailId, 'productId': productId},
+        );
+        final data = _map(_api.decode(res), 'تبنّي مقترحات الكتالوج');
+        await _invalidate();
+        return data;
+      },
+      fallback: 'تعذر تبنّي مقترحات الكتالوج. حاول مرة أخرى.',
     );
-    final data = _map(_api.decode(res), 'تبنّي مقترحات الكتالوج');
-    await _invalidate();
-    return data;
   }
 
   /// «اعتماد الصورة» الجاهزة: لمدير المصنع أو مدير
@@ -478,18 +688,24 @@ class JobOrderModuleService {
   Future<Map<String, dynamic>> approveGalleryImage(
     int invoiceId,
     int galleryImageId,
-  ) async {
-    final res = await _api.post(
-      '$_base/gallery/invoice/$invoiceId/images/$galleryImageId/approve',
+  ) {
+    return _galleryGuard(
+      () async {
+        final res = await _api.post(
+          '$_base/gallery/invoice/$invoiceId/images/$galleryImageId/approve',
+        );
+        final data = _map(_api.decode(res), 'اعتماد الصورة');
+        await _invalidate();
+        return data;
+      },
+      fallback: 'تعذر اعتماد صورة الجوب أوردر. حاول مرة أخرى.',
     );
-    final data = _map(_api.decode(res), 'اعتماد الصورة');
-    await _invalidate();
-    return data;
   }
 
   /// «لا ينطبق» (NotApplicable)/«إعفاء المدير»
   /// (ExceptionApproved) لخانة مطلوبة في بند بعينه بسبب
   /// إلزامي. الإعفاء للمديرين/الأدمن فقط على الخادم.
+  /// النوع يُرسل بصيغته الكاملة المعتمدة.
   Future<Map<String, dynamic>> setGallerySlotState(
     int invoiceId, {
     required int detailId,
@@ -498,34 +714,45 @@ class JobOrderModuleService {
     required String kind,
     required String state,
     required String reason,
-  }) async {
-    final res = await _api.post(
-      '$_base/gallery/invoice/$invoiceId/slot-state',
-      body: {
-        'detailId': detailId,
-        'productId': productId,
-        'componentId': componentId,
-        'kind': kind,
-        'state': state,
-        'reason': reason.trim(),
+  }) {
+    return _galleryGuard(
+      () async {
+        final canonicalKind = _requireGalleryKind(kind);
+        final res = await _api.post(
+          '$_base/gallery/invoice/$invoiceId/slot-state',
+          body: {
+            'detailId': detailId,
+            'productId': productId,
+            'componentId': componentId,
+            'kind': canonicalKind,
+            'state': state,
+            'reason': reason.trim(),
+          },
+        );
+        final data = _map(_api.decode(res), 'حالة خانة الصورة');
+        await _invalidate();
+        return data;
       },
+      fallback: 'تعذر حفظ حالة خانة الصورة. حاول مرة أخرى.',
     );
-    final data = _map(_api.decode(res), 'حالة خانة الصورة');
-    await _invalidate();
-    return data;
   }
 
   /// إلغاء حالة خانة صورة فتعود مطلوبة.
   Future<Map<String, dynamic>> clearGallerySlotState(
     int invoiceId,
     int slotStateId,
-  ) async {
-    final res = await _api.delete(
-      '$_base/gallery/invoice/$invoiceId/slot-state/$slotStateId',
+  ) {
+    return _galleryGuard(
+      () async {
+        final res = await _api.delete(
+          '$_base/gallery/invoice/$invoiceId/slot-state/$slotStateId',
+        );
+        final data = _map(_api.decode(res), 'إلغاء حالة خانة الصورة');
+        await _invalidate();
+        return data;
+      },
+      fallback: 'تعذر إلغاء حالة خانة الصورة. حاول مرة أخرى.',
     );
-    final data = _map(_api.decode(res), 'إلغاء حالة خانة الصورة');
-    await _invalidate();
-    return data;
   }
 
   /// حذف صورة من المعرض: تصبح مستبدلة بحدث مسجل، وصور
@@ -533,13 +760,18 @@ class JobOrderModuleService {
   Future<Map<String, dynamic>> deleteGalleryImage(
     int invoiceId,
     int galleryImageId,
-  ) async {
-    final res = await _api.delete(
-      '$_base/gallery/invoice/$invoiceId/images/$galleryImageId',
+  ) {
+    return _galleryGuard(
+      () async {
+        final res = await _api.delete(
+          '$_base/gallery/invoice/$invoiceId/images/$galleryImageId',
+        );
+        final data = _map(_api.decode(res), 'حذف صورة المعرض');
+        await _invalidate();
+        return data;
+      },
+      fallback: 'تعذر حذف صورة الجوب أوردر. حاول مرة أخرى.',
     );
-    final data = _map(_api.decode(res), 'حذف صورة المعرض');
-    await _invalidate();
-    return data;
   }
 
   /// رابط محتوى صورة معرض مرفوعة بمعرفها.
@@ -575,7 +807,7 @@ class JobOrderModuleService {
   static String model3DStatusLabel(dynamic model3D) {
     if (model3D is! Map) return 'ناقصة';
     final label = (model3D['statusLabel'] ?? '').toString().trim();
-    if (label.isNotEmpty) return label;
+    if (label.isNotEmpty && _hasArabic(label)) return label;
     return switch ((model3D['status'] ?? '').toString()) {
       'Ready' => 'جاهزة',
       'Approved' => 'معتمدة',

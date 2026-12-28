@@ -95,7 +95,12 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
 
   bool get _anyCanAdopt => _products.any(_productCanAdopt);
   List<String> get _help => ((_data['help'] as List?) ?? const [])
-      .map((line) => line.toString())
+      .map(
+        (line) => JobOrderModuleService.safeGalleryMessage(
+          line,
+          fallback: '',
+        ),
+      )
       .where((line) => line.trim().isNotEmpty)
       .toList();
 
@@ -154,19 +159,28 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = JobOrderModuleService.friendlyGalleryError(
+          e,
+          fallback: 'تعذر تحميل معرض صور الجوب أوردر. حاول مرة أخرى.',
+        );
         _loading = false;
       });
     }
   }
 
-  Future<void> _run(Future<Map<String, dynamic>> Function() action) async {
+  Future<void> _run(
+    Future<Map<String, dynamic>> Function() action, {
+    bool refreshAfter = false,
+  }) async {
     if (_busy || _isDebug) return;
     setState(() => _busy = true);
     try {
       final res = await action();
       if (!mounted) return;
-      var message = mStr(res['message'], 'تم التسجيل.');
+      var message = JobOrderModuleService.safeGalleryMessage(
+        res['message'],
+        fallback: 'تم التسجيل.',
+      );
       // تبنّي الكل: العدّان من الخادم في الرسالة نفسها.
       if (res.containsKey('adoptedCount')) {
         final adopted = mInt(res['adoptedCount']);
@@ -175,14 +189,40 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
             'تُبنيت $adopted من مقترحات الكتالوج جاهزة'
             '${skipped > 0 ? '، وتُخطي $skipped (مكتملة أو بلا صلاحية)' : ''}.';
       }
-      mSnack(context, message);
       if (res['gallery'] is Map) {
         setState(() => _data = mMap(res['gallery']));
-      } else {
-        await _load();
       }
+      // بعد التبنّي نعيد جلب المعرض من الخادم دائمًا حتى
+      // تظهر الصورة المتبناة في نفس الخانة وبحالتها الحقيقية
+      // (جاهزة) ولا تبقى اقتراحًا أو حالة قديمة على الشاشة.
+      // فشل التحديث لا يُبتلع ولا يمحو البيانات المعروضة.
+      String? refreshError;
+      if (refreshAfter) {
+        try {
+          final fresh = await _service.getGallery(widget.invoiceId);
+          if (!mounted) return;
+          setState(() => _data = fresh);
+        } catch (e) {
+          refreshError = JobOrderModuleService.friendlyGalleryError(
+            e,
+            fallback:
+                'تم التبنّي لكن تعذر تحديث المعرض. حدّث الشاشة لعرض الحالة.',
+          );
+        }
+      } else if (res['gallery'] is! Map) {
+        await _load();
+        if (!mounted) return;
+      }
+      if (!mounted) return;
+      mSnack(context, refreshError ?? message, error: refreshError != null);
     } catch (e) {
-      if (mounted) mSnack(context, e.toString(), error: true);
+      if (mounted) {
+        mSnack(
+          context,
+          JobOrderModuleService.friendlyGalleryError(e),
+          error: true,
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -241,6 +281,7 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
         detailId: product == null ? null : mInt(product['detailId']),
         productId: product == null ? null : mInt(product['productId']),
       ),
+      refreshAfter: true,
     );
   }
 
@@ -308,6 +349,28 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
     String? kind,
   }) async {
     if (!_ready || _frozen || !mBool(suggestion['canAdopt'])) return;
+    // نوع الخانة الصريح بصيغته الكاملة: خانة العرض أولًا،
+    // ثم نوع الاقتراح نفسه، واقتراح منتج بلا نوع هو Model3D.
+    // بلا نوع معروف لا نرسل شيئًا حتى لا تقع الصورة في
+    // خانة خاطئة أو يرفضها قيد الخادم برسالة خام.
+    final effectiveKind = JobOrderModuleService.canonicalGalleryKind(
+      kind ??
+          suggestion['kind'] ??
+          (component == null ? 'Model3D' : null),
+    );
+    final catalogImageId = mInt(suggestion['catalogImageId']);
+    final componentImageId = mInt(suggestion['componentImageId']);
+    if (effectiveKind == null ||
+        (catalogImageId <= 0 && componentImageId <= 0) ||
+        mInt(product['detailId']) <= 0 ||
+        mInt(product['productId']) <= 0) {
+      mSnack(
+        context,
+        'بيانات اقتراح الكتالوج أو خانته غير مكتملة. حدّث المعرض وحاول مرة أخرى.',
+        error: true,
+      );
+      return;
+    }
     final fields = await showDialog<(String, String)>(
       context: context,
       builder: (_) => _AdoptDialog(
@@ -324,16 +387,13 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
         detailId: mInt(product['detailId']),
         productId: mInt(product['productId']),
         componentId: component == null ? null : mInt(component['componentId']),
-        catalogImageId: suggestion['catalogImageId'] == null
-            ? null
-            : mInt(suggestion['catalogImageId']),
-        componentImageId: suggestion['componentImageId'] == null
-            ? null
-            : mInt(suggestion['componentImageId']),
+        catalogImageId: catalogImageId > 0 ? catalogImageId : null,
+        componentImageId: componentImageId > 0 ? componentImageId : null,
         note: fields.$1,
         dimensions: fields.$2,
-        kind: kind,
+        kind: effectiveKind,
       ),
+      refreshAfter: true,
     );
   }
 
@@ -342,7 +402,7 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
       context: context,
       icon: Icons.delete_outline_rounded,
       title: 'حذف صورة المعرض',
-      subtitle: mStr(image['kindLabel'], 'صورة'),
+      subtitle: imageKindLabel,
       message:
           'ستُحذف هذه الصورة من معرض هذا البند وتصبح '
           'مستبدلة بسجل حركة، وصور الكتالوج الأصلية كما هي. '
@@ -432,10 +492,11 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
                   icon: Icons.info_outline_rounded,
                   // رسالة الخادم كما هي حرفيًا، بلا اسم جدول
                   // أو سكربت.
-                  text: mStr(
+                  text: JobOrderModuleService.safeGalleryMessage(
                     _data['message'],
-                    'معرض صور الجوب أوردر غير مفعّل بعد. '
-                    'تواصل مع الإدارة لتفعيله.',
+                    fallback:
+                        'معرض صور الجوب أوردر غير مفعّل بعد. '
+                        'تواصل مع الإدارة لتفعيله.',
                   ),
                 ),
               ],
@@ -618,7 +679,7 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
     'NotApplicable' => 'لا ينطبق',
     'ExceptionApproved' => 'إعفاء المدير',
     'Superseded' => 'مستبدلة',
-    _ => status,
+    _ => 'حالة غير معروفة',
   };
 
   Widget _helpCard(bool isDark) {
@@ -900,8 +961,20 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
                 isDark,
                 product: product,
                 slot: slot,
-                suggestions: mStr(slot['kind']) == 'Model3D'
+                suggestions:
+                    JobOrderModuleService.canonicalGalleryKind(
+                          slot['kind'],
+                        ) ==
+                        'Model3D'
                     ? mList(product['suggestions'])
+                          .where(
+                            (suggestion) =>
+                                JobOrderModuleService.canonicalGalleryKind(
+                                  suggestion['kind'] ?? 'Model3D',
+                                ) ==
+                                'Model3D',
+                          )
+                          .toList()
                     : const [],
               ),
             ],
@@ -996,13 +1069,30 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
             component: component,
             slot: slot,
             suggestions: suggestions
-                .where((s) => mStr(s['kind']) == mStr(slot['kind']))
+                .where(
+                  (s) =>
+                      JobOrderModuleService.canonicalGalleryKind(
+                        s['kind'],
+                      ) ==
+                      JobOrderModuleService.canonicalGalleryKind(
+                        slot['kind'],
+                      ),
+                )
                 .toList(),
           ),
         ],
       ],
     );
   }
+
+  String _kindLabel(String kind) => switch (kind) {
+    'Model3D' => 'صورة 3D',
+    'Gallery' => 'معرض إضافي',
+    'Drawing' => 'رسم 2D',
+    'Manufacturing' => 'تصميم تصنيع',
+    'Final' => 'صورة نهائية',
+    _ => 'صورة',
+  };
 
   IconData _kindIcon(String kind) => switch (kind) {
     'Model3D' => Icons.view_in_ar_rounded,
@@ -1023,15 +1113,55 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
     required List<Map<String, dynamic>> suggestions,
   }) {
     final textTheme = Theme.of(context).textTheme;
-    final kind = mStr(slot['kind']);
-    final title = mStr(slot['kindLabel'], kind);
+    // النوع بصيغته الكاملة دائمًا حتى لو رجع باسم قديم،
+    // فتظهر الصورة المتبناة وتُرسل كتاباتها لنفس الخانة.
+    final kind =
+        JobOrderModuleService.canonicalGalleryKind(slot['kind']) ??
+        mStr(slot['kind']);
+    final serverKindLabel = mStr(slot['kindLabel']);
+    final title = serverKindLabel.isNotEmpty &&
+            RegExp(r'[\u0600-\u06FF]').hasMatch(serverKindLabel)
+        ? serverKindLabel
+        : _kindLabel(kind);
     final required = mBool(slot['required']);
-    final complete = mBool(slot['complete']);
-    final status = mStr(slot['status']);
     final images = mList(slot['images']);
+    // حالة الخانة من صورتها الحية إن غابت عن الخانة،
+    // والاكتمال يتبع الحالة الحقيقية لا علمًا متأخرًا:
+    // المتبناة Ready تظهر «جاهزة» ومكتملة في نفس الخانة.
+    final status = mStr(slot['status']).isNotEmpty
+        ? mStr(slot['status'])
+        : (images.isEmpty ? '' : mStr(images.first['status']));
+    final complete =
+        mBool(slot['complete']) ||
+        const {
+          'Ready',
+          'Approved',
+          'NotApplicable',
+          'ExceptionApproved',
+        }.contains(status) ||
+        images.any(
+          (image) => const {
+            'Ready',
+            'Approved',
+          }.contains(mStr(image['status'])),
+        );
     final isGallery = kind == 'Gallery';
+    // الاقتراح الذي صار صورة في هذه الخانة لا يبقى معروضًا
+    // اقتراحًا حتى لو تأخر علم adopted من الخادم.
+    final adoptedIds = <int>{
+      for (final image in images) ...[
+        mInt(image['catalogImageId']),
+        mInt(image['componentImageId']),
+        mInt(image['sourceRefId']),
+      ],
+    }..removeWhere((id) => id <= 0);
     final pendingSuggestions = suggestions
-        .where((s) => !mBool(s['adopted']))
+        .where(
+          (s) =>
+              !mBool(s['adopted']) &&
+              !adoptedIds.contains(mInt(s['catalogImageId'])) &&
+              !adoptedIds.contains(mInt(s['componentImageId'])),
+        )
         .toList();
     final slotStateId = slot['slotStateId'];
     final canEdit = _ready && !_frozen && mBool(slot['canEdit']);
@@ -1061,7 +1191,10 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
         Icons.check_circle_rounded,
       ),
       (_, _, true) => (
-        mStr(slot['statusLabel'], _statusLabel(status)),
+        JobOrderModuleService.safeGalleryMessage(
+          slot['statusLabel'],
+          fallback: _statusLabel(status),
+        ),
         AppColors.classicSuccess(isDark),
         Icons.check_circle_rounded,
       ),
@@ -1197,8 +1330,8 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
         if (slotStateId != null) ...[
           const SizedBox(height: 8),
           Text(
-            '${mStr(slot['statusLabel'], _statusLabel(status))}: '
-            '${mStr(slot['reason'])}',
+            '${JobOrderModuleService.safeGalleryMessage(slot['statusLabel'], fallback: _statusLabel(status))}: '
+            '${JobOrderModuleService.safeGalleryMessage(slot['reason'], fallback: '')}',
             style: textTheme.bodyMedium?.copyWith(
               color: AppColors.classicWarning(isDark),
               fontWeight: FontWeight.w700,
@@ -1316,6 +1449,12 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
     final textTheme = Theme.of(context).textTheme;
     final url = JobOrderModuleService.imageUrl(image['url']);
     final status = mStr(image['status']);
+    final imageKind =
+        JobOrderModuleService.canonicalGalleryKind(image['kind']) ?? '';
+    final imageKindLabel = JobOrderModuleService.safeGalleryMessage(
+      image['kindLabel'],
+      fallback: _kindLabel(imageKind),
+    );
     final sourceLabel = switch (mStr(image['source'])) {
       'catalog' => 'متبناة من كتالوج المنتج',
       'componentCatalog' => 'متبناة من كتالوج المكوّن',
@@ -1331,11 +1470,11 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
         _imageBox(
           isDark,
           url,
-          mStr(image['kindLabel'], 'صورة'),
+          imageKindLabel,
           height: 140,
           onTap: url.isEmpty
               ? null
-              : () => _openViewer(mStr(image['kindLabel'], 'صورة'), image),
+              : () => _openViewer(imageKindLabel, image),
         ),
         const SizedBox(height: 6),
         Wrap(
@@ -1343,7 +1482,7 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
           runSpacing: 6,
           children: [
             StatusBadge(
-              label: mStr(image['kindLabel'], 'صورة'),
+              label: imageKindLabel,
               color: AppColors.classicGold(isDark),
               small: true,
             ),
@@ -1355,7 +1494,10 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
               small: true,
             ),
             StatusBadge(
-              label: mStr(image['statusLabel'], _statusLabel(status)),
+              label: JobOrderModuleService.safeGalleryMessage(
+                image['statusLabel'],
+                fallback: _statusLabel(status),
+              ),
               color: status == 'Approved'
                   ? AppColors.classicSuccess(isDark)
                   : AppColors.classicInfo(isDark),
@@ -1430,8 +1572,8 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
             onTap: () => _addImages(
               product: product,
               component: component,
-              kind: mStr(image['kind']),
-              replaceGalleryImageId: mStr(image['kind']) == 'Gallery'
+              kind: imageKind,
+              replaceGalleryImageId: imageKind == 'Gallery'
                   ? mInt(image['galleryImageId'])
                   : null,
             ),
@@ -1721,7 +1863,11 @@ class _AddImageDialogState extends State<_AddImageDialog> {
         : _product == null
         ? const <Map<String, dynamic>>[]
         : mList(_product!['slots']);
-    final kinds = slots.map((slot) => mStr(slot['kind'])).toList();
+    final kinds = <String>[];
+    for (final slot in slots) {
+      final kind = JobOrderModuleService.canonicalGalleryKind(slot['kind']);
+      if (kind != null && !kinds.contains(kind)) kinds.add(kind);
+    }
     return kinds.isEmpty ? const ['Model3D'] : kinds;
   }
 
@@ -1734,7 +1880,9 @@ class _AddImageDialogState extends State<_AddImageDialog> {
             ? null
             : mInt(widget.products.first['detailId']));
     _componentId = widget.initialComponentId;
-    final initialKind = widget.initialKind;
+    final initialKind = JobOrderModuleService.canonicalGalleryKind(
+      widget.initialKind,
+    );
     if (initialKind != null && _kinds.contains(initialKind)) {
       _kind = initialKind;
     } else {
@@ -1858,7 +2006,7 @@ class _AddImageDialogState extends State<_AddImageDialog> {
                 for (final kind in _kinds)
                   DropdownMenuItem<String>(
                     value: kind,
-                    child: Text(_kindLabels[kind] ?? kind),
+                    child: Text(_kindLabels[kind] ?? 'صورة'),
                   ),
               ],
               onChanged: (value) =>
