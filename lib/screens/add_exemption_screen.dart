@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../widgets/app_snackbar.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 
 import '../core/network/api_client.dart';
 import '../services/app_colors.dart';
