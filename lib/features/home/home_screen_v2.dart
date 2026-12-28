@@ -30,6 +30,7 @@ import '../../services/update_service.dart';
 import '../../services/user_service.dart';
 import '../../services/profile_avatar_service.dart';
 import '../../services/app_colors.dart';
+import 'widgets/profile_sheet.dart';
 import '../../core/responsive.dart';
 import '../../widgets/app_drawer.dart';
 
@@ -398,7 +399,17 @@ class _HomeViewState extends State<_HomeView>
     navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => screen));
   }
 
-  /// الضغط على صورة المستخدم في الرئيسية يفتح «ملفي» مباشرة.
+  /// الضغط على صورة المستخدم في الرئيسية يفتح بطاقة الملف
+  /// السريعة القديمة بكل خياراتها، وفيها «ملفي» والإعدادات.
+  void _openProfileSheet() {
+    final sheetContext = homeScaffoldKey.currentContext ?? context;
+    ProfileSheet.show(
+      sheetContext,
+      onMyProfile: () => _openMyProfile(),
+    );
+  }
+
+  /// فتح «ملفي» من بطاقة الملف السريعة.
   /// بوابته نفس بوابة مدخل الدرج: حساب مرتبط بموظف فقط. رقم
   /// الموظف قد لا يصل مع تسجيل الدخول، لذلك نتحقق منه عند
   /// الحاجة قبل الفتح، وغير المرتبط يرى سببًا واضحًا بدل شاشة فارغة.
@@ -506,7 +517,7 @@ class _HomeViewState extends State<_HomeView>
                   index: 0,
                   child: HomeTopBar(
                   onNotificationPressed: _openNotificationsPlaceholder,
-                  onAvatarTap: () => _openMyProfile(),
+                  onAvatarTap: _openProfileSheet,
                   ),
                 ),
               ),

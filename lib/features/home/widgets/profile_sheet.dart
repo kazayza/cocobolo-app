@@ -17,12 +17,17 @@ import 'profile_avatar.dart';
 
 /// بطاقة الملف السريعة — تفتح بالضغط على صورة المستخدم في الترويسة
 /// (اقتراح مُعتمد): بيانات المستخدم + أرقام اليوم السريعة +
-/// الإعدادات + تسجيل الخروج، بهوية «الكلاسي الهادئ».
+/// ملفي + الإعدادات + تسجيل الخروج، بهوية «الكلاسي الهادئ».
 class ProfileSheet extends StatelessWidget {
-  const ProfileSheet({super.key});
+  final VoidCallback? onMyProfile;
+
+  const ProfileSheet({super.key, this.onMyProfile});
 
   /// تعرض البطاقة كـ Bottom Sheet بزوايا الهوية.
-  static Future<void> show(BuildContext context) {
+  static Future<void> show(
+    BuildContext context, {
+    VoidCallback? onMyProfile,
+  }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     // الـ Bottom Sheet يُبنى فوق الـ Navigator الجذري، خارج شجرة الصفحة،
     // لذلك نلتقط HomeProvider من سياق الاستدعاء ونعيد توفيره داخل البطاقة
@@ -36,7 +41,7 @@ class ProfileSheet extends StatelessWidget {
       ),
       builder: (_) => ChangeNotifierProvider<HomeProvider>.value(
         value: home,
-        child: const ProfileSheet(),
+        child: ProfileSheet(onMyProfile: onMyProfile),
       ),
     );
   }
@@ -134,6 +139,19 @@ class ProfileSheet extends StatelessWidget {
               ),
 
               const SizedBox(height: 16),
+
+              // ملفي
+              _SheetAction(
+                icon: Icons.badge_outlined,
+                label: 'ملفي',
+                color: AppColors.classicText(isDark),
+                isDark: isDark,
+                onTap: () {
+                  Navigator.pop(context);
+                  onMyProfile?.call();
+                },
+              ),
+              const SizedBox(height: 8),
 
               // الإعدادات
               _SheetAction(
