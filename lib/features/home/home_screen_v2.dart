@@ -20,6 +20,7 @@ import '../../screens/followups_screen.dart';
 import '../../screens/global_search_screen.dart';
 import '../../screens/attendance_screen.dart';
 import '../../screens/add_lead_screen.dart';
+import '../../screens/my_profile_screen.dart';
 import '../../screens/notifications_screen.dart';
 import '../../screens/settings_screen.dart';
 import '../../screens/tasks_screen.dart';
@@ -29,7 +30,6 @@ import '../../services/update_service.dart';
 import '../../services/user_service.dart';
 import '../../services/profile_avatar_service.dart';
 import '../../services/app_colors.dart';
-import 'widgets/profile_sheet.dart';
 import '../../core/responsive.dart';
 import '../../widgets/app_drawer.dart';
 
@@ -88,6 +88,7 @@ class _HomeViewState extends State<_HomeView>
   bool _initialized = false;
   bool _showAttendance = false;
   int? _employeeId;
+  bool _openingMyProfile = false;
   bool _reminderShown = false;
 
   /// فحص التحديثات: عند فتح الرئيسية، ثم إعادة فحص عند عودة
@@ -397,6 +398,63 @@ class _HomeViewState extends State<_HomeView>
     navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => screen));
   }
 
+  /// الضغط على صورة المستخدم في الرئيسية يفتح «ملفي» مباشرة.
+  /// بوابته نفس بوابة مدخل الدرج: حساب مرتبط بموظف فقط. رقم
+  /// الموظف قد لا يصل مع تسجيل الدخول، لذلك نتحقق منه عند
+  /// الحاجة قبل الفتح، وغير المرتبط يرى سببًا واضحًا بدل شاشة فارغة.
+  Future<void> _openMyProfile() async {
+    if (_openingMyProfile) return;
+    _openingMyProfile = true;
+    try {
+      final auth = AuthProvider();
+      final userId = auth.userId;
+      if (userId == null) {
+        final context = navigatorKey.currentContext;
+        if (context != null) {
+          AppSnackbar.show(
+            context,
+            'جلسة المستخدم غير صالحة. الرجاء تسجيل الدخول مرة أخرى.',
+            type: AppSnackType.error,
+          );
+        }
+        return;
+      }
+
+      var employeeId =
+          _employeeId ?? auth.employeeId ?? PermissionService().employeeId;
+      employeeId ??= await UserService.getEmployeeId(userId);
+      if (!mounted) return;
+      _employeeId = employeeId;
+
+      if (employeeId == null) {
+        AppSnackbar.show(
+          context,
+          'حسابك غير مرتبط بموظف، لذلك لا يمكن فتح «ملفي».',
+          type: AppSnackType.warning,
+        );
+        return;
+      }
+
+      await navigatorKey.currentState?.push(
+        MaterialPageRoute(
+          builder: (_) => MyProfileScreen(
+            userId: userId,
+            username: auth.username ?? '',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      AppSnackbar.show(
+        context,
+        'تعذر التحقق من ارتباط الحساب بموظف. حاول مرة أخرى.',
+        type: AppSnackType.error,
+      );
+    } finally {
+      _openingMyProfile = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final homeProvider = context.watch<HomeProvider>();
@@ -448,7 +506,7 @@ class _HomeViewState extends State<_HomeView>
                   index: 0,
                   child: HomeTopBar(
                   onNotificationPressed: _openNotificationsPlaceholder,
-                  onAvatarTap: _openProfileSheet,
+                  onAvatarTap: () => _openMyProfile(),
                   ),
                 ),
               ),
@@ -776,13 +834,6 @@ void _openNotificationsPlaceholder() {
 // ── فتح القائمة الجانبية (Drawer) ──────────────────────────
 void _openMenuPlaceholder() {
   homeScaffoldKey.currentState?.openDrawer();
-}
-
-// ── فتح بطاقة الملف السريعة (Bottom Sheet) ───────────────
-void _openProfileSheet() {
-  final context = homeScaffoldKey.currentContext;
-  if (context == null) return;
-  ProfileSheet.show(context);
 }
 
 // ── فتح الإعدادات (فيها تغيير كلمة المرور) ─────────────────
