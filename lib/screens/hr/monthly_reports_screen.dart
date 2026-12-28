@@ -1,4 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../services/app_colors.dart';
 import '../../services/design_tokens.dart';
@@ -7,7 +14,9 @@ import '../../services/permission_service.dart';
 import '../../widgets/app_drawer.dart';
 import '../../widgets/app_snackbar.dart';
 import '../../widgets/design_kit.dart';
+import '../attendance_report_screen.dart';
 import 'hr_common.dart';
+import 'payslip_screen.dart';
 
 /// التقارير الشهرية — بلغة «طلب إذن» المرجع المعتمد (أحمد 2026-12-28):
 /// شريط نافي وكبسولة ذهبية وهيرو متدرج وكروت بيضاء وبلاطات مختارها
@@ -15,6 +24,10 @@ import 'hr_common.dart';
 /// بمرآة صفحتي الويب:
 /// شهر وفرع (والكل اختياري هنا للعرض) وقسم للحضور، إجماليات
 /// وصفوف، وتصدير Excel بالأعمدة نفسها التي يصدّرها الويب.
+/// اقتراحات أحمد المنفذة 2026-12-28: تفصيل الخصومات، بحث وترتيب
+/// داخل الصفوف المعروضة، مقارنة بالشهر السابق، قسم من قوائم
+/// الموظفين الحقيقية، ضغط الكارت لسجل الحضور/قسيمة الراتب،
+/// مشاركة PDF، ورسم مقارنة فروع من الصفوف المعروضة نفسها.
 class MonthlyReportsScreen extends StatefulWidget {
   final int userId;
   final String username;
@@ -35,16 +48,22 @@ class MonthlyReportsScreen extends StatefulWidget {
 
 class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
   final HrParityService _service = HrParityService();
-  final TextEditingController _departmentCtrl = TextEditingController();
+  final TextEditingController _searchCtrl = TextEditingController();
 
   String _month = hrMonthKey(DateTime.now());
   int _tab = 0; // 0 حضور، 1 رواتب
   List<Map<String, dynamic>> _branches = [];
+  List<String> _departments = [];
   int? _branchId;
+  String? _department;
+  String _sort = 'default';
   Map<String, dynamic>? _attendance;
   Map<String, dynamic>? _payroll;
+  Map<String, dynamic>? _previousAttendance;
+  Map<String, dynamic>? _previousPayroll;
   bool _loading = true;
   bool _busy = false;
+  bool _exportingPdf = false;
   String? _error;
 
   bool get _isDark => hrIsDark();
@@ -57,10 +76,22 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
       _month = hrStr(preview['month'], _month);
       _tab = hrInt(preview['tab']);
       _branches = hrRows(preview['branches']);
+      _departments = (preview['departments'] as List? ?? const [])
+          .map((value) => value.toString())
+          .where((value) => value.isNotEmpty)
+          .toList();
       _branchId =
           preview['branchId'] == null ? null : hrInt(preview['branchId']);
+      final previewDepartment = preview['department']?.toString().trim();
+      _department =
+          previewDepartment == null || previewDepartment.isEmpty
+              ? null
+              : previewDepartment;
       _attendance = preview['attendance'] as Map<String, dynamic>?;
       _payroll = preview['payroll'] as Map<String, dynamic>?;
+      _previousAttendance =
+          preview['previousAttendance'] as Map<String, dynamic>?;
+      _previousPayroll = preview['previousPayroll'] as Map<String, dynamic>?;
       _loading = false;
     } else {
       _load();
@@ -69,7 +100,7 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
 
   @override
   void dispose() {
-    _departmentCtrl.dispose();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -88,7 +119,8 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
       _error = null;
     });
     try {
-      final department = _departmentCtrl.text.trim();
+      final department = _department;
+      final previousMonth = _previousMonthKey(_month);
       // كل تقرير على حدة: من يملك الحضور فقط (أو الرواتب فقط)
       // لا يحجبه رفض التبويب الآخر.
       Future<Map<String, dynamic>> safe(
@@ -103,20 +135,39 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
       final branches = await _service
           .getPayrollBranches()
           .catchError((_) => <Map<String, dynamic>>[]);
+      final departments = await _service
+          .getDepartments()
+          .catchError((_) => <String>[]);
       final attendance = await safe(_service.getAttendanceMonthlyReport(
         month: _month,
         branchId: _branchId,
-        department: department.isEmpty ? null : department,
+        department: department,
       ));
       final payroll = await safe(_service.getPayrollMonthlyReport(
         month: _month,
         branchId: _branchId,
       ));
+      final previousAttendance = await safe(
+        _service.getAttendanceMonthlyReport(
+          month: previousMonth,
+          branchId: _branchId,
+          department: department,
+        ),
+      );
+      final previousPayroll = await safe(
+        _service.getPayrollMonthlyReport(
+          month: previousMonth,
+          branchId: _branchId,
+        ),
+      );
       if (!mounted) return;
       setState(() {
         _branches = branches;
+        _departments = departments;
         _attendance = attendance;
         _payroll = payroll;
+        _previousAttendance = previousAttendance;
+        _previousPayroll = previousPayroll;
         _loading = false;
       });
     } catch (e) {
@@ -129,16 +180,18 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
   }
 
   Future<void> _export() async {
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _exportingPdf = false;
+    });
     try {
       if (_tab == 0) {
-        final department = _departmentCtrl.text.trim();
         await _service.downloadAndShareExcel(
           path: '/api/attendance/monthly-report/export',
           query: {
             'month': _month,
             'branchId': _branchId,
-            'department': department.isEmpty ? null : department,
+            'department': _department,
           },
           fileName: 'attendance-$_month.xlsx',
           shareText: 'تقرير الحضور الشهري — ${hrMonthLabel(_month)}',
@@ -177,9 +230,59 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
     return 'فرع';
   }
 
-  String get _departmentLabel {
-    final department = _departmentCtrl.text.trim();
-    return department.isEmpty ? 'كل الأقسام' : department;
+  String get _departmentLabel => _department ?? 'كل الأقسام';
+
+  String _previousMonthKey(String month) {
+    final parts = month.split('-');
+    final current = DateTime(int.parse(parts[0]), int.parse(parts[1]));
+    return hrMonthKey(DateTime(current.year, current.month - 1));
+  }
+
+  String _normalizeSearch(String value) => value
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp('[إأآا]'), 'ا')
+      .replaceAll('ة', 'ه')
+      .replaceAll('ى', 'ي')
+      .replaceAll(RegExp(r'[ً-ٟ]'), '');
+
+  List<Map<String, dynamic>> _visibleRows(Map<String, dynamic>? report) {
+    final query = _normalizeSearch(_searchCtrl.text);
+    final rows = hrRows(report?['rows']).where((row) {
+      if (query.isEmpty) return true;
+      return _normalizeSearch(hrStr(row['EmployeeName'])).contains(query) ||
+          _normalizeSearch(hrStr(row['Department'])).contains(query) ||
+          _normalizeSearch(hrStr(row['JobTitle'])).contains(query) ||
+          _normalizeSearch(hrStr(row['BranchName'])).contains(query);
+    }).toList();
+    int compareNum(num a, num b) => b.compareTo(a);
+    switch (_sort) {
+      case 'absence':
+        rows.sort(
+          (a, b) => compareNum(
+            hrNum(_tab == 0 ? a['AbsentDays'] : a['AbsenceDays']),
+            hrNum(_tab == 0 ? b['AbsentDays'] : b['AbsenceDays']),
+          ),
+        );
+        break;
+      case 'late':
+        rows.sort(
+          (a, b) => compareNum(
+            hrNum(_tab == 0 ? a['TotalLateMinutes'] : a['LateMinutesTotal']),
+            hrNum(_tab == 0 ? b['TotalLateMinutes'] : b['LateMinutesTotal']),
+          ),
+        );
+        break;
+      case 'net':
+        rows.sort(
+          (a, b) => compareNum(
+            hrNum(_tab == 0 ? a['AttendancePercentage'] : a['NetSalary']),
+            hrNum(_tab == 0 ? b['AttendancePercentage'] : b['NetSalary']),
+          ),
+        );
+        break;
+    }
+    return rows;
   }
 
   double _payrollDeductions(Map<String, dynamic> totals) =>
@@ -187,6 +290,273 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
       hrNum(totals['late']) +
       hrNum(totals['loan']) +
       hrNum(totals['penalty']);
+
+  bool get _canOpenAttendanceRows {
+    final perms = PermissionService();
+    return perms.isAdmin ||
+        perms.isSalesManager ||
+        perms.isAccountManagerExact ||
+        perms.isAccountExact ||
+        perms.isHrManager;
+  }
+
+  bool _canOpenAttendanceRow(Map<String, dynamic> row) =>
+      _canOpenAttendanceRows ||
+      (PermissionService().employeeId != null &&
+          PermissionService().employeeId == hrInt(row['EmployeeID']));
+
+  bool _canOpenPayrollRow(Map<String, dynamic> row) =>
+      hrInt(row['PayrollID']) > 0 &&
+      (PermissionService().canViewPayrollModule ||
+          (PermissionService().employeeId != null &&
+              PermissionService().employeeId == hrInt(row['EmployeeID'])));
+
+  void _openAttendanceRow(Map<String, dynamic> row) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AttendanceReportScreen(
+          userId: widget.userId,
+          username: widget.username,
+          initialEmployeeName: hrStr(row['EmployeeName']),
+          initialMonth: _month,
+        ),
+      ),
+    );
+  }
+
+  void _openPayrollRow(Map<String, dynamic> row) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PayslipScreen(
+          payrollId: hrInt(row['PayrollID']),
+          username: widget.username,
+        ),
+      ),
+    );
+  }
+
+  String _comparisonText(bool isAttendance) {
+    final previous = isAttendance ? _previousAttendance : _previousPayroll;
+    if (previous == null || previous['error'] != null) {
+      return 'لا توجد بيانات مقارنة متاحة';
+    }
+    final previousRows = hrRows(previous['rows']);
+    if (previousRows.isEmpty) return 'لا توجد بيانات في الشهر السابق';
+    final currentTotals = _totalsOf(isAttendance ? _attendance : _payroll);
+    final previousTotals = _totalsOf(previous);
+    if (isAttendance) {
+      final delta = hrNum(currentTotals['averageAttendancePercentage']) -
+          hrNum(previousTotals['averageAttendancePercentage']);
+      final sign = delta > 0 ? '+' : '';
+      return '$sign${hrMoney(delta)} نقطة عن ${hrMonthLabel(_previousMonthKey(_month))}';
+    }
+    final current = hrNum(currentTotals['net']);
+    final before = hrNum(previousTotals['net']);
+    final delta = current - before;
+    final sign = delta > 0 ? '+' : '';
+    final percent = before == 0
+        ? ''
+        : ' (${delta >= 0 ? '+' : ''}${hrMoney(delta / before * 100)}٪)';
+    return '$sign${hrMoney(delta)} جـ$percent عن ${hrMonthLabel(_previousMonthKey(_month))}';
+  }
+
+  List<Map<String, dynamic>> _branchAggregates(
+    List<Map<String, dynamic>> rows,
+  ) {
+    final grouped = <String, Map<String, dynamic>>{};
+    for (final row in rows) {
+      final branchId = hrInt(row['BranchID']);
+      var branchName = hrStr(row['BranchName']);
+      if (branchName.isEmpty) {
+        branchName = branchId == 0 ? 'بدون فرع' : 'فرع $branchId';
+        for (final branch in _branches) {
+          if (hrInt(branch['BranchID']) == branchId) {
+            branchName = hrStr(branch['BranchName'], branchName);
+            break;
+          }
+        }
+      }
+      final aggregate = grouped.putIfAbsent(
+        '$branchId|$branchName',
+        () => <String, dynamic>{
+          'name': branchName,
+          'employees': 0,
+          'attendanceTotal': 0.0,
+          'absentDays': 0,
+          'net': 0.0,
+          'deductions': 0.0,
+        },
+      );
+      aggregate['employees'] = hrInt(aggregate['employees']) + 1;
+      aggregate['attendanceTotal'] =
+          hrNum(aggregate['attendanceTotal']) +
+              hrNum(row['AttendancePercentage']);
+      aggregate['absentDays'] = hrInt(aggregate['absentDays']) +
+          hrInt(_tab == 0 ? row['AbsentDays'] : row['AbsenceDays']);
+      aggregate['net'] = hrNum(aggregate['net']) + hrNum(row['NetSalary']);
+      aggregate['deductions'] = hrNum(aggregate['deductions']) +
+          hrNum(row['AbsenceDeduction']) +
+          hrNum(row['LateDeduction']) +
+          hrNum(row['LoanDeduction']) +
+          hrNum(row['PenaltyDeduction']);
+    }
+    final result = grouped.values.toList();
+    for (final aggregate in result) {
+      final employees = hrInt(aggregate['employees']);
+      aggregate['averageAttendance'] = employees == 0
+          ? 0.0
+          : hrNum(aggregate['attendanceTotal']) / employees;
+    }
+    result.sort(
+      (a, b) => hrNum(_tab == 0 ? b['averageAttendance'] : b['net'])
+          .compareTo(hrNum(_tab == 0 ? a['averageAttendance'] : a['net'])),
+    );
+    return result;
+  }
+
+  Future<void> _exportPdf() async {
+    final isAttendance = _tab == 0;
+    final report = isAttendance ? _attendance : _payroll;
+    if (report == null || report['error'] != null) return;
+    setState(() {
+      _busy = true;
+      _exportingPdf = true;
+    });
+    try {
+      final rows = _visibleRows(report);
+      final totals = _totalsOf(report);
+      final branches = _branchAggregates(rows);
+      final regular = await PdfGoogleFonts.tajawalRegular();
+      final bold = await PdfGoogleFonts.tajawalBold();
+      final document = pw.Document();
+      pw.Widget line(String label, String value) => pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 5),
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.SizedBox(
+                  width: 150,
+                  child: pw.Text(
+                    label,
+                    style: pw.TextStyle(font: regular, fontSize: 11),
+                  ),
+                ),
+                pw.Expanded(
+                  child: pw.Text(
+                    value,
+                    style: pw.TextStyle(font: bold, fontSize: 11),
+                  ),
+                ),
+              ],
+            ),
+          );
+      document.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(28),
+          textDirection: pw.TextDirection.rtl,
+          theme: pw.ThemeData.withFont(base: regular, bold: bold),
+          build: (_) => [
+            pw.Text(
+              isAttendance
+                  ? 'تقرير الحضور الشهري'
+                  : 'تقرير الرواتب الشهري',
+              style: pw.TextStyle(font: bold, fontSize: 18),
+            ),
+            pw.SizedBox(height: 6),
+            line('الشهر', hrMonthLabel(_month)),
+            line('الفرع', _branchLabel),
+            if (isAttendance) line('القسم', _departmentLabel),
+            if (_searchCtrl.text.trim().isNotEmpty)
+              line('البحث المعروض', _searchCtrl.text.trim()),
+            line('الصفوف المعروضة', '${rows.length}'),
+            line('مقارنة بالشهر السابق', _comparisonText(isAttendance)),
+            pw.SizedBox(height: 10),
+            pw.Text('إجماليات الشهر',
+                style: pw.TextStyle(font: bold, fontSize: 14)),
+            pw.SizedBox(height: 6),
+            if (isAttendance) ...[
+              line('الموظفون', '${hrInt(totals['employeeCount'])}'),
+              line('أيام الحضور', '${hrInt(totals['presentDays'])}'),
+              line('أيام الغياب', '${hrInt(totals['absentDays'])}'),
+              line(
+                'متوسط نسبة الحضور',
+                '${hrMoney(totals['averageAttendancePercentage'])}٪',
+              ),
+            ] else ...[
+              line('إجمالي الأساسي', '${hrMoney(totals['basic'])} جـ'),
+              line('المكافآت', '${hrMoney(totals['bonus'])} جـ'),
+              line('خصم غياب', '${hrMoney(totals['absence'])} جـ'),
+              line('خصم تأخير', '${hrMoney(totals['late'])} جـ'),
+              line('خصم سلفة', '${hrMoney(totals['loan'])} جـ'),
+              line('خصم جزاء', '${hrMoney(totals['penalty'])} جـ'),
+              line(
+                'إجمالي الخصومات',
+                '${hrMoney(_payrollDeductions(totals))} جـ',
+              ),
+              line('إجمالي الصافي', '${hrMoney(totals['net'])} جـ'),
+            ],
+            pw.SizedBox(height: 12),
+            pw.Text('مقارنة الفروع من الصفوف المعروضة',
+                style: pw.TextStyle(font: bold, fontSize: 14)),
+            pw.SizedBox(height: 6),
+            if (branches.isEmpty)
+              pw.Text('لا توجد فروع في الصفوف المعروضة')
+            else
+              for (final branch in branches)
+                line(
+                  hrStr(branch['name'], 'فرع'),
+                  isAttendance
+                      ? 'متوسط حضور ${hrMoney(branch['averageAttendance'])}٪ — ${hrInt(branch['employees'])} موظف — غياب ${hrInt(branch['absentDays'])} يوم'
+                      : 'صافي ${hrMoney(branch['net'])} جـ — ${hrInt(branch['employees'])} موظف — خصومات ${hrMoney(branch['deductions'])} جـ',
+                ),
+            pw.SizedBox(height: 12),
+            pw.Text('الموظفون المعروضون',
+                style: pw.TextStyle(font: bold, fontSize: 14)),
+            pw.SizedBox(height: 6),
+            if (rows.isEmpty)
+              pw.Text('لا توجد صفوف مطابقة')
+            else
+              for (final row in rows)
+                line(
+                  hrStr(row['EmployeeName'], 'موظف'),
+                  isAttendance
+                      ? '${hrStr(row['Department'], 'بلا قسم')} — حضور ${hrInt(row['PresentDays'])} — غياب ${hrInt(row['AbsentDays'])} — تأخير ${hrInt(row['TotalLateMinutes'])} دقيقة — نسبة ${hrMoney(row['AttendancePercentage'])}٪'
+                      : '${hrStr(row['Department'], 'بلا قسم')} — أساسي ${hrMoney(row['BasicSalary'])} جـ — مكافآت ${hrMoney(row['BonusInPayroll'])} جـ — خصم غياب ${hrMoney(row['AbsenceDeduction'])} — تأخير ${hrMoney(row['LateDeduction'])} — سلفة ${hrMoney(row['LoanDeduction'])} — جزاء ${hrMoney(row['PenaltyDeduction'])} — صافي ${hrMoney(row['NetSalary'])} جـ',
+                ),
+          ],
+        ),
+      );
+      final bytes = await document.save();
+      final directory = await getTemporaryDirectory();
+      final file = File(
+        '${directory.path}/${isAttendance ? 'attendance' : 'payroll'}-$_month.pdf',
+      );
+      await file.writeAsBytes(bytes, flush: true);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path, mimeType: 'application/pdf')],
+          subject: isAttendance
+              ? 'تقرير الحضور الشهري — ${hrMonthLabel(_month)}'
+              : 'تقرير الرواتب الشهري — ${hrMonthLabel(_month)}',
+          text: isAttendance
+              ? 'تقرير الحضور الشهري — ${hrMonthLabel(_month)}'
+              : 'تقرير الرواتب الشهري — ${hrMonthLabel(_month)}',
+        ),
+      );
+    } catch (e) {
+      _snack(e.toString(), error: true);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _exportingPdf = false;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -290,6 +660,8 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
                         const SizedBox(height: AppSpacing.lg),
                         _buildFilters(isDark),
                         const SizedBox(height: AppSpacing.lg),
+                        _buildSearchSort(isDark),
+                        const SizedBox(height: AppSpacing.lg),
                         if (_tab == 0)
                           _buildAttendance(isDark)
                         else
@@ -301,11 +673,16 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
     );
   }
 
-  Widget _card(bool isDark, {required Widget child}) {
+  Widget _card(
+    bool isDark, {
+    required Widget child,
+    VoidCallback? onTap,
+  }) {
     return AppCard(
       color: isDark ? AppPalette.slate800 : Colors.white,
       padding: const EdgeInsets.all(AppSpacing.lg),
       radius: AppRadius.xxl,
+      onTap: onTap,
       child: child,
     );
   }
@@ -484,6 +861,13 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
               );
             },
           ),
+          const SizedBox(height: AppSpacing.md),
+          _glassPill(
+            icon: Icons.trending_up_rounded,
+            label: 'مقارنة بالشهر السابق',
+            value: hasError ? '—' : _comparisonText(isAttendance),
+            isHighlighted: true,
+          ),
         ],
       ),
     );
@@ -598,39 +982,42 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
       _load();
     }
 
-    final departmentField = TextField(
-      controller: _departmentCtrl,
+    final departmentOptions = <String>{
+      if (_department != null) _department!,
+      ..._departments,
+      ...hrRows(_attendance?['rows'])
+          .map((row) => hrStr(row['Department']))
+          .where((value) => value.isNotEmpty),
+    }.toList()
+      ..sort();
+    final departmentField = DropdownButtonFormField<String>(
+      key: ValueKey<String>(_department ?? ''),
+      initialValue: _department ?? '',
+      isExpanded: true,
+      dropdownColor: isDark ? AppPalette.slate800 : Colors.white,
       style: TextStyle(fontSize: 13, color: AppColors.text(isDark)),
       decoration: _modernInputDecoration(
         isDark,
-        'القسم (اختياري)',
+        'القسم',
         Icons.apartment_rounded,
       ),
-      onSubmitted: (_) => _load(),
-    );
-    final applyButton = FilledButton.icon(
-      onPressed: _busy ? null : _load,
-      style: FilledButton.styleFrom(
-        backgroundColor: AppColors.navy,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg,
-          vertical: 14,
+      items: <DropdownMenuItem<String>>[
+        const DropdownMenuItem<String>(
+          value: '',
+          child: Text('كل الأقسام'),
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.all(AppRadius.md),
-          side: const BorderSide(color: AppColors.gold),
-        ),
-      ),
-      icon: const Icon(
-        Icons.filter_alt_rounded,
-        size: 18,
-        color: AppColors.gold,
-      ),
-      label: const Text(
-        'تطبيق',
-        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
-      ),
+        for (final department in departmentOptions)
+          DropdownMenuItem<String>(
+            value: department,
+            child: Text(department),
+          ),
+      ],
+      onChanged: (value) {
+        setState(
+          () => _department = value == null || value.isEmpty ? null : value,
+        );
+        _load();
+      },
     );
 
     return _card(
@@ -747,23 +1134,7 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
           ),
           if (_tab == 0) ...<Widget>[
             const SizedBox(height: AppSpacing.md),
-            if (_largeFont)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  departmentField,
-                  const SizedBox(height: AppSpacing.sm),
-                  applyButton,
-                ],
-              )
-            else
-              Row(
-                children: <Widget>[
-                  Expanded(child: departmentField),
-                  const SizedBox(width: AppSpacing.sm),
-                  applyButton,
-                ],
-              ),
+            departmentField,
           ],
         ],
       ),
@@ -775,6 +1146,7 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
     required String label,
     required bool selected,
     required VoidCallback onTap,
+    IconData icon = Icons.apartment_rounded,
   }) {
     return InkWell(
       onTap: onTap,
@@ -798,8 +1170,8 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
         ),
         child: Row(
           children: <Widget>[
-            const Icon(
-              Icons.apartment_rounded,
+            Icon(
+              icon,
               size: 20,
               color: AppColors.gold,
             ),
@@ -1054,12 +1426,203 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
     );
   }
 
+
+  Widget _buildSearchSort(bool isDark) {
+    final options = <(String, String, IconData)>[
+      ('default', 'الافتراضي', Icons.sort_rounded),
+      ('absence', 'أعلى غياب', Icons.cancel_rounded),
+      ('late', 'أعلى تأخير', Icons.schedule_rounded),
+      (
+        'net',
+        _tab == 0 ? 'أعلى حضور' : 'أعلى صافي',
+        _tab == 0 ? Icons.percent_rounded : Icons.payments_rounded,
+      ),
+    ];
+    return _card(
+      isDark,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const AppSectionHeader(
+            title: 'بحث وترتيب الموظفين',
+            icon: Icons.search_rounded,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _searchCtrl,
+            style: TextStyle(fontSize: 13, color: AppColors.text(isDark)),
+            decoration: _modernInputDecoration(
+              isDark,
+              'ابحث باسم الموظف أو القسم',
+              Icons.search_rounded,
+            ).copyWith(
+              suffixIcon: _searchCtrl.text.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.clear_rounded),
+                      tooltip: 'مسح البحث',
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() {});
+                      },
+                    ),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final tileWidth = _largeFont
+                  ? constraints.maxWidth
+                  : (constraints.maxWidth - AppSpacing.sm) / 2;
+              return Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: <Widget>[
+                  for (final option in options)
+                    SizedBox(
+                      width: tileWidth,
+                      child: _filterTile(
+                        isDark,
+                        label: option.$2,
+                        selected: _sort == option.$1,
+                        icon: option.$3,
+                        onTap: () => setState(() => _sort = option.$1),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _branchChart(bool isDark, List<Map<String, dynamic>> rows) {
+    final branches = _branchAggregates(rows);
+    if (branches.isEmpty) return const SizedBox.shrink();
+    final maxValue = branches
+        .map(
+          (branch) => hrNum(
+            _tab == 0 ? branch['averageAttendance'] : branch['net'],
+          ),
+        )
+        .fold<double>(0, (a, b) => a > b ? a : b);
+    return _card(
+      isDark,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const AppSectionHeader(
+            title: 'مقارنة الفروع',
+            icon: Icons.bar_chart_rounded,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            _tab == 0
+                ? 'متوسط نسبة الحضور من الصفوف المعروضة'
+                : 'إجمالي الصافي من الصفوف المعروضة',
+            style: TextStyle(
+              fontSize: 11.5,
+              color: AppColors.textSecondary(isDark),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          for (var i = 0; i < branches.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(height: AppSpacing.md),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    hrStr(branches[i]['name'], 'فرع'),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.text(isDark),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Text(
+                  _tab == 0
+                      ? '${hrMoney(branches[i]['averageAttendance'])}٪'
+                      : '${hrMoney(branches[i]['net'])} جـ',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w900,
+                    color: isDark ? AppColors.goldLight : AppColors.navy,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            ClipRRect(
+              borderRadius: AppRadius.all(AppRadius.pill),
+              child: LinearProgressIndicator(
+                value: maxValue <= 0
+                    ? 0
+                    : (hrNum(
+                          _tab == 0
+                              ? branches[i]['averageAttendance']
+                              : branches[i]['net'],
+                        ) /
+                        maxValue),
+                minHeight: 10,
+                backgroundColor: isDark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : AppPalette.slate100,
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  AppColors.gold,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              _tab == 0
+                  ? '${hrInt(branches[i]['employees'])} موظف • غياب ${hrInt(branches[i]['absentDays'])} يوم'
+                  : '${hrInt(branches[i]['employees'])} موظف • خصومات ${hrMoney(branches[i]['deductions'])} جـ',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: AppColors.textSecondary(isDark),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _openHint(bool isDark, String label) {
+    return Row(
+      children: <Widget>[
+        const Icon(
+          Icons.open_in_new_rounded,
+          size: 18,
+          color: AppColors.goldDark,
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: isDark ? AppColors.goldLight : AppColors.navy,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildAttendance(bool isDark) {
     final report = _attendance ?? const <String, dynamic>{};
     if (report['error'] != null) {
       return AppError(message: '${report['error']}', onRetry: _load);
     }
-    final rows = hrRows(report['rows']);
+    final allRows = hrRows(report['rows']);
+    final rows = _visibleRows(report);
     final totals = _totalsOf(report);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1094,12 +1657,20 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
             emphasize: true,
           ),
         ]),
+        if (rows.isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppSpacing.lg),
+          _branchChart(isDark, rows),
+        ],
         const SizedBox(height: AppSpacing.lg),
         if (rows.isEmpty)
-          const AppEmpty(
+          AppEmpty(
             icon: Icons.fact_check_outlined,
-            message: 'لا توجد بيانات حضور لهذا الشهر',
-            hint: 'غيّر الشهر أو الفرع أو القسم',
+            message: allRows.isEmpty
+                ? 'لا توجد بيانات حضور لهذا الشهر'
+                : 'لا توجد نتائج مطابقة للبحث',
+            hint: allRows.isEmpty
+                ? 'غيّر الشهر أو الفرع أو القسم'
+                : 'غيّر كلمة البحث',
           )
         else
           for (var i = 0; i < rows.length; i++) ...<Widget>[
@@ -1112,8 +1683,10 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
 
   Widget _attendanceRow(bool isDark, Map<String, dynamic> row) {
     final name = hrStr(row['EmployeeName'], 'موظف');
+    final canOpen = _canOpenAttendanceRow(row);
     return _card(
       isDark,
+      onTap: canOpen ? () => _openAttendanceRow(row) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -1181,6 +1754,10 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
               Icons.money_off_rounded,
             ),
           ]),
+          if (canOpen) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            _openHint(isDark, 'اضغط لفتح سجل حضور الموظف في هذا الشهر'),
+          ],
         ],
       ),
     );
@@ -1191,7 +1768,8 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
     if (report['error'] != null) {
       return AppError(message: '${report['error']}', onRetry: _load);
     }
-    final rows = hrRows(report['rows']);
+    final allRows = hrRows(report['rows']);
+    final rows = _visibleRows(report);
     final totals = _totalsOf(report);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1213,6 +1791,30 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
           ),
           _infoCell(
             isDark,
+            'خصم غياب',
+            '${hrMoney(totals['absence'])} جـ',
+            Icons.cancel_rounded,
+          ),
+          _infoCell(
+            isDark,
+            'خصم تأخير',
+            '${hrMoney(totals['late'])} جـ',
+            Icons.schedule_rounded,
+          ),
+          _infoCell(
+            isDark,
+            'خصم سلفة',
+            '${hrMoney(totals['loan'])} جـ',
+            Icons.account_balance_rounded,
+          ),
+          _infoCell(
+            isDark,
+            'خصم جزاء',
+            '${hrMoney(totals['penalty'])} جـ',
+            Icons.gavel_rounded,
+          ),
+          _infoCell(
+            isDark,
             'إجمالي الخصومات',
             '${hrMoney(_payrollDeductions(totals))} جـ',
             Icons.money_off_rounded,
@@ -1226,12 +1828,20 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
             emphasize: true,
           ),
         ]),
+        if (rows.isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppSpacing.lg),
+          _branchChart(isDark, rows),
+        ],
         const SizedBox(height: AppSpacing.lg),
         if (rows.isEmpty)
-          const AppEmpty(
+          AppEmpty(
             icon: Icons.payments_outlined,
-            message: 'لا توجد رواتب مسجلة لهذا الشهر',
-            hint: 'عالج رواتب فرع أولًا أو غيّر الفلتر',
+            message: allRows.isEmpty
+                ? 'لا توجد رواتب مسجلة لهذا الشهر'
+                : 'لا توجد نتائج مطابقة للبحث',
+            hint: allRows.isEmpty
+                ? 'عالج رواتب فرع أولًا أو غيّر الفلتر'
+                : 'غيّر كلمة البحث',
           )
         else
           for (var i = 0; i < rows.length; i++) ...<Widget>[
@@ -1248,8 +1858,10 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
         hrNum(row['LoanDeduction']) +
         hrNum(row['PenaltyDeduction']);
     final name = hrStr(row['EmployeeName'], 'موظف');
+    final canOpen = _canOpenPayrollRow(row);
     return _card(
       isDark,
+      onTap: canOpen ? () => _openPayrollRow(row) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -1314,9 +1926,34 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
             ),
             _infoCell(
               isDark,
-              'الخصومات',
+              'خصم غياب',
+              '${hrMoney(row['AbsenceDeduction'])} جـ',
+              Icons.cancel_rounded,
+            ),
+            _infoCell(
+              isDark,
+              'خصم تأخير',
+              '${hrMoney(row['LateDeduction'])} جـ',
+              Icons.schedule_rounded,
+            ),
+            _infoCell(
+              isDark,
+              'خصم سلفة',
+              '${hrMoney(row['LoanDeduction'])} جـ',
+              Icons.account_balance_rounded,
+            ),
+            _infoCell(
+              isDark,
+              'خصم جزاء',
+              '${hrMoney(row['PenaltyDeduction'])} جـ',
+              Icons.gavel_rounded,
+            ),
+            _infoCell(
+              isDark,
+              'إجمالي الخصومات',
               '${hrMoney(deductions)} جـ',
               Icons.money_off_rounded,
+              emphasize: true,
             ),
             _infoCell(
               isDark,
@@ -1325,6 +1962,10 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
               Icons.fact_check_rounded,
             ),
           ]),
+          if (canOpen) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            _openHint(isDark, 'اضغط لفتح قسيمة راتب الموظف'),
+          ],
         ],
       ),
     );
@@ -1354,44 +1995,87 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
         ),
       ],
     );
-    final exportButton = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 50),
-      child: _busy
-          ? FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.gold,
-                foregroundColor: AppColors.navy,
-                disabledBackgroundColor: AppColors.gold,
-                disabledForegroundColor: AppColors.navy,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppRadius.all(AppRadius.lg),
-                ),
-              ),
-              onPressed: null,
-              icon: const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AppColors.navy,
-                ),
-              ),
-              label: const Text(
-                'جاري التصدير...',
-                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
-              ),
-            )
-          : GoldButton(
-              label: 'تصدير Excel',
-              icon: Icons.download_rounded,
-              onPressed: _loading ||
-                      _error != null ||
-                      (_tab == 0 ? _attendance : _payroll)?['error'] != null
-                  ? null
-                  : _export,
+    final canExport = !_loading &&
+        _error == null &&
+        (_tab == 0 ? _attendance : _payroll)?['error'] == null;
+    Widget busyButton(String label) => FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.gold,
+            foregroundColor: AppColors.navy,
+            disabledBackgroundColor: AppColors.gold,
+            disabledForegroundColor: AppColors.navy,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: 14,
             ),
+            shape: RoundedRectangleBorder(
+              borderRadius: AppRadius.all(AppRadius.lg),
+            ),
+          ),
+          onPressed: null,
+          icon: const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: AppColors.navy,
+            ),
+          ),
+          label: Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+          ),
+        );
+    final exportButtons = Row(
+      children: <Widget>[
+        Expanded(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 50),
+            child: _busy && !_exportingPdf
+                ? busyButton('جاري Excel...')
+                : GoldButton(
+                    label: 'تصدير Excel',
+                    icon: Icons.download_rounded,
+                    onPressed: canExport && !_busy ? _export : null,
+                  ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 50),
+            child: _busy && _exportingPdf
+                ? busyButton('جاري PDF...')
+                : FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.navy,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.lg,
+                        vertical: 14,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: AppRadius.all(AppRadius.lg),
+                        side: const BorderSide(color: AppColors.gold),
+                      ),
+                    ),
+                    onPressed: canExport && !_busy ? _exportPdf : null,
+                    icon: const Icon(
+                      Icons.picture_as_pdf_rounded,
+                      size: 18,
+                      color: AppColors.gold,
+                    ),
+                    label: const Text(
+                      'مشاركة PDF',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ],
     );
     return Container(
       padding: const EdgeInsets.fromLTRB(
@@ -1412,23 +2096,15 @@ class _MonthlyReportsScreenState extends State<MonthlyReportsScreen> {
       ),
       child: SafeArea(
         top: false,
-        child: _largeFont
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  summary,
-                  const SizedBox(height: 8),
-                  exportButton,
-                ],
-              )
-            : Row(
-                children: <Widget>[
-                  Expanded(child: summary),
-                  const SizedBox(width: 10),
-                  exportButton,
-                ],
-              ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            summary,
+            const SizedBox(height: 8),
+            exportButtons,
+          ],
+        ),
       ),
     );
   }

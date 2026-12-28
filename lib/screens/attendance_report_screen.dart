@@ -41,10 +41,17 @@ class AttendanceReportScreen extends StatefulWidget {
   final int? userId;
   final String? username;
 
+  /// فتح سجل موظف محدد من كارت التقرير الشهري: الاسم يذهب لبحث
+  /// المدير الخادمي نفسه، والشهر يضبط الفترة على الشهر كله.
+  final String? initialEmployeeName;
+  final String? initialMonth;
+
   const AttendanceReportScreen({
     Key? key,
     this.userId,
     this.username,
+    this.initialEmployeeName,
+    this.initialMonth,
   }) : super(key: key);
 
   @override
@@ -69,6 +76,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen>
 
   // Filters
   String searchQuery = '';
+  final TextEditingController _searchCtrl = TextEditingController();
   late DateTime fromDate;
   late DateTime toDate;
   String selectedView = 'monthly';
@@ -88,6 +96,8 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen>
         perms.isAccountManager ||
         perms.isAccount ||
         perms.isWarehouse ||
+        perms.isHrManager ||
+        perms.isAccountExact ||
         (perms.role?.toLowerCase() == 'hr');
   }
 
@@ -116,8 +126,23 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen>
     _loadLogo();
 
     final now = DateTime.now();
-    fromDate = DateTime(now.year, now.month, 1);
-    toDate = now;
+    searchQuery = widget.initialEmployeeName?.trim() ?? '';
+    _searchCtrl.text = searchQuery;
+    final monthParts = widget.initialMonth?.split('-');
+    if (monthParts != null && monthParts.length == 2) {
+      final year = int.tryParse(monthParts[0]);
+      final month = int.tryParse(monthParts[1]);
+      if (year != null && month != null && month >= 1 && month <= 12) {
+        fromDate = DateTime(year, month, 1);
+        toDate = DateTime(year, month + 1, 0);
+      } else {
+        fromDate = DateTime(now.year, now.month, 1);
+        toDate = now;
+      }
+    } else {
+      fromDate = DateTime(now.year, now.month, 1);
+      toDate = now;
+    }
 
     _tabController = TabController(length: 4, vsync: this);
 
@@ -126,6 +151,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen>
 
   @override
   void dispose() {
+    _searchCtrl.dispose();
     _debounceTimer?.cancel();
     _tabController.dispose();
     super.dispose();
@@ -766,6 +792,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen>
         children: [
           if (isManager)
             TextField(
+              controller: _searchCtrl,
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                     color: AppColors.text(_isDark),
                     fontSize: 13,
@@ -785,6 +812,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen>
                         icon: Icon(Icons.clear_rounded,
                             color: AppColors.textSecondary(_isDark), size: 16),
                         onPressed: () {
+                          _searchCtrl.clear();
                           setState(() => searchQuery = '');
                           fetchReport();
                         },

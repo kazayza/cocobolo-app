@@ -99,6 +99,22 @@ class HrParityService {
     return Map<String, dynamic>.from(data as Map? ?? {});
   }
 
+  /// أقسام الموظفين الحقيقية من قوائم الموظفين في الباك
+  /// (`GET /api/employees/lookups`: قيم Department المميزة).
+  Future<List<String>> getDepartments() async {
+    final res = await _api.get('/api/employees/lookups', forceRefresh: true);
+    final data = _api.decode(res);
+    final values = data is Map ? data['departments'] : null;
+    if (values is! List) return <String>[];
+    final departments = values
+        .map((value) => value.toString().trim())
+        .where((value) => value.isNotEmpty && value != 'null')
+        .toSet()
+        .toList()
+      ..sort();
+    return departments;
+  }
+
   Future<Map<String, dynamic>> getAttendanceMonthlyReport({
     required String month,
     int? branchId,
