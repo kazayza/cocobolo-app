@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../widgets/app_snackbar.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 
 import '../../core/network/api_client.dart';
 import '../../services/app_colors.dart';
@@ -22,6 +22,12 @@ import 'attendance_status.dart';
 /// وحذف عند تحميل سجل، وقائمة سجلات اليوم تُحمّل صفوفها في المحرر.
 /// كل وحدات التحكم ملك حالة هذه الشاشة وتُحرَّر في dispose الخاصة
 /// بها، وكل فشل ظاهر برسالة الخادم — لا ابتلاع صامت.
+///
+/// التصميم بلغة «طلب إذن» المرجع المعتمد من أحمد (2026-12-28):
+/// شريط نافي بأيقونة ذهبية وكبسولة ذهبية، هيرو متدرج بقيمة ذهبية
+/// كبيرة وصندوق زجاجي وحبوب زجاجية، كروت بيضاء بأقسام وبلاطات
+/// حالة مختارها نافي بحد ذهبي وعلامة، مدخلات slate بتركيز ذهبي،
+/// شريط سفلي أبيض بزر حفظ ذهبي.
 class ManualAttendanceScreen extends StatefulWidget {
   final int userId;
   final String username;
@@ -352,7 +358,7 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
       title: 'حذف سجل الحضور',
       message:
           'سيُحذف سجل حضور ${_employee?.name ?? ''} بتاريخ '
-          '${DateFormat('yyyy/MM/dd').format(_date)} نهائيًا.',
+          '${DateFormat('d MMMM yyyy', 'ar').format(_date)} نهائيًا.',
       confirmLabel: 'حذف',
       danger: true,
     );
@@ -439,194 +445,418 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
     );
   }
 
-  // ── البناء ───────────────────────────────────────────────────
+  // ── البناء — لغة «طلب إذن» المرجع المعتمد 2026-12-28 ─────────
+
+  bool get _largeFont => MediaQuery.textScalerOf(context).scale(10) > 12;
+
+  String get _arabicDate =>
+      '${DateFormat('d MMMM yyyy', 'ar').format(_date)} • '
+      '${DateFormat('EEEE', 'ar').format(_date)}';
+
+  InputDecoration _modernInputDecoration(String label, IconData icon) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle: TextStyle(
+        color: AppColors.textSecondary(_isDark),
+        fontSize: 11.5,
+      ),
+      prefixIcon: Icon(icon, color: AppColors.goldDark, size: 19),
+      filled: true,
+      fillColor:
+          _isDark ? Colors.white.withValues(alpha: 0.03) : AppPalette.slate50,
+      border: OutlineInputBorder(
+        borderRadius: AppRadius.all(AppRadius.md),
+        borderSide: BorderSide(color: AppColors.divider(_isDark)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: AppRadius.all(AppRadius.md),
+        borderSide: BorderSide(color: AppColors.divider(_isDark)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: AppRadius.all(AppRadius.md),
+        borderSide: const BorderSide(color: AppColors.gold, width: 1.4),
+      ),
+      disabledBorder: OutlineInputBorder(
+        borderRadius: AppRadius.all(AppRadius.md),
+        borderSide: BorderSide(color: AppColors.divider(_isDark)),
+      ),
+    );
+  }
+
+  Widget _card({required Widget child}) {
+    return AppCard(
+      color: _isDark ? AppPalette.slate800 : Colors.white,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      radius: AppRadius.xxl,
+      child: child,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      drawer: buildAppDrawer(currentRoute: 'rpt_empAttendance'),
-      backgroundColor: AppColors.background(_isDark),
-      appBar: AppBar(
-        leading: const AppDrawerMenuButton(),
-        title: const Text('الحضور اليدوي اليومي'),
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+    final isExisting = _loadedRecord != null;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        drawer: buildAppDrawer(currentRoute: 'rpt_empAttendance'),
+        backgroundColor:
+            _isDark ? AppPalette.navyInk : AppPalette.slate100,
+        appBar: AppBar(
+          backgroundColor: AppColors.navy,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          centerTitle: false,
+          leading: const AppDrawerMenuButton(color: Colors.white),
+          title: Row(
+            children: <Widget>[
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: 0.2),
+                  borderRadius: AppRadius.all(AppRadius.xs),
+                ),
+                child: const Icon(
+                  Icons.edit_calendar_rounded,
+                  color: AppColors.gold,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildAnchor(),
-                    const SizedBox(height: 12),
-                    _buildSelectorCard(),
-                    const SizedBox(height: 12),
-                    _buildEditorCard(),
-                    const SizedBox(height: 12),
-                    _buildDayCard(),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'الحضور اليدوي اليومي',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
+                      ),
+                    ),
+                    Text(
+                      'الموارد البشرية',
+                      style: TextStyle(fontSize: 11, color: Colors.white70),
+                    ),
                   ],
                 ),
               ),
+            ],
+          ),
+          actions: <Widget>[
+            Container(
+              margin: const EdgeInsets.symmetric(
+                vertical: AppSpacing.sm + 2,
+                horizontal: AppSpacing.md,
+              ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xs,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.gold,
+                borderRadius: AppRadius.all(AppRadius.pill),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                isExisting ? 'سجل قائم' : 'سجل جديد',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.navy,
+                ),
+              ),
             ),
-            _buildBottomBar(),
+          ],
+        ),
+        bottomNavigationBar: _buildBottomBar(),
+        body: ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.xxl,
+          ),
+          children: <Widget>[
+            _buildHero(),
+            const SizedBox(height: AppSpacing.lg),
+            _buildSelectorCard(),
+            const SizedBox(height: AppSpacing.lg),
+            _buildEditorCard(),
+            const SizedBox(height: AppSpacing.lg),
+            _buildDayCard(),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildAnchor() {
-    final textTheme = Theme.of(context).textTheme;
+  Widget _buildHero() {
     final isExisting = _loadedRecord != null;
+    final dayCount =
+        (_dayLoading || _dayError != null) ? '—' : '${_dayRows.length}';
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: AppGradients.identityHeader,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+          colors: AppGradients.identityCard,
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
         ),
-        borderRadius: BorderRadius.circular(AppRadius.xl),
+        borderRadius: BorderRadius.circular(AppRadius.xxl),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: AppColors.navy.withValues(alpha: 0.25),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppColors.gold.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                ),
-                child: const Icon(
-                  Icons.edit_calendar_rounded,
-                  color: AppColors.gold,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 12),
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                  children: <Widget>[
+                    const Text(
+                      'حالة الحضور',
+                      style: TextStyle(fontSize: 11.5, color: Colors.white70),
+                    ),
+                    const SizedBox(height: 2),
                     Text(
-                      'الحضور اليدوي اليومي',
-                      style: textTheme.titleLarge?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 17,
+                      attendanceStatusLabel(_status),
+                      style: const TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.gold,
+                        height: 1.15,
                       ),
                     ),
-                    const SizedBox(height: 3),
                     Text(
-                      'إدخال أو تعديل سجل حضور موظف في يوم محدد',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: AppColors.goldLight,
+                      _employee == null
+                          ? 'إدخال أو تعديل سجل حضور موظف في يوم محدد'
+                          : _employee!.name,
+                      style: const TextStyle(
                         fontSize: 12,
+                        color: Colors.white70,
                       ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: AppRadius.all(AppRadius.lg),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                  ),
+                ),
+                child: Column(
+                  children: <Widget>[
+                    Text(
+                      dayCount,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        height: 1.1,
+                      ),
+                    ),
+                    const Text(
+                      'سجلات اليوم',
+                      style: TextStyle(fontSize: 11, color: AppColors.gold),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              StatusBadge(
-                label:
-                    '${DateFormat('yyyy/MM/dd').format(_date)} • ${DateFormat('EEEE', 'ar').format(_date)}',
-                color: AppColors.gold,
-                icon: Icons.calendar_today_rounded,
-                small: true,
-              ),
-              StatusBadge(
-                label: isExisting ? 'سجل قائم' : 'سجل جديد',
-                color:
-                    isExisting
-                        ? AppColors.successLight
-                        : AppColors.infoLight,
-                icon:
-                    isExisting
-                        ? Icons.check_circle_rounded
-                        : Icons.add_circle_rounded,
-                small: true,
-              ),
-              StatusBadge(
-                label: 'الشيفت $_shiftStart – $_shiftEnd',
-                color: AppColors.neutralLight,
-                icon: Icons.schedule_rounded,
-                small: true,
-              ),
-            ],
+          const SizedBox(height: AppSpacing.lg),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final pillWidth = _largeFont
+                  ? constraints.maxWidth
+                  : (constraints.maxWidth - 10) / 2;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: <Widget>[
+                  SizedBox(
+                    width: pillWidth,
+                    child: _buildGlassPill(
+                      icon: Icons.calendar_today_rounded,
+                      label: 'تاريخ اليوم',
+                      value: _arabicDate,
+                      onTap: _pickDate,
+                    ),
+                  ),
+                  SizedBox(
+                    width: pillWidth,
+                    child: _buildGlassPill(
+                      icon: Icons.schedule_rounded,
+                      label: 'الشيفت',
+                      value: '$_shiftStart – $_shiftEnd',
+                      isHighlighted: true,
+                    ),
+                  ),
+                  SizedBox(
+                    width: pillWidth,
+                    child: _buildGlassPill(
+                      icon: isExisting
+                          ? Icons.check_circle_rounded
+                          : Icons.add_circle_rounded,
+                      label: 'نوع السجل',
+                      value: isExisting ? 'سجل قائم' : 'سجل جديد',
+                    ),
+                  ),
+                  SizedBox(
+                    width: pillWidth,
+                    child: _buildGlassPill(
+                      icon: Icons.fingerprint_rounded,
+                      label: 'كود البصمة',
+                      value: (_biometricCode != null &&
+                              _biometricCode!.isNotEmpty)
+                          ? _biometricCode!
+                          : 'غير محدد',
+                      isHighlighted: true,
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ],
       ),
     );
   }
 
+  Widget _buildGlassPill({
+    required IconData icon,
+    required String label,
+    required String value,
+    VoidCallback? onTap,
+    bool isHighlighted = false,
+  }) {
+    final content = Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm + 2,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: isHighlighted
+            ? AppColors.gold.withValues(alpha: 0.16)
+            : Colors.white.withValues(alpha: 0.07),
+        borderRadius: AppRadius.all(AppRadius.sm),
+        border: Border.all(
+          color: isHighlighted
+              ? AppColors.gold.withValues(alpha: 0.45)
+              : Colors.white.withValues(alpha: 0.1),
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(icon, size: 18, color: AppColors.gold),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  label,
+                  style: const TextStyle(fontSize: 11, color: Colors.white70),
+                ),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (onTap == null) return content;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.all(AppRadius.sm),
+      child: content,
+    );
+  }
+
+  Widget _alertRow(IconData icon, String text, Color color,
+      {Widget? trailing}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm + 2,
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: AppRadius.all(AppRadius.md),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.text(_isDark),
+              ),
+            ),
+          ),
+          if (trailing != null) trailing,
+        ],
+      ),
+    );
+  }
+
   Widget _buildSelectorCard() {
-    final textTheme = Theme.of(context).textTheme;
-    return AppCard(
+    return _card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           const AppSectionHeader(
             title: 'الموظف والتاريخ',
             icon: Icons.person_search_rounded,
           ),
-          const SizedBox(height: 12),
-          Text(
-            'التاريخ *',
-            style: textTheme.labelLarge?.copyWith(
-              color: AppColors.textSecondary(_isDark),
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpacing.md),
           InkWell(
             onTap: _pickDate,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-              decoration: BoxDecoration(
-                color: AppColors.inputFill(_isDark),
-                borderRadius: BorderRadius.circular(AppRadius.sm),
+            borderRadius: AppRadius.all(AppRadius.md),
+            child: InputDecorator(
+              decoration: _modernInputDecoration(
+                'التاريخ *',
+                Icons.calendar_month_rounded,
+              ).copyWith(
+                suffixIcon: const Icon(Icons.arrow_drop_down_rounded),
               ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.calendar_month_rounded,
-                    size: 19,
-                    color: AppColors.textSecondary(_isDark),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '${DateFormat('yyyy/MM/dd').format(_date)} — ${DateFormat('EEEE', 'ar').format(_date)}',
-                      style: textTheme.bodyLarge?.copyWith(
-                        color: AppColors.text(_isDark),
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
-                  Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    color: AppColors.textSecondary(_isDark),
-                  ),
-                ],
+              child: Text(
+                _arabicDate,
+                style: const TextStyle(fontSize: 13),
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           if (_employeesLoading)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
@@ -635,95 +865,56 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
           else if (_employeesError != null)
             AppError(message: _employeesError!, onRetry: _loadEmployees)
           else
-            EmployeePickerField(
-              label: 'الموظف *',
-              selected: _employee,
+            InkWell(
               onTap: _pickEmployee,
+              borderRadius: AppRadius.all(AppRadius.md),
+              child: InputDecorator(
+                decoration: _modernInputDecoration(
+                  'الموظف *',
+                  Icons.person_rounded,
+                ).copyWith(
+                  suffixIcon: const Icon(Icons.arrow_drop_down_rounded),
+                ),
+                child: Text(
+                  _employee == null
+                      ? 'اختر الموظف'
+                      : '${_employee!.name}'
+                          '${_employee!.department.isNotEmpty ? ' — ${_employee!.department}' : ''}',
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
             ),
-          if (_loadingRecord) ...[
-            const SizedBox(height: 12),
+          if (_loadingRecord) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
             const AppLoading(message: 'جارٍ تحميل السجل...'),
           ],
-          if (_recordError != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(11),
-              decoration: BoxDecoration(
-                color: (_isDark ? AppColors.errorLight : AppColors.error)
-                    .withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.error_outline_rounded,
-                    size: 17,
-                    color: _isDark ? AppColors.errorLight : AppColors.error,
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      _recordError!,
-                      style: textTheme.bodyMedium?.copyWith(
-                        color:
-                            _isDark ? AppColors.errorLight : AppColors.error,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12.5,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed:
-                        _employee == null
-                            ? null
-                            : () => _loadRecord(_employee!.id, _date),
-                    child: const Text('إعادة المحاولة'),
-                  ),
-                ],
+          if (_recordError != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            _alertRow(
+              Icons.error_outline_rounded,
+              _recordError!,
+              _isDark ? AppColors.errorLight : AppColors.error,
+              trailing: TextButton(
+                onPressed: _employee == null
+                    ? null
+                    : () => _loadRecord(_employee!.id, _date),
+                child: const Text(
+                  'إعادة المحاولة',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                ),
               ),
             ),
           ],
-          if (_employee != null && !_loadingRecord) ...[
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color:
-                    _isDark
-                        ? AppColors.card(_isDark)
-                        : AppColors.inputFill(_isDark),
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.fingerprint_rounded,
-                    size: 18,
-                    color: AppColors.textSecondary(_isDark),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _biometricCode != null && _biometricCode!.isNotEmpty
-                          ? 'كود البصمة: $_biometricCode'
-                          : 'لا يوجد كود بصمة لهذا الموظف — لا يمكن حفظ السجل',
-                      style: textTheme.bodyMedium?.copyWith(
-                        color:
-                            _biometricCode != null &&
-                                    _biometricCode!.isNotEmpty
-                                ? AppColors.text(_isDark)
-                                : (_isDark
-                                    ? AppColors.warningLight
-                                    : AppColors.warning),
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          if (_employee != null && !_loadingRecord) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            _alertRow(
+              Icons.fingerprint_rounded,
+              _biometricCode != null && _biometricCode!.isNotEmpty
+                  ? 'كود البصمة: $_biometricCode'
+                  : 'لا يوجد كود بصمة لهذا الموظف — لا يمكن حفظ السجل',
+              _biometricCode != null && _biometricCode!.isNotEmpty
+                  ? AppColors.goldDark
+                  : (_isDark ? AppColors.warningLight : AppColors.warning),
             ),
           ],
         ],
@@ -732,186 +923,211 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
   }
 
   Widget _buildEditorCard() {
-    final textTheme = Theme.of(context).textTheme;
-    // قيمة مخزنة خارج قائمة الإدخال (مثل «عطلة أسبوعية») يجب أن تبقى
-    // في عناصر القائمة المنسدلة وإلا انهارت — درس شاشة التعديل الحمراء
-    final dropdownValues = <String>[
-      for (final def in attendanceStatuses) def.value,
-      if (!attendanceStatuses.any((d) => d.value == _status)) _status,
+    // قيمة مخزنة خارج قائمة الإدخال (مثل «عطلة أسبوعية») تبقى
+    // بلاطة ظاهرة مختارة حتى لا تختفي من المحرر
+    final defs = <AttendanceStatusDef>[
+      ...attendanceStatuses,
+      if (!attendanceStatuses.any((d) => d.value == _status))
+        AttendanceStatusDef(_status, attendanceStatusLabel(_status)),
     ];
-    return AppCard(
+    return _card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           const AppSectionHeader(
             title: 'بيانات الحضور',
             icon: Icons.fact_check_rounded,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           Text(
-            'الحالة *',
-            style: textTheme.labelLarge?.copyWith(
-              color: AppColors.textSecondary(_isDark),
+            'حالة الحضور *',
+            style: TextStyle(
               fontSize: 13,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
+              color: AppColors.text(_isDark),
             ),
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children:
-                attendanceStatuses.map((def) {
-                  return ChoiceChip(
-                    label: Text(def.label),
-                    selected: _status == def.value,
-                    onSelected:
-                        (_) => setState(() => _status = def.value),
-                  );
-                }).toList(),
+          const SizedBox(height: AppSpacing.sm),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final tileWidth = _largeFont
+                  ? constraints.maxWidth
+                  : (constraints.maxWidth - AppSpacing.sm) / 2;
+              return Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: <Widget>[
+                  for (final def in defs)
+                    SizedBox(
+                      width: tileWidth,
+                      child: _statusTile(def),
+                    ),
+                ],
+              );
+            },
           ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            // مفتاح بالحالة الحالية: اختيار الرقائق يبدّل القيمة من
-            // خارج الحقل، فيُعاد إنشاء حالته بالقيمة الجديدة
-            key: ValueKey(_status),
-            initialValue: dropdownValues.contains(_status) ? _status : null,
-            items:
-                dropdownValues
-                    .map(
-                      (v) => DropdownMenuItem(
-                        value: v,
-                        child: Text(attendanceStatusLabel(v)),
-                      ),
-                    )
-                    .toList(),
-            onChanged:
-                (v) => setState(() => _status = v ?? _status),
-            decoration: InputDecoration(
-              labelText: 'حالة الحضور *',
-              filled: true,
-              fillColor: AppColors.inputFill(_isDark),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.md),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: StatusBadge(
               label: attendanceStatusLabel(_status),
               color: attendanceStatusColor(_status, _isDark),
               icon: attendanceStatusIcon(_status),
-              small: true,
             ),
           ),
-          const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _timeField(
-                  label: 'وقت الحضور',
-                  controller: _timeInController,
-                  enabled: !_noTime,
+          const SizedBox(height: AppSpacing.md),
+          if (_largeFont) ...<Widget>[
+            _timeField(
+              label: 'وقت الحضور',
+              icon: Icons.login_rounded,
+              controller: _timeInController,
+              enabled: !_noTime,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _timeField(
+              label: 'وقت الانصراف',
+              icon: Icons.logout_rounded,
+              controller: _timeOutController,
+              enabled: !_noTime,
+            ),
+          ] else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(
+                  child: _timeField(
+                    label: 'وقت الحضور',
+                    icon: Icons.login_rounded,
+                    controller: _timeInController,
+                    enabled: !_noTime,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _timeField(
-                  label: 'وقت الانصراف',
-                  controller: _timeOutController,
-                  enabled: !_noTime,
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: _timeField(
+                    label: 'وقت الانصراف',
+                    icon: Icons.logout_rounded,
+                    controller: _timeOutController,
+                    enabled: !_noTime,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          if (_noTime) ...[
-            const SizedBox(height: 8),
-            Text(
+              ],
+            ),
+          if (_noTime) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
+            _alertRow(
+              Icons.info_outline_rounded,
               'الحالة الحالية لا تحتاج إلى إدخال وقت حضور أو انصراف',
-              style: textTheme.bodySmall?.copyWith(
-                color: AppColors.textSecondary(_isDark),
-                fontWeight: FontWeight.w600,
-              ),
+              AppColors.goldDark,
             ),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.md),
           TextField(
             controller: _reasonController,
             maxLines: 3,
             onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: 'سبب الإدخال / التعديل *',
+            decoration: _modernInputDecoration(
+              'سبب الإدخال / التعديل *',
+              Icons.edit_note_rounded,
+            ).copyWith(
               hintText: 'اشرح سبب الإدخال اليدوي أو التعديل...',
-              filled: true,
-              fillColor: AppColors.inputFill(_isDark),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                borderSide: BorderSide.none,
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                borderSide: BorderSide(color: ThemeService().accentColor),
+              hintStyle: TextStyle(
+                fontSize: 12,
+                color: AppColors.textHint(_isDark),
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.md),
           _buildPreview(),
         ],
       ),
     );
   }
 
+  Widget _statusTile(AttendanceStatusDef def) {
+    final selected = _status == def.value;
+    return InkWell(
+      onTap: () => setState(() => _status = def.value),
+      borderRadius: AppRadius.all(AppRadius.md),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.md,
+        ),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.navy
+              : (_isDark
+                  ? Colors.white.withValues(alpha: 0.03)
+                  : AppPalette.slate50),
+          borderRadius: AppRadius.all(AppRadius.md),
+          border: Border.all(
+            color: selected ? AppColors.gold : AppColors.divider(_isDark),
+            width: selected ? 1.4 : 1,
+          ),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              attendanceStatusIcon(def.value),
+              size: 20,
+              color: AppColors.gold,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                def.label,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w900,
+                  color: selected ? Colors.white : AppColors.text(_isDark),
+                ),
+              ),
+            ),
+            if (selected)
+              const Icon(
+                Icons.check_circle_rounded,
+                size: 18,
+                color: AppColors.gold,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _timeField({
     required String label,
+    required IconData icon,
     required TextEditingController controller,
     required bool enabled,
   }) {
-    final textTheme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: textTheme.labelLarge?.copyWith(
-            color: AppColors.textSecondary(_isDark),
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
+    return TextField(
+      controller: controller,
+      enabled: enabled,
+      keyboardType: TextInputType.datetime,
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w900,
+        color: enabled
+            ? AppColors.goldDark
+            : AppColors.textHint(_isDark),
+      ),
+      onChanged: (_) => setState(() {}),
+      decoration: _modernInputDecoration(label, icon).copyWith(
+        hintText: 'HH:mm',
+        hintStyle: TextStyle(
+          fontSize: 13,
+          color: AppColors.textHint(_isDark),
         ),
-        const SizedBox(height: 6),
-        TextField(
-          controller: controller,
-          enabled: enabled,
-          keyboardType: TextInputType.datetime,
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(
-            hintText: 'HH:mm',
-            filled: true,
-            fillColor: AppColors.inputFill(_isDark),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: BorderSide.none,
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: BorderSide(color: ThemeService().accentColor),
-            ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 12,
-            ),
-            suffixIcon: IconButton(
-              icon: const Icon(Icons.schedule_rounded, size: 19),
-              onPressed: enabled ? () => _pickTime(controller) : null,
-              tooltip: 'اختيار الوقت',
-            ),
-          ),
+        suffixIcon: IconButton(
+          icon: const Icon(Icons.schedule_rounded, size: 19),
+          onPressed: enabled ? () => _pickTime(controller) : null,
+          tooltip: 'اختيار الوقت',
         ),
-      ],
+      ),
     );
   }
 
@@ -940,74 +1156,77 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
     }
   }
 
+  Widget _infoCell(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textSecondary(_isDark),
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w800,
+            color: AppColors.text(_isDark),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildPreview() {
     final (status, hours, late, early) = _preview();
-    final textTheme = Theme.of(context).textTheme;
-    Widget cell(String label, String value) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary(_isDark),
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            value,
-            style: textTheme.titleSmall?.copyWith(
-              color: AppColors.text(_isDark),
-              fontWeight: FontWeight.w800,
-              fontSize: 13.5,
-            ),
-          ),
-        ],
-      );
-    }
-
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color:
-            _isDark ? AppColors.card(_isDark) : AppColors.inputFill(_isDark),
-        borderRadius: BorderRadius.circular(AppRadius.md),
+            _isDark ? Colors.white.withValues(alpha: 0.03) : AppPalette.slate50,
+        borderRadius: AppRadius.all(AppRadius.md),
+        border: Border.all(color: AppColors.divider(_isDark)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           Row(
-            children: [
-              Icon(
+            children: <Widget>[
+              const Icon(
                 Icons.visibility_rounded,
                 size: 16,
-                color: AppColors.textSecondary(_isDark),
+                color: AppColors.goldDark,
               ),
               const SizedBox(width: 6),
               Text(
                 'معاينة النتيجة',
-                style: textTheme.titleSmall?.copyWith(
-                  color: AppColors.text(_isDark),
+                style: TextStyle(
+                  fontSize: 13,
                   fontWeight: FontWeight.w800,
+                  color: AppColors.text(_isDark),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
           Row(
-            children: [
-              Expanded(child: cell('الحالة النهائية', status)),
-              Expanded(child: cell('ساعات العمل', hours)),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(child: _infoCell('الحالة النهائية', status)),
+              Expanded(child: _infoCell('ساعات العمل', hours)),
             ],
           ),
           const SizedBox(height: 10),
           Row(
-            children: [
-              Expanded(child: cell('التأخير المتوقع', late)),
-              Expanded(child: cell('الخروج المبكر المتوقع', early)),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(child: _infoCell('التأخير المتوقع', late)),
+              Expanded(child: _infoCell('الخروج المبكر المتوقع', early)),
             ],
           ),
         ],
@@ -1016,14 +1235,13 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
   }
 
   Widget _buildDayCard() {
-    final textTheme = Theme.of(context).textTheme;
-    return AppCard(
+    return _card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           AppSectionHeader(
             title: 'سجلات اليوم',
-            subtitle: DateFormat('yyyy/MM/dd').format(_date),
+            subtitle: _arabicDate,
             icon: Icons.list_alt_rounded,
             trailing: IconButton(
               onPressed: _dayLoading ? null : _loadDay,
@@ -1040,20 +1258,16 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
           else if (_dayError != null)
             AppError(message: _dayError!, onRetry: _loadDay)
           else if (_dayRows.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Text(
-                'لا توجد سجلات يدوية في هذا اليوم',
-                style: textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary(_isDark),
-                ),
-              ),
+            _alertRow(
+              Icons.event_busy_rounded,
+              'لا توجد سجلات يدوية في هذا اليوم',
+              AppColors.goldDark,
             )
           else
             Column(
-              children: [
-                for (var i = 0; i < _dayRows.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 8),
+              children: <Widget>[
+                for (var i = 0; i < _dayRows.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(height: AppSpacing.sm),
                   _buildDayRow(_dayRows[i]),
                 ],
               ],
@@ -1064,69 +1278,123 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
   }
 
   Widget _buildDayRow(Map<String, dynamic> row) {
-    final textTheme = Theme.of(context).textTheme;
     final status = row['Status']?.toString() ?? '';
     final isLoaded =
         _loadedId != null &&
         (row['AttendanceID'] as num?)?.toInt() == _loadedId;
-    final inOut = [
-      if (attendanceNormalizeTime(row['TimeIn']) != null)
-        'حضور ${attendanceNormalizeTime(row['TimeIn'])}',
-      if (attendanceNormalizeTime(row['TimeOut']) != null)
-        'انصراف ${attendanceNormalizeTime(row['TimeOut'])}',
-    ].join(' • ');
+    final name = row['EmployeeName']?.toString() ?? '—';
+    final department = row['Department']?.toString() ?? '';
+    final biometric = row['BiometricCode']?.toString() ?? '';
+    final timeIn = attendanceNormalizeTime(row['TimeIn']);
+    final timeOut = attendanceNormalizeTime(row['TimeOut']);
     return InkWell(
       onTap: () => _loadDayRow(row),
-      borderRadius: BorderRadius.circular(AppRadius.md),
+      borderRadius: AppRadius.all(AppRadius.md),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color:
-              isLoaded
-                  ? ThemeService().accentColor.withValues(alpha: 0.10)
-                  : (_isDark
-                      ? AppColors.card(_isDark)
-                      : AppColors.inputFill(_isDark)),
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border:
-              isLoaded
-                  ? Border.all(color: ThemeService().accentColor)
-                  : null,
+          color: isLoaded
+              ? AppColors.gold.withValues(alpha: 0.10)
+              : (_isDark
+                  ? Colors.white.withValues(alpha: 0.03)
+                  : AppPalette.slate50),
+          borderRadius: AppRadius.all(AppRadius.md),
+          border: Border.all(
+            color: isLoaded ? AppColors.gold : AppColors.divider(_isDark),
+            width: isLoaded ? 1.4 : 1,
+          ),
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    row['EmployeeName']?.toString() ?? '—',
-                    style: textTheme.titleSmall?.copyWith(
-                      color: AppColors.text(_isDark),
-                      fontWeight: FontWeight.w700,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    color: AppColors.navy,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    name.isNotEmpty ? name[0] : '—',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.gold,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        name,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.text(_isDark),
+                        ),
+                      ),
+                      if (department.isNotEmpty)
+                        Text(
+                          department,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textSecondary(_isDark),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                StatusBadge(
+                  label: attendanceStatusLabel(status),
+                  color: attendanceStatusColor(status, _isDark),
+                  icon: attendanceStatusIcon(status),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(
+                  child: _infoCell('الحضور', timeIn ?? '—'),
+                ),
+                Expanded(
+                  child: _infoCell('الانصراف', timeOut ?? '—'),
+                ),
+                if (biometric.isNotEmpty)
+                  Expanded(
+                    child: _infoCell('كود البصمة', biometric),
+                  ),
+              ],
+            ),
+            if (isLoaded) ...<Widget>[
+              const SizedBox(height: 10),
+              Row(
+                children: <Widget>[
+                  const Icon(
+                    Icons.check_circle_rounded,
+                    size: 16,
+                    color: AppColors.goldDark,
+                  ),
+                  const SizedBox(width: 6),
                   Text(
-                    [
-                      if ((row['Department']?.toString() ?? '').isNotEmpty)
-                        row['Department'].toString(),
-                      if (inOut.isNotEmpty) inOut,
-                    ].join(' • '),
-                    style: textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary(_isDark),
+                    'مفتوح في المحرر',
+                    style: TextStyle(
                       fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.text(_isDark),
                     ),
                   ),
                 ],
               ),
-            ),
-            StatusBadge(
-              label: attendanceStatusLabel(status),
-              color: attendanceStatusColor(status, _isDark),
-              icon: attendanceStatusIcon(status),
-              small: true,
-            ),
+            ],
           ],
         ),
       ),
@@ -1134,119 +1402,176 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
   }
 
   Widget _buildBottomBar() {
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        10,
-        16,
-        10 + MediaQuery.of(context).padding.bottom,
-      ),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: AppGradients.identityHeader,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.18),
-            blurRadius: 12,
-            offset: const Offset(0, -3),
+    final Widget summary = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          _employee == null
+              ? 'اختر الموظف لحفظ السجل'
+              : '${_employee!.name} • ${attendanceStatusLabel(_status)}',
+          style: TextStyle(
+            fontSize: 11,
+            color: AppColors.textSecondary(_isDark),
           ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 3,
-            child: FilledButton.icon(
-              onPressed: _canSave ? _save : null,
+        ),
+        Text(
+          DateFormat('d MMMM yyyy', 'ar').format(_date),
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w900,
+            color: _isDark ? AppColors.gold : AppColors.navy,
+          ),
+        ),
+      ],
+    );
+    final Widget saveButton = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 50),
+      child: _saving
+          ? FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.gold,
                 foregroundColor: AppColors.navy,
-                disabledBackgroundColor: AppColors.gold.withValues(
-                  alpha: 0.45,
-                ),
-                disabledForegroundColor: AppColors.navy.withValues(
-                  alpha: 0.6,
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                disabledBackgroundColor: AppColors.gold,
+                disabledForegroundColor: AppColors.navy,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  borderRadius: AppRadius.all(AppRadius.lg),
                 ),
               ),
-              icon:
-                  _saving
-                      ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppColors.navy,
-                        ),
-                      )
-                      : const Icon(Icons.save_rounded, size: 19),
+              onPressed: null,
+              icon: const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.navy,
+                ),
+              ),
               label: const Text(
-                'حفظ السجل',
-                style: TextStyle(fontWeight: FontWeight.w800),
+                'جاري الحفظ...',
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+              ),
+            )
+          : GoldButton(
+              label: 'حفظ السجل',
+              icon: Icons.save_rounded,
+              onPressed: _canSave ? _save : null,
+            ),
+    );
+    final Widget newButton = OutlinedButton.icon(
+      onPressed: _saving || _deleting ? null : _resetEditor,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: _isDark ? Colors.white : AppColors.navy,
+        side: BorderSide(
+          color: _isDark
+              ? Colors.white.withValues(alpha: 0.55)
+              : AppColors.navy,
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.all(AppRadius.lg),
+        ),
+      ),
+      icon: const Icon(Icons.add_circle_rounded, size: 18),
+      label: const FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          'سجل جديد',
+          maxLines: 1,
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+        ),
+      ),
+    );
+    final Widget? deleteButton = _loadedRecord == null
+        ? null
+        : OutlinedButton.icon(
+            onPressed: _saving || _deleting ? null : _delete,
+            style: OutlinedButton.styleFrom(
+              foregroundColor:
+                  _isDark ? AppColors.errorLight : AppColors.error,
+              side: BorderSide(
+                color: _isDark ? AppColors.errorLight : AppColors.error,
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: AppRadius.all(AppRadius.lg),
               ),
             ),
+            icon: _deleting
+                ? SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color:
+                          _isDark ? AppColors.errorLight : AppColors.error,
+                    ),
+                  )
+                : const Icon(Icons.delete_rounded, size: 18),
+            label: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'حذف السجل الحالي',
+                maxLines: 1,
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+              ),
+            ),
+          );
+    final Widget buttons = _largeFont
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              saveButton,
+              const SizedBox(height: AppSpacing.sm),
+              newButton,
+              if (deleteButton != null) ...<Widget>[
+                const SizedBox(height: AppSpacing.sm),
+                deleteButton,
+              ],
+            ],
+          )
+        : Row(
+            children: <Widget>[
+              Expanded(flex: 3, child: saveButton),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(flex: 2, child: newButton),
+              if (deleteButton != null) ...<Widget>[
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(flex: 2, child: deleteButton),
+              ],
+            ],
+          );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm + 2,
+        AppSpacing.lg,
+        AppSpacing.md + 2,
+      ),
+      decoration: BoxDecoration(
+        color: _isDark ? AppPalette.slate800 : Colors.white,
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, -4),
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            flex: 2,
-            child: OutlinedButton.icon(
-              onPressed: _saving || _deleting ? null : _resetEditor,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: BorderSide(
-                  color: Colors.white.withValues(alpha: 0.55),
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-              ),
-              icon: const Icon(Icons.add_circle_rounded, size: 18),
-              label: const Text(
-                'سجل جديد',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-              ),
-            ),
-          ),
-          if (_loadedRecord != null) ...[
-            const SizedBox(width: 8),
-            Expanded(
-              flex: 2,
-              child: OutlinedButton.icon(
-                onPressed: _saving || _deleting ? null : _delete,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.errorLight,
-                  side: const BorderSide(color: AppColors.errorLight),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                  ),
-                ),
-                icon:
-                    _deleting
-                        ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppColors.errorLight,
-                          ),
-                        )
-                        : const Icon(Icons.delete_rounded, size: 18),
-                label: const Text(
-                  'حذف السجل الحالي',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
-                ),
-              ),
-            ),
-          ],
         ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            summary,
+            const SizedBox(height: AppSpacing.sm),
+            buttons,
+          ],
+        ),
       ),
     );
   }
