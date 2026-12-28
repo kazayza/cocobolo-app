@@ -19,6 +19,9 @@ class PlanDetailScreen extends StatefulWidget {
   final int userId;
   final String username;
 
+  /// مرحلة تحذير اعتماد مهندس التنفيذ القادم من إشعار الويب.
+  final int? focusStageId;
+
   /// لقطة ثابتة للاختبارات الذهبية فقط بدل الجلب من الشبكة.
   final Map<String, dynamic>? debugSnapshot;
 
@@ -27,6 +30,7 @@ class PlanDetailScreen extends StatefulWidget {
     required this.planId,
     required this.userId,
     required this.username,
+    this.focusStageId,
     this.debugSnapshot,
   });
 
@@ -209,6 +213,10 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
               _anchor(isDark),
               const SizedBox(height: 12),
               _summaryTiles(isDark),
+              if (_focusStage != null) ...[
+                const SizedBox(height: 12),
+                _executionWarningBanner(isDark, _focusStage!),
+              ],
               // العينة الواحدة أعلى الخطة كما في بلازور: قسم واحد
               // بأفعاله من الخادم، لا بطاقة عامة بعد الاجتماع.
               if (!_isMaintenance &&
@@ -301,6 +309,55 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
             ],
           ],
         ),
+      ),
+    );
+  }
+
+
+  Map<String, dynamic>? get _focusStage {
+    final id = widget.focusStageId;
+    if (id == null || id <= 0) return null;
+    for (final stage in _stages) {
+      if (mInt(stage['stageId']) == id) return stage;
+    }
+    return null;
+  }
+
+  Widget _executionWarningBanner(bool isDark, Map<String, dynamic> stage) {
+    return AppCard(
+      color: AppColors.classicCard(isDark),
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.warning_amber_rounded,
+            color: AppColors.classicWarning(isDark),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'مرحلة بانتظار اعتمادك: ${mStr(stage['stageName'])}',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'اكتملت اعتمادات الجودة ومدير الإنتاج ومدير المصنع، '
+                  'وبقي اعتماد مهندس التنفيذ. اعتمد المرحلة من بطاقتها أسفله.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.classicText2(isDark),
+                        fontSize: 12.5,
+                      ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

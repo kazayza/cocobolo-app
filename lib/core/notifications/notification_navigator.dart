@@ -685,6 +685,7 @@ class _ManufacturingPlanResolverState
     extends State<_ManufacturingPlanResolver> {
   final ManufacturingService _service = ManufacturingService();
   int? _planId;
+  int? _focusStageId;
   bool _resolved = false;
 
   @override
@@ -700,7 +701,32 @@ class _ManufacturingPlanResolverState
     final id = widget.relatedId ?? 0;
     final table = (widget.relatedTable ?? '').trim().toLowerCase();
     int? planId;
+    int? focusStageId;
     try {
+      // تحذير الويب أولًا: الخادم يتحقق من شروطه الحالية ويعيد
+      // الخطة والمرحلة للمهندس المسند وحده. أي إشعار خطة آخر
+      // لا تنطبق عليه الشروط يكمل بالمطابقة المعتادة أسفله.
+      if (id > 0 &&
+          (table == 'productionstages' ||
+              table == 'productionplans' ||
+              table == 'executionorders')) {
+        try {
+          final warning = await _service.resolveExecutionApprovalWarning(
+            relatedTable: widget.relatedTable!.trim(),
+            relatedId: id,
+          );
+          planId = _intOf(warning['planId']);
+          focusStageId = _intOf(warning['stageId']);
+          if (planId <= 0) {
+            planId = null;
+            focusStageId = null;
+          }
+        } catch (_) {
+          planId = null;
+          focusStageId = null;
+        }
+      }
+      if (planId == null) {
       if (id > 0 && table == 'productionplans') {
         planId = id;
       } else if (id > 0 && table == 'productionstages') {
@@ -725,14 +751,18 @@ class _ManufacturingPlanResolverState
           }
         }
       }
+      }
     } catch (_) {
       // فشل المطابقة لا يحبس المستخدم: القائمة الحقيقية هي البديل،
       // إلا رقم خطة صريح فيُفتح مباشرة ولو تعذر الجلب.
       planId = (id > 0 && table == 'productionplans') ? id : null;
+      focusStageId = null;
     }
     if (!mounted) return;
     setState(() {
       _planId = (planId != null && planId > 0) ? planId : null;
+      _focusStageId =
+          (focusStageId != null && focusStageId > 0) ? focusStageId : null;
       _resolved = true;
     });
   }
@@ -752,6 +782,7 @@ class _ManufacturingPlanResolverState
         planId: planId,
         userId: widget.userId,
         username: widget.username,
+        focusStageId: _focusStageId,
       );
     }
     return ManufacturingPlansScreen(

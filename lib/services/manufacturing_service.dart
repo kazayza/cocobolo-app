@@ -83,6 +83,22 @@ class ManufacturingService {
     return _rows(page, 'plans', 'خطط الإنتاج');
   }
 
+
+  /// حلّ رابط تحذير تأخر اعتماد مهندس التنفيذ الذي أنشأه الويب:
+  /// الخادم يتحقق من بقاء اعتماد المهندس المسند وحده بعد النهاية
+  /// المخططة ويعيد planId وstageId، بلا إنشاء إشعار ثانٍ.
+  Future<Map<String, dynamic>> resolveExecutionApprovalWarning({
+    required String relatedTable,
+    required int relatedId,
+  }) async {
+    final res = await _api.get(
+      '$_base/execution-approval-warning/resolve',
+      query: {'relatedTable': relatedTable, 'relatedId': relatedId},
+      forceRefresh: true,
+    );
+    return _map(_api.decode(res), 'خطة تحذير الاعتماد');
+  }
+
   /// تفاصيل خطة — GET /plans/:planId: الخطة ومراحلها واجتماعها
   /// وعينتها وتسليمها وصلاحيات المستخدم الحالي عليها.
   Future<Map<String, dynamic>> getPlanDetail(int planId) async {
