@@ -8,6 +8,7 @@ import '../services/permission_service.dart';
 import '../core/auth/session_service.dart';
 import '../providers/auth_provider.dart';
 import 'login_screen.dart';
+import 'my_profile_screen.dart';
 
 class FullMenuScreen extends StatefulWidget {
   final int userId;
@@ -40,10 +41,17 @@ class _FullMenuScreenState extends State<FullMenuScreen> {
     _loadVisibleSections();
   }
 
+  /// بوابة عنصر قائمة: الصلاحية الممنوحة، و«ملفي» خدمة ذاتية
+  /// بوابتها ربط الحساب بموظف (نفس بوابة الدرج وكل التطبيقات).
+  bool _canViewItem(SubMenuItem sub) {
+    if (sub.formName == FormNames.myProfile) return perms.canViewMyProfile;
+    return perms.canView(sub.formName);
+  }
+
   void _loadVisibleSections() {
     final allItems = MenuStructure.getItems();
     _visibleSections = allItems.where((item) {
-      return item.children.any((sub) => perms.canView(sub.formName));
+      return item.children.any(_canViewItem);
     }).toList();
   }
 
@@ -342,9 +350,7 @@ class _FullMenuScreenState extends State<FullMenuScreen> {
 
   Widget _buildSectionCard(MenuItem item, bool isDark, int index) {
     // عدد الفرعيات المتاحة
-    final visibleCount = item.children.where((sub) {
-      return perms.canView(sub.formName);
-    }).length;
+    final visibleCount = item.children.where(_canViewItem).length;
 
     return GestureDetector(
       onTap: () => setState(() => _selectedSectionIndex = index),
@@ -445,9 +451,7 @@ class _FullMenuScreenState extends State<FullMenuScreen> {
 
     final section = _visibleSections[_selectedSectionIndex!];
     
-    final visibleItems = section.children.where((sub) {
-      return perms.canView(sub.formName);
-    }).toList();
+    final visibleItems = section.children.where(_canViewItem).toList();
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -517,8 +521,10 @@ class _FullMenuScreenState extends State<FullMenuScreen> {
   Widget _buildSubItemCard(SubMenuItem item, Color sectionColor, bool isDark, int index) {
     return GestureDetector(
       onTap: () {
+        // نلتقط الملاح قبل إغلاق الشاشة حتى يصل الدفع للوجهة فعلًا
+        final navigator = Navigator.of(context);
         Navigator.pop(context); // نقفل الشاشة
-        _navigateToScreen(item.formName);
+        _navigateToScreen(item.formName, navigator);
       },
       child: Container(
         decoration: BoxDecoration(
@@ -578,10 +584,16 @@ class _FullMenuScreenState extends State<FullMenuScreen> {
   // التنقل للشاشات
   // ═══════════════════════════════════════════════════════════════
 
-  void _navigateToScreen(String formName) {
+  void _navigateToScreen(String formName, NavigatorState navigator) {
     Widget? screen;
 
     switch (formName) {
+      // ─────────── الموارد البشرية ───────────
+      case FormNames.myProfile:
+        screen = MyProfileScreen(
+            userId: widget.userId, username: widget.username);
+        break;
+
       // ─────────── البيانات الأساسية ───────────
       // case 'frm_CompanyInfo':
       //   screen = CompanyInfoScreen();
@@ -617,7 +629,7 @@ class _FullMenuScreenState extends State<FullMenuScreen> {
     }
 
     if (screen != null) {
-      Navigator.push(context, MaterialPageRoute(builder: (_) => screen!));
+      navigator.push(MaterialPageRoute(builder: (_) => screen!));
     } else {
       AppSnackbar.show(context, 'هذه الشاشة قيد التطوير 🛠️', type: AppSnackType.info, backgroundColor: AppColors.darkSurface);
     }

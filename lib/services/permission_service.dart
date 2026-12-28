@@ -1029,6 +1029,10 @@ class PermissionService {
   /// مهامي الموحدة: أي مستخدم مسجل يرى مهامه، والنطاق والعزل
   /// (فريق/فرع/كل الفروع) يفرضهما الخادم في scope الرد.
   bool get canViewMyTasks => userId != null;
+
+  /// «ملفي»: خدمة ذاتية — كل حساب مرتبط بموظف يرى ملفه هو فقط،
+  /// ولا مدخل لغير المرتبط (نفس بوابة «حضوري»).
+  bool get canViewMyProfile => employeeId != null;
   bool get canPickCalendarEmployee => isAdmin || isSalesManager;
 
   // ═══ مركز تقارير المصنع ومتابعة التصنيع وإدارة المراحل ═══
@@ -1222,6 +1226,10 @@ class FormNames {
   static const String payrollProcessing = 'frmPayrollProcessor/branch';
   static const String monthlyHrReports = 'frmPayrollReport/monthly';
   static const String myAttendance = 'frm_empAttendance/my';
+  /// «ملفي»: ملف الموظف الشخصي لنفسه فقط — مفتاح توجيه داخل
+  /// التطبيق بلا صلاحية شاشة في بلازور، وبوابته ربط الحساب بموظف
+  /// (نفس بوابة «حضوري»)، والنطاق والعزل يفرضهما الخادم من التوكن.
+  static const String myProfile = 'hr/my-profile';
   /// مسار قديم موحّد على قائمة الأذونات والإجازات الواحدة.
   static const String myExemptions = 'frmDailyExemptions/my';
   static const String dashboardMain = 'DashBoard';
@@ -1736,6 +1744,7 @@ class MenuStructure {
         icon: Icons.people_alt,
         color: AppColors.navyLight,
         children: [
+          SubMenuItem('ملفي', FormNames.myProfile, Icons.badge_rounded),
           SubMenuItem('الموظفين', FormNames.employeesList, Icons.badge),
           SubMenuItem(
             ' بصمه الموظف',

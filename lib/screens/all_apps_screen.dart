@@ -42,6 +42,7 @@ import 'add_expense_screen.dart';
 import 'add_opportunity_screen.dart';
 import 'reports_screen.dart';
 import 'hr/commissions_screen.dart';
+import 'my_profile_screen.dart';
 
 class AllAppsScreen extends StatefulWidget {
   final int userId;
@@ -135,6 +136,9 @@ class _AllAppsScreenState extends State<AllAppsScreen> {
     }
     if (formName == FormNames.clientCard) {
       return permissions.canViewClientFile;
+    }
+    if (formName == FormNames.myProfile) {
+      return permissions.canViewMyProfile;
     }
     return permissions.canView(formName) || permissions.canAdd(formName);
   }
@@ -476,6 +480,10 @@ class _AllAppsScreenState extends State<AllAppsScreen> {
         break;
 
       // --- موارد بشرية ---
+      case FormNames.myProfile:
+        screen = MyProfileScreen(
+            userId: widget.userId, username: widget.username);
+        break;
       case FormNames.commissions:
         screen = CommissionsScreen(
             userId: widget.userId, username: widget.username);

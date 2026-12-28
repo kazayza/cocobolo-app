@@ -77,6 +77,7 @@ import '../screens/shifts_management_screen.dart';
 import '../screens/penalties_screen.dart';
 import '../screens/my_schedule_screen.dart';
 import '../screens/exemptions_screen.dart';
+import '../screens/my_profile_screen.dart';
 import '../screens/attendance_report_screen.dart';
 import '../screens/complaints_screen.dart';
 import '../screens/hr/payroll_list_screen.dart';
@@ -371,6 +372,10 @@ class _AppDrawerState extends State<AppDrawer> {
     }
     if (formName == FormNames.myAttendance) {
       return perms.employeeId != null;
+    }
+    if (formName == FormNames.myProfile) {
+      // «ملفي»: خدمة ذاتية للمرتبط بموظف فقط، والخادم يفرض النطاق.
+      return perms.canViewMyProfile;
     }
     if (formName == FormNames.dailyExemptions) {
       // الاستثناءات: مديروها أو حامل المطالبة أو الموظف المرتبط
@@ -2260,6 +2265,12 @@ class _AppDrawerState extends State<AppDrawer> {
         break;
       case 'frm_empAttendance/my':
         screen = MyAttendanceScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
+        break;
+      case 'hr/my-profile':
+        screen = MyProfileScreen(
           userId: widget.userId,
           username: widget.username,
         );
