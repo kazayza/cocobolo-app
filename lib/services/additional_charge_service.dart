@@ -42,8 +42,29 @@ class AdditionalChargeService {
       'page': page,
       'limit': limit,
     });
-    final data = _map(_map(_api.decode(response))['data']);
-    data['rows'] = _list(data['rows']);
+    final decoded = _api.decode(response);
+    final root = _map(decoded);
+    final rawData = root['data'] ?? decoded;
+    // لا نفترض شكلًا واحدًا للاستجابة: الباك الحالي يرجع
+    // data.rows، وأي شكل قديم/بديل (قائمة مباشرة أو items/charges)
+    // يجب ألا يحوّل الشاشة إلى فراغ صامت.
+    final data = rawData is List
+        ? <String, dynamic>{'rows': rawData}
+        : _map(rawData);
+    data['rows'] = _list(
+      data['rows'] ?? data['items'] ?? data['charges'] ?? root['rows'],
+    );
+    data['stats'] = _map(data['stats'] ?? root['stats']);
+    data['pagination'] = _map(data['pagination'] ?? root['pagination']);
+    if ((data['pagination'] as Map).isEmpty) {
+      data['pagination'] = <String, dynamic>{
+        'page': page,
+        'limit': limit,
+        'total': (data['rows'] as List).length,
+        'hasMore': false,
+      };
+    }
+    data['capabilities'] = _map(data['capabilities'] ?? root['capabilities']);
     return data;
   }
 
