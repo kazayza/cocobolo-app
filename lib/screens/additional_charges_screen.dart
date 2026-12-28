@@ -1631,8 +1631,8 @@ class _AdditionalChargesScreenState extends State<AdditionalChargesScreen> {
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
         style: _outlinedStyle().copyWith(
           padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 13)),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
         ),
       );
 
