@@ -1415,8 +1415,8 @@ class MStageCard extends StatelessWidget {
                   mInfoLine(
                     context,
                     isDark,
-                    'حدّد المواعيد',
-                    '$datesSetBy${stage['datesSetAt'] != null ? ' بتاريخ ${mDate(stage['datesSetAt'])}' : ''}',
+                    'آخر تغيير للمواعيد',
+                    '$datesSetBy${stage['datesSetAt'] != null ? ' بتاريخ ${mDateTimeText(stage['datesSetAt'])}' : ''}',
                   ),
               ],
             ),
@@ -1756,8 +1756,8 @@ class MStageActions {
       title: 'إنهاء المرحلة',
       subtitle: mStr(stage['stageName']),
       message: mIsMaintenance(stage)
-          ? 'سيتم تسجيل انتهاء مرحلة ${mStr(stage['stageName'])} وانتقالها إلى اعتماد الجودة والمديرين. متابعة؟'
-          : 'سيتم تسجيل انتهاء مرحلة ${mStr(stage['stageName'])} وانتقالها إلى الاعتمادات الأربعة. متابعة؟',
+          ? 'سيتم تسجيل انتهاء مرحلة ${mStr(stage['stageName'])} وانتقالها إلى اعتماد الجودة والمديرين، ويُشعَر مسؤول المرحلة التالية. متابعة؟'
+          : 'سيتم تسجيل انتهاء مرحلة ${mStr(stage['stageName'])} وانتقالها إلى الاعتمادات الأربعة، ويُشعَر مسؤول المرحلة التالية بمواعيد مرحلته. متابعة؟',
       confirmLabel: 'إنهاء المرحلة',
     );
     if (!confirmed || !context.mounted) return false;
@@ -2044,7 +2044,9 @@ class _DateChangeDialogState extends State<_DateChangeDialog> {
         children: [
           Text(
             'المواعيد الحالية: ${mDate(stage['plannedStart'])} إلى ${mDate(stage['plannedEnd'])}. '
-            'لن يتغير التاريخ حتى يُعتمد الطلب.',
+            'لن يتغير التاريخ حتى يُعتمد الطلب، وعند الموافقة تُرحَّل '
+            'المراحل اللاحقة غير البادئة بنفس الفرق ويُشعَر مسؤولوها '
+            'ويُسجَّل من غيّر ومتى.',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: AppColors.classicText2(
                       Theme.of(context).brightness == Brightness.dark),

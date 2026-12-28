@@ -145,6 +145,9 @@ class PermissionService {
   bool get isSocialView => _isRole('SocialView');
   bool get isHrManager => _isRole('HrManager') || _isRole('HRManager');
   bool get isProductionManager => _isRole('ProductionManager');
+  // عمليات الموارد البشرية: في الجزاءات مشاهد فقط (يرى الكل بلا
+  // اعتماد/رفض/تعديل) — مرآة بوابة الخادم isReadOnlyViewer.
+  bool get isHrOperation => _isRole('HrOperation');
   bool get isDeliveryOfficer => _isRole('DeliveryOfficer');
   bool get isFactoryManager => _isRole('FactoryManager');
   bool get isProductionOfficer => _isRole('ProductionOfficer');
@@ -556,18 +559,25 @@ class PermissionService {
       isGeneralManager ||
       isAccountManager ||
       isHrManager ||
+      isHrOperation ||
       isProductionManager ||
       employeeId != null;
+
+  /// مشاهد الجزاءات فقط بحكم الدور (HrOperation): الشاشة تعرض له
+  /// كل الجزاءات وتخفي أزرار الاعتماد/الرفض/الإلغاء/الإنشاء،
+  /// والخادم يفرض المنع نفسه على كل مسار كتابة.
+  bool get isPenaltiesReadOnly => isHrOperation;
 
   // إنشاء جزاء: مطالبة الإضافة (تُولّد تلقائيًا من صلاحية Add عند
   // توفرها) أو أحد الأدوار الأربعة المصادق عليها للإنشاء في التصميم.
   bool get canCreatePenalties =>
-      canAdd(FormNames.employeePenalties) ||
-      hasClaim('frm_EmployeePenalties:Add') ||
-      isAdmin ||
-      isGeneralManager ||
-      isAccountManager ||
-      isProductionManager;
+      !isPenaltiesReadOnly &&
+      (canAdd(FormNames.employeePenalties) ||
+          hasClaim('frm_EmployeePenalties:Add') ||
+          isAdmin ||
+          isGeneralManager ||
+          isAccountManager ||
+          isProductionManager);
 
   bool get canViewExecutiveCockpit =>
       isAdmin || canView(FormNames.executiveCockpit);

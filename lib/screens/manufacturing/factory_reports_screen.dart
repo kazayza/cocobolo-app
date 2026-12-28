@@ -21,11 +21,19 @@ import 'manufacturing_common.dart';
 import 'plan_detail_screen.dart';
 import 'stage_follow_screen.dart';
 
-/// مركز تقارير المصنع — لوحة مدير المصنع وسبعة تقارير كما في
+/// مركز تقارير المصنع — لوحة مدير المصنع وتقاريره كما في
 /// بلازور: كل رقم يفتح تقريره مفلترًا، وكل تقرير بفلاتره
 /// وتصديره وطباعته. البوابات وحجب المبالغ على الخادم؛ ما لا
 /// يملكه المستخدم لا يصل الشاشة أصلًا، والتصدير والطباعة من
-/// نفس البيانات المحجوبة التي وصلت.
+/// نفس البيانات المحجوبة التي وصلت. تفاصيل الجزاء المنظمة
+/// تصل أصحابها فقط (detail من الخادم، وnull لغيرهم) وتُعرض
+/// في ورقة سفلية بكل حقولها.
+///
+/// التصميم بلغة شاشة «طلب إذن» المرجع المعتمد: شريط نافي
+/// بأيقونة ذهبية وكبسولة ذهبية، هيرو متدرج بقيمة ذهبية كبيرة
+/// وصندوق زجاجي وحبوب زجاجية، كروت بيضاء بأقسام، وشريط سفلي
+/// أبيض بزر ذهبي. خط الإعدادات ومقياسه محترمان بلا عائلة
+/// خط مفروضة.
 class FactoryReportsScreen extends StatefulWidget {
   final int userId;
   final String username;
@@ -386,35 +394,342 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = _isDark;
-    return Scaffold(
-      drawer: buildAppDrawer(currentRoute: FormNames.factoryReports),
-      backgroundColor: AppColors.classicBg(isDark),
-      appBar: mAppBar(
-        context,
-        title: 'مركز تقارير المصنع',
-        drawer: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'تحديث',
-            onPressed: _load,
+    final selected = _selected;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        drawer: buildAppDrawer(currentRoute: FormNames.factoryReports),
+        backgroundColor: isDark ? AppPalette.navyInk : AppPalette.slate100,
+        appBar: AppBar(
+          backgroundColor: AppColors.navy,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          centerTitle: false,
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: 0.2),
+                  borderRadius: AppRadius.all(AppRadius.xs),
+                ),
+                child: const Icon(
+                  Icons.bar_chart_rounded,
+                  color: AppColors.gold,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'مركز تقارير المصنع',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
+                      ),
+                    ),
+                    Text(
+                      'تشغيل وصيانة وجزاءات',
+                      style: TextStyle(fontSize: 11, color: Colors.white70),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.refresh_rounded),
+              tooltip: 'تحديث',
+              onPressed: _loading ? null : _load,
+            ),
+            Container(
+              margin: const EdgeInsets.symmetric(
+                vertical: AppSpacing.sm + 2,
+                horizontal: AppSpacing.md,
+              ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xs,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.gold,
+                borderRadius: AppRadius.all(AppRadius.pill),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                '${_reports.length} تقرير',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.navy,
+                ),
+              ),
+            ),
+          ],
+        ),
+        bottomNavigationBar: selected == null
+            ? null
+            : _buildStickyBottomBar(selected),
+        body: _loading && _center == null
+            ? const AppLoading(message: 'جارٍ تحميل مركز تقارير المصنع…')
+            : _error != null && _center == null
+                ? AppError(message: _error!, onRetry: _load)
+                : RefreshIndicator(
+                    color: AppColors.gold,
+                    onRefresh: _load,
+                    child: ListView(
+                      controller: _scroll,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        AppSpacing.lg,
+                        AppSpacing.lg,
+                        AppSpacing.xxl,
+                      ),
+                      children: _content(context),
+                    ),
+                  ),
+      ),
+    );
+  }
+
+  /// الشريط السفلي الأبيض بلغة طلب إذن: تصدير التقرير المختار
+  /// وطباعته من نفس DTO المحجوب الذي وصل الشاشة.
+  Widget _buildStickyBottomBar(Map<String, dynamic> report) {
+    final isDark = _isDark;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
+      decoration: BoxDecoration(
+        color: isDark ? AppPalette.slate800 : Colors.white,
+        border: Border(
+          top: BorderSide(color: AppColors.divider(isDark)),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: _responsivePair(
+          context,
+          MActionButton(
+            label: 'تصدير Excel',
+            icon: Icons.table_view_rounded,
+            color: AppColors.classicSuccess(isDark),
+            busy: _exporting,
+            onTap: () => _exportExcel(report),
+          ),
+          MActionButton(
+            label: 'طباعة التقرير',
+            icon: Icons.print_rounded,
+            color: AppColors.classicGold(isDark),
+            busy: _exporting,
+            onTap: () => _printReport(report),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// هيرو طلب إذن: قيمة ذهبية كبيرة (خطط متأخرة إن وُجدت لوحة،
+  /// وإلا عدد التقارير المتاحة) وصندوق زجاجي وحبوب زجاجية
+  /// للفترة والبوابات التي منحها الخادم لهذا المستخدم.
+  Widget _buildHero(BuildContext context, Map<String, dynamic> center) {
+    final showDashboard = mBool(center['showDashboard']);
+    final gates = mMap(center['gates']);
+    final gateLabels = <String>[
+      if (mBool(gates['operational'])) 'تشغيلي',
+      if (mBool(gates['maintenance'])) 'صيانة',
+      if (mBool(gates['maintenanceCost'])) 'تكلفة الصيانة',
+      if (mBool(gates['penaltyDetail'])) 'تفاصيل الجزاءات',
+    ];
+    final largeFont = MediaQuery.textScalerOf(context).scale(10) > 12;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: AppGradients.identityCard,
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+        borderRadius: BorderRadius.circular(AppRadius.xxl),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.navy.withValues(alpha: 0.25),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
-      body: _loading && _center == null
-          ? const AppLoading(message: 'جارٍ تحميل مركز تقارير المصنع…')
-          : _error != null && _center == null
-              ? AppError(message: _error!, onRetry: _load)
-              : RefreshIndicator(
-                  color: AppColors.classicGold(isDark),
-                  onRefresh: _load,
-                  child: ListView(
-                    controller: _scroll,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-                    children: _content(context),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      showDashboard
+                          ? 'خطط متأخرة عن التسليم'
+                          : 'تقارير متاحة لصلاحيتك',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Colors.white70,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      showDashboard
+                          ? '${mInt(center['latePlans'])}'
+                          : '${_reports.length}',
+                      style: const TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.gold,
+                        height: 1.15,
+                      ),
+                    ),
+                    Text(
+                      _selected == null
+                          ? 'لوحة مدير المصنع وتقاريره'
+                          : 'المختار: ${mStr(_selected!['title'])}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: AppRadius.all(AppRadius.lg),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
                   ),
                 ),
+                child: Column(
+                  children: [
+                    Text(
+                      '${_reports.length}',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        height: 1.1,
+                      ),
+                    ),
+                    const Text(
+                      'تقرير',
+                      style: TextStyle(fontSize: 11, color: AppColors.gold),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final pillWidth = largeFont
+                  ? constraints.maxWidth
+                  : (constraints.maxWidth - 10) / 2;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  SizedBox(
+                    width: pillWidth,
+                    child: _glassPill(
+                      icon: Icons.calendar_month_rounded,
+                      label: 'الفترة',
+                      value:
+                          '${mDate(mApiDate(_from))} — ${mDate(mApiDate(_to))}',
+                    ),
+                  ),
+                  SizedBox(
+                    width: pillWidth,
+                    child: _glassPill(
+                      icon: Icons.shield_rounded,
+                      label: 'بواباتك من الخادم',
+                      value: gateLabels.isEmpty
+                          ? 'حسب صلاحية الشاشة'
+                          : gateLabels.join(' · '),
+                      isHighlighted: true,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _glassPill({
+    required IconData icon,
+    required String label,
+    required String value,
+    bool isHighlighted = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm + 2,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: isHighlighted
+            ? AppColors.gold.withValues(alpha: 0.16)
+            : Colors.white.withValues(alpha: 0.07),
+        borderRadius: AppRadius.all(AppRadius.sm),
+        border: Border.all(
+          color: isHighlighted
+              ? AppColors.gold.withValues(alpha: 0.45)
+              : Colors.white.withValues(alpha: 0.1),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: AppColors.gold),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(fontSize: 11, color: Colors.white70),
+                ),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -423,14 +738,8 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
     final center = _center ?? const <String, dynamic>{};
     final showDashboard = mBool(center['showDashboard']);
     return [
-      mAnchor(
-        context,
-        icon: Icons.bar_chart_rounded,
-        title: 'مركز تقارير المصنع',
-        subtitle: 'لوحة مدير المصنع وسبعة تقارير — كل رقم يفتح '
-            'تقريره مفلترًا، وكل تقرير بفلاتره وتصديره وطباعته.',
-      ),
-      const SizedBox(height: 12),
+      _buildHero(context, center),
+      const SizedBox(height: AppSpacing.lg),
       _periodCard(context),
       if (_loading) ...[
         const SizedBox(height: 10),
@@ -483,49 +792,31 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
     IconData icon, {
     String? trailing,
   }) {
-    final isDark = _isDark;
-    return Row(
-      children: [
-        Icon(icon, size: 19, color: AppColors.classicGold(isDark)),
-        const SizedBox(width: 7),
-        Expanded(
-          child: Text(
-            title,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: AppColors.classicText(isDark),
-                  fontWeight: FontWeight.w800,
-                  fontSize: 15.5,
-                ),
-          ),
-        ),
-        if (trailing != null && trailing.isNotEmpty) ...[
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              trailing,
-              textAlign: TextAlign.end,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.classicText2(isDark),
-                    fontWeight: FontWeight.w700,
-                    height: 1.4,
-                  ),
+    return AppSectionHeader(
+      title: title,
+      icon: icon,
+      trailing: trailing == null || trailing.isEmpty
+          ? null
+          : Flexible(
+              child: Text(
+                trailing,
+                textAlign: TextAlign.end,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary(_isDark),
+                      fontWeight: FontWeight.w700,
+                      height: 1.4,
+                    ),
+              ),
             ),
-          ),
-        ],
-      ],
     );
   }
 
+  /// كارت طلب إذن الأبيض (slate800 ليلًا) بزوايا xxl.
   Widget _card(BuildContext context, Widget child) {
-    final isDark = _isDark;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.classicCard(isDark),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.classicBorder(isDark)),
-      ),
+    return AppCard(
+      color: _isDark ? AppPalette.slate800 : Colors.white,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      radius: AppRadius.xxl,
       child: child,
     );
   }
@@ -572,6 +863,8 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _sectionHead(context, 'فترة التقارير', Icons.calendar_month_rounded),
+          const SizedBox(height: AppSpacing.md),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -1483,19 +1776,19 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
     final (icon, color) = _reportStyle(key);
     final selected = _selected != null && mStr(_selected!['key']) == key;
     return Material(
-      color: AppColors.classicCard(isDark),
-      borderRadius: BorderRadius.circular(AppRadius.lg),
+      color: isDark ? AppPalette.slate800 : Colors.white,
+      borderRadius: BorderRadius.circular(AppRadius.xxl),
       child: InkWell(
         onTap: () => _openReport(key),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
+        borderRadius: BorderRadius.circular(AppRadius.xxl),
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
+            borderRadius: BorderRadius.circular(AppRadius.xxl),
             border: Border.all(
               color: selected
-                  ? AppColors.classicGold(isDark).withValues(alpha: 0.65)
-                  : AppColors.classicBorder(isDark),
+                  ? AppColors.gold.withValues(alpha: 0.75)
+                  : AppColors.divider(isDark),
               width: selected ? 1.5 : 1,
             ),
           ),
@@ -1509,10 +1802,21 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                     width: 42,
                     height: 42,
                     decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.12),
+                      color: selected
+                          ? AppColors.navy
+                          : color.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(AppRadius.sm),
+                      border: selected
+                          ? Border.all(
+                              color: AppColors.gold.withValues(alpha: 0.65),
+                            )
+                          : null,
                     ),
-                    child: Icon(icon, color: color, size: 21),
+                    child: Icon(
+                      icon,
+                      color: selected ? AppColors.gold : color,
+                      size: 21,
+                    ),
                   ),
                   const SizedBox(width: 11),
                   Expanded(
@@ -1849,28 +2153,15 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'الربحية وتكلفة الصيانة والجزاءات وأسعار الخامات '
-            'لأصحابها فقط على الخادم، وفي الشاشة والتصدير '
-            'والطباعة معًا. وكل تقرير بنفس القوة: فلاتر وتصدير '
-            'وطباعة وفتح للصف.',
+            'التقارير التشغيلية والصيانة لأصحاب بواباتها، وتكلفة '
+            'الصيانة وتفاصيل الجزاء والمتسبب لأصحابها فقط على '
+            'الخادم، وفي الشاشة والبحث والتصدير والطباعة معًا. '
+            'وكل تقرير بنفس القوة: فلاتر وتصدير وطباعة وفتح للصف.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: AppColors.goldLight,
                   height: 1.55,
                 ),
           ),
-          if (mBool(_center?['gates'] is Map
-              ? (_center!['gates'] as Map)['profitability']
-              : false))
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                'تقرير الربحية ظاهر لصلاحيتك.',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: AppColors.classicText(true),
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-            ),
         ],
       ),
     );
@@ -1913,24 +2204,6 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                     color: AppColors.classicText(isDark),
                     fontWeight: FontWeight.w800,
                   ),
-            ),
-            const SizedBox(height: 12),
-            _responsivePair(
-              context,
-              MActionButton(
-                label: 'تصدير Excel',
-                icon: Icons.table_view_rounded,
-                color: AppColors.classicSuccess(isDark),
-                busy: _exporting,
-                onTap: () => _exportExcel(report),
-              ),
-              MActionButton(
-                label: 'طباعة',
-                icon: Icons.print_rounded,
-                color: AppColors.classicGold(isDark),
-                busy: _exporting,
-                onTap: () => _printReport(report),
-              ),
             ),
             const SizedBox(height: 14),
             _responsivePair(
@@ -1987,7 +2260,7 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
             const SizedBox(height: 12),
             MSearchBar(
               controller: _search,
-              hint: 'عميل أو فاتورة أو خامة...',
+              hint: 'عميل أو فاتورة أو منتج أو مرحلة...',
               onSearch: _load,
               onChanged: (_) => setState(() {}),
             ),
@@ -2078,10 +2351,148 @@ class _FactoryReportsScreenState extends State<FactoryReportsScreen> {
                   cells[i],
                   strong: cells[i] == 'محجوب' || cells[i] == 'محجوبة',
                 ),
+              if (row['detail'] is Map) ...[
+                const SizedBox(height: 10),
+                MActionButton(
+                  label: 'تفاصيل الجزاء',
+                  icon: Icons.gavel_rounded,
+                  color: AppColors.classicGold(isDark),
+                  onTap: () => _showPenaltyDetail(mMap(row['detail'])),
+                ),
+              ],
             ],
           ),
         ),
       ),
+    );
+  }
+
+  /// ورقة تفاصيل الجزاء: كل الحقول التي أرسلها الخادم لصاحب
+  /// البوابة، ببلاطات منظمة بلغة طلب إذن. لا تُفتح إلا بوجود
+  /// detail فعلي من الخادم.
+  void _showPenaltyDetail(Map<String, dynamic> detail) {
+    final isDark = _isDark;
+    final fields = <(String, String, IconData)>[
+      ('أمر الصيانة', '#${mInt(detail['maintenanceId'])}', Icons.build_rounded),
+      ('سبب الخطأ', mStr(detail['reasonClass'], '—'), Icons.error_outline_rounded),
+      ('المتسبب', mStr(detail['responsible'], '—'), Icons.person_rounded),
+      ('قرار الجزاء', mStr(detail['decision'], '—'), Icons.gavel_rounded),
+      ('نوع الجزاء', mStr(detail['type'], '—'), Icons.category_rounded),
+      ('عدد الأيام', mStr(detail['daysCount'], '—'), Icons.calendar_today_rounded),
+      ('المبلغ الثابت', mStr(detail['fixedAmount'], '—'), Icons.payments_rounded),
+      ('المبلغ المحسوب', mStr(detail['computedAmount'], '—'), Icons.calculate_rounded),
+      ('حالة الجزاء', mStr(detail['status'], '—'), Icons.hourglass_top_rounded),
+      ('شهر الخصم', mStr(detail['targetMonth'], '—'), Icons.calendar_month_rounded),
+      ('تاريخ التسجيل', mStr(detail['createdAt'], '—'), Icons.schedule_rounded),
+      ('تاريخ الاعتماد', mStr(detail['approvedAt'], '—'), Icons.verified_rounded),
+      ('سبب الجزاء', mStr(detail['reason'], '—'), Icons.notes_rounded),
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: isDark ? AppPalette.slate800 : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius:
+            BorderRadius.vertical(top: Radius.circular(AppRadius.xxl)),
+      ),
+      builder: (sheetContext) {
+        final largeFont =
+            MediaQuery.textScalerOf(sheetContext).scale(10) > 12;
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.xxl,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _sectionHead(
+                    sheetContext,
+                    'تفاصيل الجزاء',
+                    Icons.gavel_rounded,
+                    trailing: mStr(detail['status']),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final tileWidth = largeFont
+                          ? constraints.maxWidth
+                          : (constraints.maxWidth - AppSpacing.sm) / 2;
+                      return Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        children: [
+                          for (final field in fields)
+                            SizedBox(
+                              width: tileWidth,
+                              child: Container(
+                                padding: const EdgeInsets.all(AppSpacing.md),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.03)
+                                      : AppPalette.slate50,
+                                  borderRadius: AppRadius.all(AppRadius.md),
+                                  border: Border.all(
+                                    color: AppColors.divider(isDark),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          field.$3,
+                                          size: 16,
+                                          color: AppColors.goldDark,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            field.$1,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelMedium
+                                                ?.copyWith(
+                                                  color: AppColors
+                                                      .textSecondary(isDark),
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      field.$2,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                            color: AppColors.classicText(isDark),
+                                            fontWeight: FontWeight.w800,
+                                            height: 1.45,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

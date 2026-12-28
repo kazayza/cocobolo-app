@@ -19,10 +19,16 @@ class PenaltiesScreen extends StatefulWidget {
   final int userId;
   final String username;
 
+  /// جزاء الإشعار المقصود: يُقدَّم أول القائمة مميّزًا بشارة
+  /// «جزاء الإشعار» (على نمط «طلب الإشعار» في الأذونات والإجازات)،
+  /// ويُجلب بعينه من الخادم إن لم يظهر في نطاق القائمة العامة.
+  final int? initialPenaltyId;
+
   const PenaltiesScreen({
     super.key,
     required this.userId,
     required this.username,
+    this.initialPenaltyId,
   });
 
   @override
@@ -41,8 +47,16 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
   String? _error;
   int? _actingId;
 
+  // جزاء الإشعار ثُبّت أول القائمة مرة واحدة عند الفتح؛ تغيير
+  // المرشح أو التحديث بعدها لا يعيد جلبه ولا يفرضه على القائمة.
+  bool _targetPinned = false;
+
   bool get _isDark => ThemeService().isDarkMode;
   bool get _canCreate => PermissionService().canCreatePenalties;
+
+  // مشاهد فقط (HrOperation): يرى كل الجزاءات بلا أزرار اعتماد/
+  // رفض/إلغاء/إنشاء — والخادم يفرض المنع نفسه.
+  bool get _readOnly => PermissionService().isPenaltiesReadOnly;
 
   static const List<(String, String)> _chips = [
     ('all', 'الكل'),
@@ -66,21 +80,50 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
     });
     try {
       final List<Map<String, dynamic>> rows;
-      if (_filter == 'pending') {
+      if (_filter == 'pending' && !_readOnly) {
         // رقاقة الانتظار = قائمة الاعتماد القابلة للتنفيذ من الخادم
         rows = await _service.pending();
+      } else if (_filter == 'pending') {
+        // المشاهد فقط لا طابور اعتماد له: يرى كل المعلقة من القائمة
+        // العامة (نطاق رؤية الكل على الخادم) عرضًا فقط.
+        rows = await _service.list(status: 'Pending');
       } else if (_filter == 'all') {
         rows = await _service.list();
       } else {
         rows = await _service.list(status: _filter);
       }
+      var visible = _filter == 'all' || _filter == 'pending'
+          ? rows
+          : rows.where((r) => r['status']?.toString() == _filter).toList();
+
+      // فتح الإشعار على جزائه: عند أول تحميل يُقدَّم الجزاء المقصود
+      // أول القائمة، وإن غاب عن نطاقها (صاحب توقيع بالمطالبة) يُجلب
+      // بعينه من الخادم ببوابة رؤيته؛ تعذّر جلبه لا يُفشل القائمة.
+      final targetId = widget.initialPenaltyId;
+      if (!_targetPinned && targetId != null && targetId > 0) {
+        _targetPinned = true;
+        final index = visible.indexWhere(
+          (r) => (r['id'] as num?)?.toInt() == targetId,
+        );
+        if (index > 0) {
+          visible = [
+            visible[index],
+            ...visible.where((r) => (r['id'] as num?)?.toInt() != targetId),
+          ];
+        } else if (index < 0) {
+          try {
+            final target = await _service.byId(targetId);
+            if (target.isNotEmpty) visible = [target, ...visible];
+          } catch (_) {
+            // القائمة تبقى كما هي؛ رسالة الخادم لا تظهر هنا حتى لا
+            // تحجب جزاءات المستخدم الفعلية عند فتح إشعار قديم.
+          }
+        }
+      }
+
       if (!mounted) return;
       setState(() {
-        // ترشيح إضافي بالحالة عند اختيار رقاقة حالة محددة (حماية إن
-        // تجاهل الخادم معامل الحالة)
-        _rows = _filter == 'all' || _filter == 'pending'
-            ? rows
-            : rows.where((r) => r['status']?.toString() == _filter).toList();
+        _rows = visible;
         _loading = false;
       });
     } on ApiException catch (e) {
@@ -429,10 +472,26 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
                     ],
                   ),
                 ),
-                StatusBadge(
-                  label: penaltyStatusLabel(status),
-                  color: penaltyStatusColor(status, _isDark),
-                  small: true,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    StatusBadge(
+                      label: penaltyStatusLabel(status),
+                      color: penaltyStatusColor(status, _isDark),
+                      small: true,
+                    ),
+                    if (widget.initialPenaltyId != null &&
+                        (row['id'] as num?)?.toInt() ==
+                            widget.initialPenaltyId) ...[
+                      const SizedBox(height: 6),
+                      const StatusBadge(
+                        label: 'جزاء الإشعار',
+                        color: AppColors.gold,
+                        icon: Icons.notifications_active_rounded,
+                        small: true,
+                      ),
+                    ],
+                  ],
                 ),
               ],
             ),
@@ -549,6 +608,10 @@ class _PenaltiesScreenState extends State<PenaltiesScreen> {
     bool mine,
     bool acting,
   ) {
+    // المشاهد فقط (HrOperation) بلا أي إجراء على البطاقة مهما كانت
+    // حالتها أو علاقته بالصف — الاعتماد/الرفض/الإلغاء محجوبة هنا
+    // وممنوعة خادميًا.
+    if (_readOnly) return const [];
     final canAct = status == 'Pending' && !mine;
     final canCancel =
         status == 'Pending' || (status == 'Approved' && mine);

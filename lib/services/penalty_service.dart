@@ -87,6 +87,14 @@ class PenaltyService {
     return _rows(_api.decode(res));
   }
 
+  /// جزاء واحد بعينه — فتح إشعار الجزاء عليه حتى لو لم يظهر في
+  /// نطاق القائمة العامة (صاحب توقيع بالمطالبة لا بالمديرية).
+  /// بوابة الرؤية على الخادم؛ خطؤه العربي يصل كما هو.
+  Future<Map<String, dynamic>> byId(int id) async {
+    final res = await _api.get('$basePath/$id', forceRefresh: true);
+    return _row(_api.decode(res));
+  }
+
   /// جزاءات موظف واحد (قسم ملف الموظف).
   Future<List<Map<String, dynamic>>> forEmployee(int employeeId) async {
     final res = await _api.get(

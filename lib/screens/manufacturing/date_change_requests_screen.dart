@@ -79,7 +79,9 @@ class _DateChangeRequestsScreenState extends State<DateChangeRequestsScreen> {
       subtitle:
           '${mStr(request['stageName'])} — ${mStr(request['clientName'])}',
       message: approve
-          ? 'سيصبح تاريخ مرحلة ${mStr(request['stageName'])} من ${mDate(request['newStart'])} إلى ${mDate(request['newEnd'])}. متابعة؟'
+          ? 'سيصبح تاريخ مرحلة ${mStr(request['stageName'])} من ${mDate(request['newStart'])} إلى ${mDate(request['newEnd'])}، '
+              'وتُرحَّل المراحل اللاحقة غير البادئة بنفس الفرق ويُشعَر مسؤولوها '
+              'ويُسجَّل التغيير باسمك ووقته. متابعة؟'
           : 'سيبقى التاريخ الحالي لمرحلة ${mStr(request['stageName'])} ساريًا كما هو. متابعة؟',
       confirmLabel: approve ? 'موافقة' : 'رفض الطلب',
       danger: !approve,

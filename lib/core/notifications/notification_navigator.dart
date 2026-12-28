@@ -48,6 +48,7 @@ import '../../screens/hr/hr_dashboard_screen.dart';
 import '../../screens/my_schedule_screen.dart';
 import '../../screens/notifications_screen.dart';
 import '../../screens/payments_screen.dart';
+import '../../screens/penalties_screen.dart';
 import '../../screens/opportunities_screen.dart';
 import '../../screens/opportunity_details_screen.dart';
 import '../../screens/pipeline_screen.dart';
@@ -253,6 +254,10 @@ class NotificationNavigator {
       case MobileNotifTarget.payments:
         // نفس بوابة الويب: عرض المدفوعات أو الأدمن، لا الدور وحده
         return p.isAdmin || p.canView('frm_Payments');
+      case MobileNotifTarget.penalties:
+        // نفس بوابة مدخل الجزاءات في القائمة (وتشمل HrOperation
+        // مشاهدًا فقط)؛ نطاق الصفوف وبوابات الكتابة على الخادم.
+        return p.canViewPenalties;
       case MobileNotifTarget.additionalCharges:
         return p.canViewAdditionalCharges;
       case MobileNotifTarget.payroll:
@@ -406,6 +411,14 @@ class NotificationNavigator {
           userId: userId,
           username: username,
           initialExemptionId: d.relatedId,
+        );
+      case MobileNotifTarget.penalties:
+        // شاشة الجزاءات نفسها والجزاء المقصود أولها مميّزًا
+        // بشارة «جزاء الإشعار» (على نمط طلب الإذن).
+        return PenaltiesScreen(
+          userId: userId,
+          username: username,
+          initialPenaltyId: d.relatedId,
         );
       case MobileNotifTarget.tasks:
         return FollowUpsScreen(userId: userId, username: username);

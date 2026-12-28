@@ -103,6 +103,7 @@ class BlazorFormNames {
   static const frmPayroll = 'frm_Payroll';
   static const frmPayments = 'frm_Payments';
   static const frmDailyExemptions = 'frmDailyExemptions';
+  static const frmEmployeePenalties = 'frm_EmployeePenalties';
 
   // ── Mobile-era aliases (accept for backward compatibility) ──
   static const aliasLeadDetail = 'lead_detail_screen';
@@ -148,6 +149,7 @@ enum MobileNotifTarget {
   hrDashboard,
   attendance,
   exemptions,
+  penalties,
   tasks,
   pipeline,
   clients,
@@ -230,6 +232,22 @@ class BlazorNotificationRouter {
             : int.tryParse(invoicePathMatch.group(1)!));
 
     // المسارات المتخصصة أولاً؛ FormName يحدد سياق الـID أحياناً أدق من RelatedTable.
+
+    // جزاءات الموظفين (بند بيومى): إشعار الجزاء يحمل جدول
+    // EmployeePenalties ورقم الجزاء نفسه ونموذج frm_EmployeePenalties
+    // — يفتح شاشة الجزاءات على هذا الجزاء بعينه، لا قائمة إشعارات
+    // مفلترة. قبل أي احتياطي عام حتى لا يبتلعه مسار HR/رواتب.
+    if (table == 'employeepenalties' ||
+        formLower.contains(BlazorFormNames.frmEmployeePenalties.toLowerCase()) ||
+        formLower == 'employee-penalties' ||
+        formLower == 'penalties') {
+      return NotifRouteDecision(
+        target: MobileNotifTarget.penalties,
+        relatedId: id,
+        relatedTable: relatedTable,
+        rawFormName: formName,
+      );
+    }
 
     // الصيانة قبل احتياطي جداول الإنتاج: إشعارات خطتها تحمل
     // ProductionPlans/ProductionStages نفسهما فلا تبتلعها خطط
