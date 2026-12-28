@@ -1168,6 +1168,8 @@ class FormNames {
   static const String shiftsManagement = 'frm_ShiftsManagement';
   static const String empAttendance = 'frm_empAttendance';
   static const String rpt_empAttendance = 'rpt_empAttendance';
+  /// اسم قديم لشاشة «الأذونات والطلبات» المحذوفة: يبقى للتوافق
+  /// فقط، ومساره في الدرج موحّد على «الأذونات والإجازات».
   static const String myPermissions = 'frm_MyPermissions';
   static const String myschedule = 'frm_MySchedule';
   static const String payrollList = 'frm_PayrollList';
@@ -1734,11 +1736,6 @@ class MenuStructure {
             'جدول مواعيدي',
             FormNames.myschedule,
             Icons.calendar_month_rounded,
-          ),
-          SubMenuItem(
-            'طلب اذن',
-            FormNames.myPermissions,
-            Icons.assignment_turned_in,
           ),
           SubMenuItem(
             'سجل المرتبات',

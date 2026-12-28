@@ -50,7 +50,6 @@ import '../../screens/notifications_screen.dart';
 import '../../screens/payments_screen.dart';
 import '../../screens/opportunities_screen.dart';
 import '../../screens/opportunity_details_screen.dart';
-import '../../screens/permissions_list_screen.dart';
 import '../../screens/pipeline_screen.dart';
 import '../../screens/price_requests_screen.dart';
 import '../../screens/price_list_screen.dart';
@@ -423,8 +422,6 @@ class NotificationNavigator {
         return CashboxManualScreen(userId: userId, username: username);
       case MobileNotifTarget.cashboxTransactions:
         return CashboxTransactionsScreen(userId: userId, username: username);
-      case MobileNotifTarget.permissions:
-        return PermissionsListScreen(userId: userId);
       case MobileNotifTarget.factoryPurchases:
         return FactoryPurchasesScreen(userId: userId, username: username);
       case MobileNotifTarget.invoices:

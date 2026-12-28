@@ -78,7 +78,6 @@ import '../screens/penalties_screen.dart';
 import '../screens/my_schedule_screen.dart';
 import '../screens/exemptions_screen.dart';
 import '../screens/attendance_report_screen.dart';
-import '../screens/permissions_list_screen.dart';
 import '../screens/complaints_screen.dart';
 import '../screens/hr/payroll_list_screen.dart';
 import '../screens/hr/my_payslips_screen.dart';
@@ -2291,8 +2290,12 @@ class _AppDrawerState extends State<AppDrawer> {
           username: widget.username,
         );
         break;
+      // مسار «الأذونات والطلبات» القديم موحّد على «الأذونات والإجازات»
       case 'frm_MyPermissions':
-        screen = PermissionsListScreen(userId: widget.userId);
+        screen = ExemptionsScreen(
+          userId: widget.userId,
+          username: widget.username,
+        );
         break;
       case 'frm_Complaints_Main':
         screen = ComplaintsScreen(

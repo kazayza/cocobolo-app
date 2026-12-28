@@ -155,7 +155,6 @@ enum MobileNotifTarget {
   cashboxDashboard,
   cashboxManual,
   cashboxTransactions,
-  permissions,
   mySchedule,
   factoryPurchases,
   invoices,
@@ -1102,9 +1101,18 @@ class BlazorNotificationRouter {
       );
     }
 
-    if (_match(formLower, [BlazorFormNames.frmPermissionsList])) {
+    // «الأذونات والطلبات» القديمة محذوفة من الفرونت بقرار أحمد:
+    // إشعاراتها (النموذج أو جدول ShortPermissions) تفتح القائمة
+    // الموحدة «الأذونات والإجازات» دون تمييز طلب، لأن رقم الطلب
+    // القديم ليس رقم طلب في DailyExemptions. بيانات الباك كما هي.
+    if (_match(formLower, [
+          BlazorFormNames.frmPermissionsList,
+          'frm_MyPermissions',
+          'shortpermissions',
+        ]) ||
+        table == 'shortpermissions') {
       return NotifRouteDecision(
-        target: MobileNotifTarget.permissions,
+        target: MobileNotifTarget.exemptions,
         rawFormName: formName,
       );
     }
