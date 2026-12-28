@@ -90,7 +90,6 @@ import '../screens/hr/biometric_processing_screen.dart';
 import '../screens/hr/payroll_processing_screen.dart';
 import '../screens/hr/monthly_reports_screen.dart';
 import '../screens/hr/my_attendance_screen.dart';
-import '../screens/hr/my_exemptions_screen.dart';
 import '../screens/delivery_tracking_screen.dart';
 import '../screens/maintenance/maintenance_orders_screen.dart';
 import '../screens/purchase_receipts_screen.dart';
@@ -371,8 +370,7 @@ class _AppDrawerState extends State<AppDrawer> {
     if (formName == FormNames.monthlyHrReports) {
       return perms.canViewMonthlyHrReports;
     }
-    if (formName == FormNames.myAttendance ||
-        formName == FormNames.myExemptions) {
+    if (formName == FormNames.myAttendance) {
       return perms.employeeId != null;
     }
     if (formName == FormNames.dailyExemptions) {
@@ -2267,8 +2265,9 @@ class _AppDrawerState extends State<AppDrawer> {
           username: widget.username,
         );
         break;
+      // مسار «طلباتي» القديم موحّد على القائمة الواحدة بنطاقها
       case 'frmDailyExemptions/my':
-        screen = MyExemptionsScreen(
+        screen = ExemptionsScreen(
           userId: widget.userId,
           username: widget.username,
         );

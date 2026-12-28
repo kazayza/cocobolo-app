@@ -17,10 +17,14 @@ class ExemptionService {
     String? dateFrom,
     String? dateTo,
     bool? isDeducted,
+
+    /// طلباتي فقط — يفرضها الخادم حتى لصاحب نطاق العرض الكامل.
+    bool mineOnly = false,
   }) async {
     final res = await _api.get(
       '/api/attendance/exemptions-list',
       query: {
+        if (mineOnly) 'scope': 'mine',
         'status': status,
         'employeeName': employeeName,
         'reasonCode': reasonCode,
@@ -71,6 +75,39 @@ class ExemptionService {
     throw const ApiException(
       statusCode: 200,
       message: 'استجابة غير متوقعة من الخادم عند إنشاء الطلب',
+    );
+  }
+
+  /// تعديل طلب قائم — نفس حقول وبوابات الإنشاء؛ الخادم يفرض
+  /// نطاق الموظف (طلبه قيد الاعتماد) وبوابات الإدارة.
+  Future<Map<String, dynamic>> update(
+    int id, {
+    int? employeeId,
+    required String exemptionDate,
+    required String reasonCode,
+    String? description,
+    required bool isFullDay,
+    double? hours,
+    bool? isDeducted,
+    String? notes,
+  }) async {
+    final res = await _api.put('/api/attendance/exemptions/$id', body: {
+      'employeeId': employeeId,
+      'exemptionDate': exemptionDate,
+      'reasonCode': reasonCode,
+      'description': description?.trim(),
+      'isFullDay': isFullDay,
+      if (!isFullDay && hours != null) 'hours': hours,
+      if (isDeducted != null) 'isDeducted': isDeducted,
+      'notes': notes?.trim(),
+    });
+    final data = _api.decode(res);
+    if (data is Map && data['success'] == true) {
+      return Map<String, dynamic>.from(data);
+    }
+    throw const ApiException(
+      statusCode: 200,
+      message: 'استجابة غير متوقعة من الخادم عند تعديل الطلب',
     );
   }
 

@@ -1210,6 +1210,7 @@ class FormNames {
   static const String payrollProcessing = 'frmPayrollProcessor/branch';
   static const String monthlyHrReports = 'frmPayrollReport/monthly';
   static const String myAttendance = 'frm_empAttendance/my';
+  /// مسار قديم موحّد على قائمة الأذونات والإجازات الواحدة.
   static const String myExemptions = 'frmDailyExemptions/my';
   static const String dashboardMain = 'DashBoard';
   static const String dashboardCRM = 'frmCRM_Dashboard';
@@ -1804,11 +1805,6 @@ class MenuStructure {
             'حضوري',
             FormNames.myAttendance,
             Icons.fact_check_rounded,
-          ),
-          SubMenuItem(
-            'طلباتي',
-            FormNames.myExemptions,
-            Icons.event_available_rounded,
           ),
         ],
       ),

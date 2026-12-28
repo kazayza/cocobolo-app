@@ -14,11 +14,10 @@ import '../widgets/identity_dialog.dart';
 import 'add_exemption_screen.dart';
 import 'hr/exemption_status.dart';
 
-/// استثناءات الموظفين اليومية — مرآة صفحتي بلازور ExemptionsPage
-/// (إدارة) وMyExemptionsPage (طلباتي): الخادم يقيّد غير المديرين
-/// بسجلاتهم، والأدوار والمطالبات تفتح البوابات كما في بلازور حرفيًا.
-/// الهوية: مرساة كحلية + شارات حالة من التعريف الواحد في
-/// exemption_status.dart، وكل فشل ظاهر مع إعادة محاولة.
+/// قائمة واحدة «الأذونات والإجازات» بنطاق صلاحية: الموظف طلباته
+/// فقط («طلباتي»)، ومن يملك العرض/الاعتماد نطاقه كاملًا مع فلتر
+/// طلباتي/الكل يفرضه الخادم. نموذج واحد «طلب إذن» إضافة وتعديل،
+/// ومدخل واحد في القائمة — لا شاشة «طلباتي» منفصلة بعد الآن.
 class ExemptionsScreen extends StatefulWidget {
   final int userId;
   final String username;
@@ -50,6 +49,7 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
   DateTime? _dateFrom;
   DateTime? _dateTo;
   bool _acting = false;
+  bool _mineOnly = false; // فلتر طلباتي/الكل لصاحب نطاق العرض
 
   PermissionService get _perms => PermissionService();
   bool get _isDark => ThemeService().isDarkMode;
@@ -58,6 +58,17 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
   bool get _canAdd => _perms.canAddExemptions || _perms.employeeId != null;
   bool get _canApprove => _perms.canApproveExemptions;
   bool get _canDelete => _perms.canDeleteExemptions;
+
+  /// تعديل صف: صاحب بوابة الاعتماد/التعديل ضمن نطاقه، أو صاحب
+  /// الطلب وهو قيد الاعتماد — نفس فرض الخادم، والمرفوض لا يُعدَّل.
+  bool _canEditRow(Map row) {
+    if (exemptionStatusKey(row) == 'rejected') return false;
+    if (_canApprove) return true;
+    final ownId = _perms.employeeId;
+    return ownId != null &&
+        (row['EmployeeID'] as num?)?.toInt() == ownId &&
+        exemptionStatusKey(row) == 'pending';
+  }
 
   @override
   void initState() {
@@ -79,6 +90,7 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
     try {
       final results = await Future.wait([
         _service.getList(
+          mineOnly: _isManagerScope && _mineOnly,
           status: _statusFilter,
           employeeName: _searchController.text.trim().isEmpty
               ? null
@@ -91,7 +103,7 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
               ? null
               : DateFormat('yyyy-MM-dd').format(_dateTo!),
         ),
-        _service.getList(),
+        _service.getList(mineOnly: _isManagerScope && _mineOnly),
       ]);
       if (!mounted) return;
       final all = results[1];
@@ -206,6 +218,19 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
     if (result == true) _loadAll();
   }
 
+  Future<void> _openEdit(Map row) async {
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddExemptionScreen(
+          username: widget.username,
+          existing: Map<String, dynamic>.from(row),
+        ),
+      ),
+    );
+    if (result == true) _loadAll();
+  }
+
   Future<void> _pickDateRange() async {
     final picked = await showDateRangePicker(
       context: context,
@@ -244,7 +269,7 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
       backgroundColor: AppColors.background(_isDark),
       appBar: AppBar(
         leading: const AppDrawerMenuButton(),
-        title: Text(_isManagerScope ? 'الأذونات والإجازات' : 'طلباتي'),
+        title: Text(_isManagerScope && !_mineOnly ? 'الأذونات والإجازات' : 'طلباتي'),
       ),
       body: !_canView
           ? const AppEmpty(
@@ -259,6 +284,7 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
                     child: _buildAnchor(),
                   ),
                   const SizedBox(height: 12),
+                  if (_isManagerScope) _buildScopeToggle(),
                   _buildChips(),
                   _buildSearchRow(),
                   Expanded(child: _buildBody()),
@@ -305,7 +331,9 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _isManagerScope ? 'الأذونات والإجازات' : 'طلباتي',
+                      _isManagerScope && !_mineOnly
+                          ? 'الأذونات والإجازات'
+                          : 'طلباتي',
                       style: textTheme.titleLarge?.copyWith(
                         color: Colors.white,
                         fontWeight: FontWeight.w800,
@@ -314,7 +342,7 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      _isManagerScope
+                      _isManagerScope && !_mineOnly
                           ? 'طلبات الموظفين واعتمادها'
                           : 'طلباتك وحالة اعتمادها',
                       style: textTheme.bodySmall?.copyWith(
@@ -417,6 +445,54 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
     );
   }
 
+  /// فلتر النطاق لصاحب العرض/الاعتماد: الكل أو طلباته هو فقط.
+  Widget _buildScopeToggle() {
+    Widget option(String label, bool mine) {
+      final selected = _mineOnly == mine;
+      return Expanded(
+        child: FilledButton(
+          onPressed: selected
+              ? null
+              : () {
+                  setState(() => _mineOnly = mine);
+                  _loadAll();
+                },
+          style: FilledButton.styleFrom(
+            backgroundColor: selected
+                ? AppColors.navy
+                : AppColors.inputFill(_isDark),
+            foregroundColor:
+                selected ? Colors.white : AppColors.text(_isDark),
+            disabledBackgroundColor: AppColors.navy,
+            disabledForegroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              side: BorderSide(
+                color: selected ? AppColors.gold : AppColors.divider(_isDark),
+              ),
+            ),
+          ),
+          child: Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Row(
+        children: [
+          option('الكل', false),
+          const SizedBox(width: 8),
+          option('طلباتي', true),
+        ],
+      ),
+    );
+  }
+
   Widget _buildChips() {
     final chips = <(String?, String, String)>[
       (null, 'الكل', 'all'),
@@ -459,7 +535,7 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
                 child: TextField(
                   controller: _searchController,
                   decoration: InputDecoration(
-                    hintText: _isManagerScope
+                    hintText: _isManagerScope && !_mineOnly
                         ? 'بحث باسم الموظف...'
                         : 'بحث في طلباتي...',
                     prefixIcon: const Icon(Icons.search_rounded, size: 20),
@@ -640,7 +716,7 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
             ],
           ),
           const SizedBox(height: 6),
-          if (canDecide || _canDelete) ...[
+          if (canDecide || _canDelete || _canEditRow(row)) ...[
             const SizedBox(height: 10),
             Row(
               children: [
@@ -684,8 +760,32 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
                     ),
                   ),
                 ],
+                if (_canEditRow(row)) ...[
+                  if (canDecide) const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _acting ? null : () => _openEdit(row),
+                      icon: const Icon(Icons.edit_rounded, size: 18),
+                      label: const Text('تعديل'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor:
+                            _isDark ? AppColors.goldLight : AppColors.navy,
+                        side: BorderSide(
+                          color: _isDark
+                              ? AppColors.goldLight
+                              : AppColors.gold,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.pill),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
                 if (_canDelete) ...[
-                  if (canDecide) const SizedBox(width: 4),
+                  if (canDecide || _canEditRow(row))
+                    const SizedBox(width: 4),
                   IconButton(
                     onPressed: _acting ? null : () => _delete(row),
                     icon: Icon(
@@ -756,6 +856,20 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
                   ),
                 ],
               ),
+              if (_canEditRow(row)) ...[
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      _openEdit(row);
+                    },
+                    icon: const Icon(Icons.edit_rounded),
+                    label: const Text('تعديل الطلب'),
+                  ),
+                ),
+              ],
               if (statusKey == 'pending' && _canApprove) ...[
                 const SizedBox(height: 18),
                 Row(
