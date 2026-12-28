@@ -398,6 +398,12 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
   }
 
   Future<void> _deleteImage(Map<String, dynamic> image) async {
+    final imageKind =
+        JobOrderModuleService.canonicalGalleryKind(image['kind']) ?? '';
+    final imageKindLabel = JobOrderModuleService.safeGalleryMessage(
+      image['kindLabel'],
+      fallback: _kindLabel(imageKind),
+    );
     final confirmed = await showIdentityConfirmDialog(
       context: context,
       icon: Icons.delete_outline_rounded,
