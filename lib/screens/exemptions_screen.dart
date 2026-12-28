@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../widgets/app_snackbar.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 
 import '../core/network/api_client.dart';
 import '../services/app_colors.dart';
@@ -18,6 +18,12 @@ import 'hr/exemption_status.dart';
 /// فقط («طلباتي»)، ومن يملك العرض/الاعتماد نطاقه كاملًا مع فلتر
 /// طلباتي/الكل يفرضه الخادم. نموذج واحد «طلب إذن» إضافة وتعديل،
 /// ومدخل واحد في القائمة — لا شاشة «طلباتي» منفصلة بعد الآن.
+///
+/// التصميم بنفس لغة شاشة «طلب إذن» المعتمدة مرجعًا من أحمد
+/// (2026-12-28) بألوانها وأزرارها: شريط نافي بأيقونة ذهبية
+/// وكبسولة ذهبية، هيرو متدرج بقيمة ذهبية كبيرة وصندوق زجاجي
+/// وحبوب زجاجية، كروت بيضاء بأقسام وبلاطات مختارها نافي بحد
+/// ذهبي، مدخلات slate بتركيز ذهبي، وأزرار ذهبية.
 class ExemptionsScreen extends StatefulWidget {
   final int userId;
   final String username;
@@ -262,92 +268,104 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
     return DateFormat('EEEE', 'ar').format(d);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      drawer: buildAppDrawer(currentRoute: 'frmDailyExemptions'),
-      backgroundColor: AppColors.background(_isDark),
-      appBar: AppBar(
-        leading: const AppDrawerMenuButton(),
-        title: Text(_isManagerScope && !_mineOnly ? 'الأذونات والإجازات' : 'طلباتي'),
+  bool get _largeFont => MediaQuery.textScalerOf(context).scale(10) > 12;
+
+  String _durationLabel(Map row) {
+    final isFullDay = row['IsFullDay'] != false && row['IsFullDay'] != 0;
+    if (isFullDay) return 'يوم كامل';
+    final from = row['FromTime']?.toString() ?? '';
+    final to = row['ToTime']?.toString() ?? '';
+    final hours = row['Hours'];
+    final range = (from.isNotEmpty && to.isNotEmpty)
+        ? 'من $from إلى $to'
+        : '';
+    final amount = hours == null ? '' : '$hours ساعة';
+    if (range.isNotEmpty && amount.isNotEmpty) return '$range • $amount';
+    return range.isNotEmpty ? range : (amount.isEmpty ? 'بالساعات' : amount);
+  }
+
+  InputDecoration _modernInputDecoration(String label, IconData icon) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle: TextStyle(
+        color: AppColors.textSecondary(_isDark),
+        fontSize: 11.5,
       ),
-      body: !_canView
-          ? const AppEmpty(
-              message: 'لا توجد صلاحية لعرض الأذونات والإجازات',
-              icon: Icons.lock_rounded,
-            )
-          : SafeArea(
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: _buildAnchor(),
-                  ),
-                  const SizedBox(height: 12),
-                  if (_isManagerScope) _buildScopeToggle(),
-                  _buildChips(),
-                  _buildSearchRow(),
-                  Expanded(child: _buildBody()),
-                ],
-              ),
-            ),
+      prefixIcon: Icon(icon, color: AppColors.goldDark, size: 19),
+      filled: true,
+      fillColor:
+          _isDark ? Colors.white.withValues(alpha: 0.03) : AppPalette.slate50,
+      border: OutlineInputBorder(
+        borderRadius: AppRadius.all(AppRadius.md),
+        borderSide: BorderSide(color: AppColors.divider(_isDark)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: AppRadius.all(AppRadius.md),
+        borderSide: BorderSide(color: AppColors.divider(_isDark)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: AppRadius.all(AppRadius.md),
+        borderSide: const BorderSide(color: AppColors.gold, width: 1.4),
+      ),
     );
   }
 
-  Widget _buildAnchor() {
-    final textTheme = Theme.of(context).textTheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: AppGradients.identityHeader,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
+  Widget _card({required Widget child}) {
+    return AppCard(
+      color: _isDark ? AppPalette.slate800 : Colors.white,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      radius: AppRadius.xxl,
+      child: child,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = _isManagerScope && !_mineOnly ? 'الأذونات والإجازات' : 'طلباتي';
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        drawer: buildAppDrawer(currentRoute: 'frmDailyExemptions'),
+        backgroundColor: _isDark ? AppPalette.navyInk : AppPalette.slate100,
+        appBar: AppBar(
+          backgroundColor: AppColors.navy,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          centerTitle: false,
+          leading: const AppDrawerMenuButton(),
+          title: Row(
+            children: <Widget>[
               Container(
-                width: 44,
-                height: 44,
+                padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: AppColors.gold.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  color: AppColors.gold.withValues(alpha: 0.2),
+                  borderRadius: AppRadius.all(AppRadius.xs),
                 ),
                 child: const Icon(
-                  Icons.event_busy_rounded,
+                  Icons.event_note_rounded,
                   color: AppColors.gold,
-                  size: 22,
+                  size: 20,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                  children: <Widget>[
                     Text(
-                      _isManagerScope && !_mineOnly
-                          ? 'الأذونات والإجازات'
-                          : 'طلباتي',
-                      style: textTheme.titleLarge?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 17,
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
                       ),
                     ),
-                    const SizedBox(height: 3),
                     Text(
                       _isManagerScope && !_mineOnly
                           ? 'طلبات الموظفين واعتمادها'
                           : 'طلباتك وحالة اعتمادها',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: AppColors.goldLight,
-                        fontSize: 12,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.white70,
                       ),
                     ),
                   ],
@@ -355,38 +373,192 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          actions: <Widget>[
+            Container(
+              margin: const EdgeInsets.symmetric(
+                vertical: AppSpacing.sm + 2,
+                horizontal: AppSpacing.md,
+              ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xs,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.gold,
+                borderRadius: AppRadius.all(AppRadius.pill),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                '${_counts['pending'] ?? 0} قيد الاعتماد',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.navy,
+                ),
+              ),
+            ),
+          ],
+        ),
+        body: !_canView
+            ? const AppEmpty(
+                message: 'لا توجد صلاحية لعرض الأذونات والإجازات',
+                icon: Icons.lock_rounded,
+              )
+            : SafeArea(
+                child: RefreshIndicator(
+                  onRefresh: _loadAll,
+                  child: ListView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.lg,
+                      AppSpacing.lg,
+                      AppSpacing.xxl,
+                    ),
+                    children: <Widget>[
+                      _buildHero(),
+                      if (_isManagerScope) ...<Widget>[
+                        const SizedBox(height: AppSpacing.lg),
+                        _buildScopeToggle(),
+                      ],
+                      const SizedBox(height: AppSpacing.lg),
+                      _buildFiltersCard(),
+                      const SizedBox(height: AppSpacing.lg),
+                      ..._buildBodyChildren(),
+                    ],
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildHero() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: AppGradients.identityCard,
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+        borderRadius: BorderRadius.circular(AppRadius.xxl),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: AppColors.navy.withValues(alpha: 0.25),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        children: <Widget>[
           Row(
-            children: [
-              _heroCount('الكل', _counts['all'] ?? 0),
-              _heroCount('قيد الاعتماد', _counts['pending'] ?? 0),
-              _heroCount('معتمد', _counts['approved'] ?? 0),
-              _heroCount('مرفوض', _counts['rejected'] ?? 0),
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Text(
+                      'قيد الاعتماد',
+                      style: TextStyle(fontSize: 11.5, color: Colors.white70),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${_counts['pending'] ?? 0}',
+                      style: const TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.gold,
+                        height: 1.15,
+                      ),
+                    ),
+                    Text(
+                      _isManagerScope && !_mineOnly
+                          ? 'طلبات الموظفين بانتظار القرار'
+                          : 'طلباتك بانتظار القرار',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: AppRadius.all(AppRadius.lg),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                  ),
+                ),
+                child: Column(
+                  children: <Widget>[
+                    Text(
+                      '${_counts['all'] ?? 0}',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        height: 1.1,
+                      ),
+                    ),
+                    const Text(
+                      'كل الطلبات',
+                      style: TextStyle(fontSize: 11, color: AppColors.gold),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
-          if (_canAdd) ...[
-            const SizedBox(height: 14),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FilledButton.icon(
+          const SizedBox(height: AppSpacing.lg),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final pillWidth = _largeFont
+                  ? constraints.maxWidth
+                  : (constraints.maxWidth - 10) / 2;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: <Widget>[
+                  SizedBox(
+                    width: pillWidth,
+                    child: _glassPill(
+                      icon: Icons.check_circle_rounded,
+                      label: 'معتمد',
+                      value: '${_counts['approved'] ?? 0}',
+                    ),
+                  ),
+                  SizedBox(
+                    width: pillWidth,
+                    child: _glassPill(
+                      icon: Icons.cancel_rounded,
+                      label: 'مرفوض',
+                      value: '${_counts['rejected'] ?? 0}',
+                      isHighlighted: true,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          if (_canAdd) ...<Widget>[
+            const SizedBox(height: AppSpacing.lg),
+            SizedBox(
+              width: double.infinity,
+              child: GoldButton(
+                label: _perms.canAddExemptions ? 'إضافة طلب' : 'طلب جديد',
+                icon: Icons.add_rounded,
                 onPressed: _openCreate,
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.gold,
-                  foregroundColor: AppColors.navy,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                  ),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                ),
-                icon: const Icon(Icons.add_rounded, size: 19),
-                label: Text(
-                  _perms.canAddExemptions ? 'إضافة طلب' : 'طلب جديد',
-                  style: textTheme.labelLarge?.copyWith(
-                    color: AppColors.navy,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
               ),
             ),
           ],
@@ -395,53 +567,121 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
     );
   }
 
-  Widget _heroCount(String label, int value) {
-    return Expanded(
-      child: Column(
-        children: [
-          Text(
-            '$value',
-            style: const TextStyle(
-              color: AppColors.gold,
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
+  Widget _glassPill({
+    required IconData icon,
+    required String label,
+    required String value,
+    bool isHighlighted = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm + 2,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: isHighlighted
+            ? AppColors.gold.withValues(alpha: 0.16)
+            : Colors.white.withValues(alpha: 0.07),
+        borderRadius: AppRadius.all(AppRadius.sm),
+        border: Border.all(
+          color: isHighlighted
+              ? AppColors.gold.withValues(alpha: 0.45)
+              : Colors.white.withValues(alpha: 0.1),
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(icon, size: 18, color: AppColors.gold),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  label,
+                  style: const TextStyle(fontSize: 11, color: Colors.white70),
+                ),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
             ),
-          ),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white, fontSize: 11),
           ),
         ],
       ),
     );
   }
 
-  Widget _infoCell(String label, String value) {
+  Widget _infoCell(String label, String value, IconData icon) {
     if (value.trim().isEmpty) return const SizedBox.shrink();
-    return SizedBox(
-      width: 150,
-      child: Column(
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm + 2,
+      ),
+      decoration: BoxDecoration(
+        color: _isDark
+            ? Colors.white.withValues(alpha: 0.03)
+            : AppPalette.slate50,
+        borderRadius: AppRadius.all(AppRadius.md),
+        border: Border.all(color: AppColors.divider(_isDark)),
+      ),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: AppColors.textSecondary(_isDark),
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: TextStyle(
-              color: AppColors.text(_isDark),
-              fontWeight: FontWeight.w600,
+        children: <Widget>[
+          Icon(icon, size: 18, color: AppColors.goldDark),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textSecondary(_isDark),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.text(_isDark),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _infoGrid(List<Widget> cells) {
+    final visible = cells.where((c) => c is! SizedBox).toList();
+    if (visible.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final cellWidth = _largeFont
+            ? constraints.maxWidth
+            : (constraints.maxWidth - AppSpacing.sm) / 2;
+        return Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: <Widget>[
+            for (final cell in visible)
+              SizedBox(width: cellWidth, child: cell),
+          ],
+        );
+      },
     );
   }
 
@@ -460,14 +700,16 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
           style: FilledButton.styleFrom(
             backgroundColor: selected
                 ? AppColors.navy
-                : AppColors.inputFill(_isDark),
+                : (_isDark
+                    ? Colors.white.withValues(alpha: 0.05)
+                    : AppPalette.slate100),
             foregroundColor:
                 selected ? Colors.white : AppColors.text(_isDark),
             disabledBackgroundColor: AppColors.navy,
             disabledForegroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: 12),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.pill),
+              borderRadius: AppRadius.all(AppRadius.md),
               side: BorderSide(
                 color: selected ? AppColors.gold : AppColors.divider(_isDark),
               ),
@@ -475,94 +717,202 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
           ),
           child: Text(
             label,
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
           ),
         ),
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-      child: Row(
-        children: [
-          option('الكل', false),
-          const SizedBox(width: 8),
-          option('طلباتي', true),
-        ],
+    return Row(
+      children: <Widget>[
+        option('الكل', false),
+        const SizedBox(width: AppSpacing.sm),
+        option('طلباتي', true),
+      ],
+    );
+  }
+
+  Widget _filterTile({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+    IconData? icon,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.all(AppRadius.md),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.md,
+        ),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.navy
+              : (_isDark
+                  ? Colors.white.withValues(alpha: 0.03)
+                  : AppPalette.slate50),
+          borderRadius: AppRadius.all(AppRadius.md),
+          border: Border.all(
+            color: selected ? AppColors.gold : AppColors.divider(_isDark),
+            width: selected ? 1.4 : 1,
+          ),
+        ),
+        child: Row(
+          children: <Widget>[
+            if (icon != null) ...<Widget>[
+              Icon(icon, size: 20, color: AppColors.gold),
+              const SizedBox(width: AppSpacing.sm),
+            ],
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w900,
+                  color: selected ? Colors.white : AppColors.text(_isDark),
+                ),
+              ),
+            ),
+            if (selected)
+              const Icon(
+                Icons.check_circle_rounded,
+                size: 18,
+                color: AppColors.gold,
+              ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildChips() {
-    final chips = <(String?, String, String)>[
+  Widget _buildFiltersCard() {
+    const types = ['إذن', 'مأمورية', 'مهمة رسمية', 'انصراف مبكر'];
+    final statuses = <(String?, String, String)>[
       (null, 'الكل', 'all'),
       ('Pending', 'قيد الاعتماد', 'pending'),
       ('Approved', 'معتمد', 'approved'),
       ('Rejected', 'مرفوض', 'rejected'),
     ];
-    return SizedBox(
-      height: 40,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: chips.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, i) {
-          final (value, label, countKey) = chips[i];
-          final selected = _statusFilter == value;
-          return ChoiceChip(
-            label: Text('$label (${_counts[countKey]})'),
-            selected: selected,
-            onSelected: (_) {
-              setState(() => _statusFilter = value);
-              _loadAll();
-            },
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildSearchRow() {
-    const types = ['إذن', 'مأمورية', 'مهمة رسمية', 'انصراف مبكر'];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+    return _card(
       child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: _isManagerScope && !_mineOnly
-                        ? 'بحث باسم الموظف...'
-                        : 'بحث في طلباتي...',
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    filled: true,
-                    fillColor: AppColors.inputFill(_isDark),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      borderSide: BorderSide.none,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const AppSectionHeader(
+            title: 'بحث وفلاتر',
+            icon: Icons.search_rounded,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _searchController,
+            decoration: _modernInputDecoration(
+              _isManagerScope && !_mineOnly
+                  ? 'بحث باسم الموظف'
+                  : 'بحث في طلباتي',
+              Icons.search_rounded,
+            ),
+            onSubmitted: (_) => _loadAll(),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final tileWidth = _largeFont
+                  ? constraints.maxWidth
+                  : (constraints.maxWidth - AppSpacing.sm) / 2;
+              return Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: <Widget>[
+                  for (final (value, label, countKey) in statuses)
+                    SizedBox(
+                      width: tileWidth,
+                      child: _filterTile(
+                        label: '$label (${_counts[countKey] ?? 0})',
+                        selected: _statusFilter == value,
+                        onTap: () {
+                          setState(() => _statusFilter = value);
+                          _loadAll();
+                        },
+                      ),
                     ),
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 10),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.md),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final tileWidth = _largeFont
+                  ? constraints.maxWidth
+                  : (constraints.maxWidth - AppSpacing.sm) / 2;
+              return Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: <Widget>[
+                  SizedBox(
+                    width: tileWidth,
+                    child: _filterTile(
+                      label: 'كل الأنواع',
+                      selected: _typeFilter == null,
+                      onTap: () {
+                        setState(() => _typeFilter = null);
+                        _loadAll();
+                      },
+                    ),
                   ),
-                  onSubmitted: (_) => _loadAll(),
+                  for (final type in types)
+                    SizedBox(
+                      width: tileWidth,
+                      child: _filterTile(
+                        label: type,
+                        icon: exemptionReasonIcon(type),
+                        selected: _typeFilter == type,
+                        onTap: () {
+                          setState(() => _typeFilter = type);
+                          _loadAll();
+                        },
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _pickDateRange,
+                  icon: Icon(
+                    _dateFrom == null
+                        ? Icons.calendar_month_rounded
+                        : Icons.event_available_rounded,
+                    size: 18,
+                  ),
+                  label: Text(
+                    _dateFrom == null
+                        ? 'تصفية بمدى تاريخ'
+                        : '${DateFormat('d MMMM', 'ar').format(_dateFrom!)} — ${DateFormat('d MMMM yyyy', 'ar').format(_dateTo!)}',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor:
+                        _isDark ? AppColors.goldLight : AppColors.navy,
+                    side: BorderSide(
+                      color: _isDark ? AppColors.goldLight : AppColors.gold,
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: AppRadius.all(AppRadius.md),
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
-              IconButton.filledTonal(
-                onPressed: _pickDateRange,
-                icon: Icon(
-                  _dateFrom == null
-                      ? Icons.calendar_month_rounded
-                      : Icons.event_available_rounded,
-                  size: 20,
-                ),
-                tooltip: 'تصفية بمدى تاريخ',
-              ),
-              if (_dateFrom != null)
+              if (_dateFrom != null) ...<Widget>[
+                const SizedBox(width: AppSpacing.sm),
                 IconButton(
                   onPressed: () {
                     setState(() {
@@ -574,335 +924,561 @@ class _ExemptionsScreenState extends State<ExemptionsScreen> {
                   icon: const Icon(Icons.clear_rounded, size: 20),
                   tooltip: 'إلغاء التاريخ',
                 ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                ChoiceChip(
-                  label: const Text('كل الأنواع'),
-                  selected: _typeFilter == null,
-                  onSelected: (_) {
-                    setState(() => _typeFilter = null);
-                    _loadAll();
-                  },
-                ),
-                for (final type in types) ...[
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: Text(type),
-                    selected: _typeFilter == type,
-                    onSelected: (_) {
-                      setState(() => _typeFilter = type);
-                      _loadAll();
-                    },
-                  ),
-                ],
               ],
-            ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _buildBody() {
-    if (_loading) return const AppLoading();
+  List<Widget> _buildBodyChildren() {
+    if (_loading) {
+      return const <Widget>[
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: 32),
+          child: AppLoading(),
+        ),
+      ];
+    }
     if (_error != null) {
-      return AppError(message: _error!, onRetry: _loadAll);
+      return <Widget>[
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: AppError(message: _error!, onRetry: _loadAll),
+        ),
+      ];
     }
     if (_rows.isEmpty) {
-      return const AppEmpty(message: 'لا توجد طلبات مطابقة');
+      return const <Widget>[
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: 32),
+          child: AppEmpty(message: 'لا توجد طلبات مطابقة'),
+        ),
+      ];
     }
-    return RefreshIndicator(
-      onRefresh: _loadAll,
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        itemCount: _rows.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 10),
-        itemBuilder: (context, i) => _buildCard(_rows[i] as Map),
-      ),
+    return <Widget>[
+      for (var i = 0; i < _rows.length; i++) ...<Widget>[
+        if (i > 0) const SizedBox(height: AppSpacing.lg),
+        _buildCard(_rows[i] as Map),
+      ],
+    ];
+  }
+
+  Widget _actionButtons(Map row, {VoidCallback? beforeAction}) {
+    final statusKey = exemptionStatusKey(row);
+    final canDecide = statusKey == 'pending' && _canApprove;
+    final buttons = <Widget>[
+      if (canDecide)
+        GoldButton(
+          label: 'اعتماد',
+          icon: Icons.check_rounded,
+          onPressed: _acting
+              ? null
+              : () {
+                  beforeAction?.call();
+                  _approve(row);
+                },
+        ),
+      if (canDecide)
+        OutlinedButton.icon(
+          onPressed: _acting
+              ? null
+              : () {
+                  beforeAction?.call();
+                  _reject(row);
+                },
+          icon: const Icon(Icons.close_rounded, size: 18),
+          label: const Text(
+            'رفض',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
+          ),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: _isDark ? AppColors.errorLight : AppColors.error,
+            side: BorderSide(
+              color: _isDark ? AppColors.errorLight : AppColors.error,
+            ),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: AppRadius.all(AppRadius.md),
+            ),
+          ),
+        ),
+      if (_canEditRow(row))
+        OutlinedButton.icon(
+          onPressed: _acting
+              ? null
+              : () {
+                  beforeAction?.call();
+                  _openEdit(row);
+                },
+          icon: const Icon(Icons.edit_rounded, size: 18),
+          label: const Text(
+            'تعديل',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
+          ),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: _isDark ? AppColors.goldLight : AppColors.navy,
+            side: BorderSide(
+              color: _isDark ? AppColors.goldLight : AppColors.gold,
+            ),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: AppRadius.all(AppRadius.md),
+            ),
+          ),
+        ),
+      if (_canDelete)
+        OutlinedButton.icon(
+          onPressed: _acting
+              ? null
+              : () {
+                  beforeAction?.call();
+                  _delete(row);
+                },
+          icon: const Icon(Icons.delete_outline_rounded, size: 18),
+          label: const Text(
+            'حذف',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
+          ),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: _isDark ? AppColors.errorLight : AppColors.error,
+            side: BorderSide(
+              color: _isDark ? AppColors.errorLight : AppColors.error,
+            ),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: AppRadius.all(AppRadius.md),
+            ),
+          ),
+        ),
+    ];
+    if (buttons.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final count = _largeFont ? 1 : buttons.length;
+        final width = count == 1
+            ? constraints.maxWidth
+            : (constraints.maxWidth - AppSpacing.sm * (count - 1)) / count;
+        return Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: <Widget>[
+            for (final button in buttons)
+              SizedBox(width: width, child: button),
+          ],
+        );
+      },
     );
   }
 
   Widget _buildCard(Map row) {
-    final textTheme = Theme.of(context).textTheme;
     final statusKey = exemptionStatusKey(row);
     final reason = row['ReasonCode']?.toString() ?? '';
-    final isFullDay = row['IsFullDay'] != false && row['IsFullDay'] != 0;
-    final hours = row['Hours'];
     final isDeducted = row['IsDeducted'] != false && row['IsDeducted'] != 0;
-    final canDecide = statusKey == 'pending' && _canApprove;
     final isTarget = widget.initialExemptionId != null &&
         row['ExemptionID'] == widget.initialExemptionId;
+    final hasActions = (statusKey == 'pending' && _canApprove) ||
+        _canDelete ||
+        _canEditRow(row);
 
     return InkWell(
       onTap: () => _showDetails(row),
-      borderRadius: BorderRadius.circular(AppRadius.lg),
-      child: AppCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              _avatar(row),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      row['EmployeeName']?.toString() ?? '—',
-                      style: textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.text(_isDark),
-                      ),
-                    ),
-                    if ((row['Department']?.toString() ?? '').isNotEmpty)
+      borderRadius: BorderRadius.circular(AppRadius.xxl),
+      child: _card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                _avatar(row),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
                       Text(
-                        row['Department'].toString(),
-                        style: textTheme.bodySmall?.copyWith(
-                          color: AppColors.textSecondary(_isDark),
+                        row['EmployeeName']?.toString() ?? '—',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.text(_isDark),
                         ),
                       ),
+                      if ((row['Department']?.toString() ?? '').isNotEmpty)
+                        Text(
+                          row['Department'].toString(),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textSecondary(_isDark),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    StatusBadge(
+                      label: exemptionStatusLabel(statusKey),
+                      color: exemptionStatusColor(statusKey, _isDark),
+                      icon: exemptionStatusIcon(statusKey),
+                      small: true,
+                    ),
+                    if (isTarget) ...<Widget>[
+                      const SizedBox(height: 6),
+                      const StatusBadge(
+                        label: 'طلب الإشعار',
+                        color: AppColors.gold,
+                        icon: Icons.notifications_active_rounded,
+                        small: true,
+                      ),
+                    ],
                   ],
                 ),
-              ),
-              if (isTarget) ...[
-                const StatusBadge(
-                  label: 'طلب الإشعار',
-                  color: AppColors.gold,
-                  icon: Icons.notifications_active_rounded,
-                  small: true,
-                ),
-                const SizedBox(width: 6),
               ],
-              StatusBadge(
-                label: exemptionStatusLabel(statusKey),
-                color: exemptionStatusColor(statusKey, _isDark),
-                icon: exemptionStatusIcon(statusKey),
-                small: true,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: AppGradients.identityCard,
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                ),
+                borderRadius: AppRadius.all(AppRadius.lg),
               ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 12,
-            runSpacing: 10,
-            children: [
-              _infoCell('النوع', reason.isEmpty ? '—' : reason),
-              _infoCell('التاريخ', '${_dateLabel(row)} • ${_dayName(row)}'),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    exemptionReasonIcon(reason),
+                    size: 22,
+                    color: AppColors.gold,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          reason.isEmpty ? '—' : reason,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.gold,
+                          ),
+                        ),
+                        Text(
+                          '${_dateLabel(row)} • ${_dayName(row)}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.08),
+                      borderRadius: AppRadius.all(AppRadius.md),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.12),
+                      ),
+                    ),
+                    child: Column(
+                      children: <Widget>[
+                        Text(
+                          _durationLabel(row),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const Text(
+                          'المدة',
+                          style:
+                              TextStyle(fontSize: 11, color: AppColors.gold),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _infoGrid(<Widget>[
               _infoCell(
-                'المدة',
-                isFullDay ? 'يوم كامل' : 'جزئي • ${hours ?? '—'} ساعة',
+                'الخصم',
+                isDeducted ? 'يُخصم من الراتب' : 'لا يُخصم',
+                Icons.payments_outlined,
               ),
-              _infoCell('الخصم', isDeducted ? 'يُخصم من الراتب' : 'لا يُخصم'),
-              _infoCell('السبب', row['Description']?.toString() ?? ''),
-              _infoCell('ملاحظات', row['Notes']?.toString() ?? ''),
-              _infoCell('المنشئ', row['CreatedBy']?.toString() ?? ''),
+              _infoCell(
+                'القسم',
+                row['Department']?.toString() ?? '',
+                Icons.apartment_rounded,
+              ),
+              _infoCell(
+                'السبب',
+                row['Description']?.toString() ?? '',
+                Icons.edit_note_rounded,
+              ),
+              _infoCell(
+                'ملاحظات',
+                row['Notes']?.toString() ?? '',
+                Icons.notes_rounded,
+              ),
+              _infoCell(
+                'المنشئ',
+                row['CreatedBy']?.toString() ?? '',
+                Icons.person_rounded,
+              ),
               _infoCell(
                 statusKey == 'rejected' ? 'الرافض' : 'المعتمد',
                 row['ApprovedBy']?.toString() ?? '',
+                Icons.verified_rounded,
               ),
               _infoCell(
                 'تاريخ الإنشاء',
                 row['CreatedDate'] == null
                     ? ''
                     : _dateLabel({'ExemptionDate': row['CreatedDate']}),
+                Icons.calendar_month_rounded,
               ),
+            ]),
+            if (hasActions) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              _actionButtons(row),
             ],
-          ),
-          const SizedBox(height: 6),
-          if (canDecide || _canDelete || _canEditRow(row)) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                if (canDecide) ...[
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: _acting ? null : () => _approve(row),
-                      icon: const Icon(Icons.check_rounded, size: 18),
-                      label: const Text('اعتماد'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor:
-                            _isDark ? AppColors.gold : AppColors.navy,
-                        foregroundColor:
-                            _isDark ? AppColors.navy : Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(AppRadius.pill),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _acting ? null : () => _reject(row),
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      label: const Text('رفض'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor:
-                            _isDark ? AppColors.errorLight : AppColors.error,
-                        side: BorderSide(
-                          color: _isDark
-                              ? AppColors.errorLight
-                              : AppColors.error,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(AppRadius.pill),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-                if (_canEditRow(row)) ...[
-                  if (canDecide) const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _acting ? null : () => _openEdit(row),
-                      icon: const Icon(Icons.edit_rounded, size: 18),
-                      label: const Text('تعديل'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor:
-                            _isDark ? AppColors.goldLight : AppColors.navy,
-                        side: BorderSide(
-                          color: _isDark
-                              ? AppColors.goldLight
-                              : AppColors.gold,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(AppRadius.pill),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-                if (_canDelete) ...[
-                  if (canDecide || _canEditRow(row))
-                    const SizedBox(width: 4),
-                  IconButton(
-                    onPressed: _acting ? null : () => _delete(row),
-                    icon: Icon(
-                      Icons.delete_outline_rounded,
-                      size: 20,
-                      color: _isDark ? AppColors.errorLight : AppColors.error,
-                    ),
-                    tooltip: 'حذف الطلب',
-                  ),
-                ],
-              ],
-            ),
           ],
-        ],
-      ),
+        ),
       ),
     );
   }
 
   void _showDetails(Map row) {
     final statusKey = exemptionStatusKey(row);
+    final reason = row['ReasonCode']?.toString() ?? '';
+    final isDeducted = row['IsDeducted'] != false && row['IsDeducted'] != 0;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                row['EmployeeName']?.toString() ?? '—',
-                style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Container(
+          decoration: BoxDecoration(
+            color: _isDark ? AppPalette.navyInk : AppPalette.slate100,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(AppRadius.xxl),
+            ),
+          ),
+          child: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: AppGradients.identityCard,
+                        begin: Alignment.topRight,
+                        end: Alignment.bottomLeft,
+                      ),
+                      borderRadius: BorderRadius.circular(AppRadius.xxl),
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(
+                          color: AppColors.navy.withValues(alpha: 0.25),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
                     ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${row['ReasonCode'] ?? ''} • ${exemptionStatusLabel(statusKey)}',
-                style: TextStyle(color: AppColors.textSecondary(_isDark)),
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  _infoCell('القسم', row['Department']?.toString() ?? ''),
-                  _infoCell('التاريخ', '${_dateLabel(row)} • ${_dayName(row)}'),
-                  _infoCell(
-                    'المدة',
-                    (row['IsFullDay'] != false && row['IsFullDay'] != 0)
-                        ? 'يوم كامل'
-                        : 'جزئي • ${row['Hours'] ?? '—'} ساعة',
+                    child: Column(
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            _avatar(row),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  const Text(
+                                    'تفاصيل الطلب',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: Colors.white70,
+                                    ),
+                                  ),
+                                  Text(
+                                    row['EmployeeName']?.toString() ?? '—',
+                                    style: const TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w900,
+                                      color: AppColors.gold,
+                                      height: 1.15,
+                                    ),
+                                  ),
+                                  if ((row['Department']?.toString() ?? '')
+                                      .isNotEmpty)
+                                    Text(
+                                      row['Department'].toString(),
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.white70,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            StatusBadge(
+                              label: exemptionStatusLabel(statusKey),
+                              color: exemptionStatusColor(statusKey, _isDark),
+                              icon: exemptionStatusIcon(statusKey),
+                              small: true,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        LayoutBuilder(
+                          builder:
+                              (BuildContext context, BoxConstraints c) {
+                            final pillWidth = _largeFont
+                                ? c.maxWidth
+                                : (c.maxWidth - 10) / 2;
+                            return Wrap(
+                              spacing: 10,
+                              runSpacing: 10,
+                              children: <Widget>[
+                                SizedBox(
+                                  width: pillWidth,
+                                  child: _glassPill(
+                                    icon: exemptionReasonIcon(reason),
+                                    label: 'نوع الطلب',
+                                    value: reason.isEmpty ? '—' : reason,
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: pillWidth,
+                                  child: _glassPill(
+                                    icon: Icons.schedule_rounded,
+                                    label: 'المدة',
+                                    value: _durationLabel(row),
+                                    isHighlighted: true,
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                   ),
-                  _infoCell(
-                    'الخصم',
-                    (row['IsDeducted'] != false && row['IsDeducted'] != 0)
-                        ? 'يُخصم من الراتب'
-                        : 'لا يُخصم',
+                  const SizedBox(height: AppSpacing.lg),
+                  _card(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const AppSectionHeader(
+                          title: 'بيانات الطلب',
+                          icon: Icons.event_note_rounded,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        _infoGrid(<Widget>[
+                          _infoCell(
+                            'التاريخ',
+                            '${_dateLabel(row)} • ${_dayName(row)}',
+                            Icons.calendar_month_rounded,
+                          ),
+                          _infoCell(
+                            'المدة',
+                            _durationLabel(row),
+                            Icons.schedule_rounded,
+                          ),
+                          _infoCell(
+                            'الخصم',
+                            isDeducted ? 'يُخصم من الراتب' : 'لا يُخصم',
+                            Icons.payments_outlined,
+                          ),
+                          _infoCell(
+                            'القسم',
+                            row['Department']?.toString() ?? '',
+                            Icons.apartment_rounded,
+                          ),
+                          _infoCell(
+                            'السبب',
+                            row['Description']?.toString() ?? '',
+                            Icons.edit_note_rounded,
+                          ),
+                          _infoCell(
+                            'ملاحظات',
+                            row['Notes']?.toString() ?? '',
+                            Icons.notes_rounded,
+                          ),
+                        ]),
+                      ],
+                    ),
                   ),
-                  _infoCell('السبب', row['Description']?.toString() ?? ''),
-                  _infoCell('ملاحظات', row['Notes']?.toString() ?? ''),
-                  _infoCell('المنشئ', row['CreatedBy']?.toString() ?? ''),
-                  _infoCell(
-                    statusKey == 'rejected' ? 'الرافض' : 'المعتمد',
-                    row['ApprovedBy']?.toString() ?? '',
+                  const SizedBox(height: AppSpacing.lg),
+                  _card(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const AppSectionHeader(
+                          title: 'الإنشاء والاعتماد',
+                          icon: Icons.verified_rounded,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        _infoGrid(<Widget>[
+                          _infoCell(
+                            'المنشئ',
+                            row['CreatedBy']?.toString() ?? '',
+                            Icons.person_rounded,
+                          ),
+                          _infoCell(
+                            statusKey == 'rejected' ? 'الرافض' : 'المعتمد',
+                            row['ApprovedBy']?.toString() ?? '',
+                            Icons.verified_rounded,
+                          ),
+                          _infoCell(
+                            'تاريخ الإنشاء',
+                            row['CreatedDate'] == null
+                                ? ''
+                                : _dateLabel(
+                                    {'ExemptionDate': row['CreatedDate']}),
+                            Icons.calendar_month_rounded,
+                          ),
+                          _infoCell(
+                            'الحالة',
+                            exemptionStatusLabel(statusKey),
+                            exemptionStatusIcon(statusKey),
+                          ),
+                        ]),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  _actionButtons(
+                    row,
+                    beforeAction: () => Navigator.pop(sheetContext),
                   ),
                 ],
               ),
-              if (_canEditRow(row)) ...[
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(sheetContext);
-                      _openEdit(row);
-                    },
-                    icon: const Icon(Icons.edit_rounded),
-                    label: const Text('تعديل الطلب'),
-                  ),
-                ),
-              ],
-              if (statusKey == 'pending' && _canApprove) ...[
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: _acting
-                            ? null
-                            : () {
-                                Navigator.pop(sheetContext);
-                                _approve(row);
-                              },
-                        icon: const Icon(Icons.check_rounded),
-                        label: const Text('اعتماد'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _acting
-                            ? null
-                            : () {
-                                Navigator.pop(sheetContext);
-                                _reject(row);
-                              },
-                        icon: const Icon(Icons.close_rounded),
-                        label: const Text('رفض'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),

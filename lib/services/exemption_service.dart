@@ -54,6 +54,8 @@ class ExemptionService {
     String? description,
     required bool isFullDay,
     double? hours,
+    String? fromTime,
+    String? toTime,
     bool? isDeducted,
     String? notes,
   }) async {
@@ -65,6 +67,8 @@ class ExemptionService {
         'description': description.trim(),
       'isFullDay': isFullDay,
       if (!isFullDay && hours != null) 'hours': hours,
+      if (!isFullDay && fromTime != null) 'fromTime': fromTime,
+      if (!isFullDay && toTime != null) 'toTime': toTime,
       if (isDeducted != null) 'isDeducted': isDeducted,
       if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
     });
@@ -88,6 +92,8 @@ class ExemptionService {
     String? description,
     required bool isFullDay,
     double? hours,
+    String? fromTime,
+    String? toTime,
     bool? isDeducted,
     String? notes,
   }) async {
@@ -98,6 +104,8 @@ class ExemptionService {
       'description': description?.trim(),
       'isFullDay': isFullDay,
       if (!isFullDay && hours != null) 'hours': hours,
+      if (!isFullDay && fromTime != null) 'fromTime': fromTime,
+      if (!isFullDay && toTime != null) 'toTime': toTime,
       if (isDeducted != null) 'isDeducted': isDeducted,
       'notes': notes?.trim(),
     });

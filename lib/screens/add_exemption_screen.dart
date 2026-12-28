@@ -22,6 +22,14 @@ import 'hr/exemption_status.dart';
 /// إذن وانصراف مبكر بالساعات حتمًا، بلا خصم — قيد الاعتماد).
 /// التعديل بنفس النموذج: الموظف يعدّل طلبه قيد الاعتماد، وصاحب
 /// بوابة الإضافة/الاعتماد يعدّل ضمن نطاقه، والخادم يفرض ذلك.
+///
+/// هذا التصميم هو المرجع المعتمد من أحمد (2026-12-28): «أحسن
+/// تصميم دلوقتي، مريحة وواضحة وألوانها تمام» — شريط نافي بأيقونة
+/// ذهبية وكبسولة ذهبية، هيرو متدرج بقيمة ذهبية كبيرة وصندوق
+/// زجاجي وحبوب زجاجية، كروت بيضاء بأقسام وبلاطات مختارها نافي
+/// بحد ذهبي، مدخلات slate بتركيز ذهبي، شريط سفلي أبيض بزر
+/// ذهبي. أي شاشة جديدة في كوكوبولو تتبع هذه اللغة بألوانها
+/// وأزرارها، وأحمد هو الحكم على أي انحراف.
 class AddExemptionScreen extends StatefulWidget {
   final String username;
 
@@ -53,7 +61,8 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
   DateTime _date = DateTime.now();
   String _reason = '';
   bool _isFullDay = true;
-  double _hours = 1;
+  TimeOfDay _fromTime = const TimeOfDay(hour: 9, minute: 0);
+  TimeOfDay _toTime = const TimeOfDay(hour: 10, minute: 0);
   bool? _isDeducted; // null = افتراضي النوع (وضع الإدارة)
   bool _deductedTouched = false;
   bool _submitting = false;
@@ -77,9 +86,30 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
     return exemptionStatusLabel(exemptionStatusKey(widget.existing!));
   }
 
-  String get _durationLabel => _effectiveFullDay
-      ? 'يوم كامل'
-      : '${_hours.toStringAsFixed(_hours % 1 == 0 ? 0 : 1)} ساعة';
+  int get _rangeMinutes =>
+      (_toTime.hour * 60 + _toTime.minute) -
+      (_fromTime.hour * 60 + _fromTime.minute);
+
+  double get _hours => _rangeMinutes / 60;
+
+  bool get _rangeValid => _rangeMinutes >= 30 && _rangeMinutes <= 12 * 60;
+
+  String _timeText(TimeOfDay time) =>
+      '${time.hour.toString().padLeft(2, '0')}:'
+      '${time.minute.toString().padLeft(2, '0')}';
+
+  String get _rangeLabel =>
+      'من ${_timeText(_fromTime)} إلى ${_timeText(_toTime)}';
+
+  String get _durationLabel {
+    if (_effectiveFullDay) return 'يوم كامل';
+    if (!_rangeValid) return 'اختر الوقت';
+    final hours = _rangeMinutes ~/ 60;
+    final minutes = _rangeMinutes % 60;
+    if (minutes == 0) return '$hours ساعة';
+    if (hours == 0) return '$minutes دقيقة';
+    return '$hours ساعة و$minutes دقيقة';
+  }
 
   @override
   void initState() {
@@ -94,9 +124,22 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
           DateTime.tryParse(existing['ExemptionDate']?.toString() ?? '') ??
               DateTime.now();
       _isFullDay = existing['IsFullDay'] != false && existing['IsFullDay'] != 0;
-      _hours = (existing['Hours'] as num?)?.toDouble() ?? 1;
-      if (_hours < 0.5) _hours = 0.5;
-      if (_hours > 12) _hours = 12;
+      _fromTime = _parseTime(existing['FromTime']) ?? _fromTime;
+      final parsedTo = _parseTime(existing['ToTime']);
+      if (parsedTo != null) {
+        _toTime = parsedTo;
+      } else {
+        // طلب قديم بعدد ساعات فقط: النهاية = البداية + المدة.
+        var oldHours = (existing['Hours'] as num?)?.toDouble() ?? 1;
+        if (oldHours < 0.5) oldHours = 0.5;
+        if (oldHours > 12) oldHours = 12;
+        final endMinutes =
+            _fromTime.hour * 60 + _fromTime.minute + (oldHours * 60).round();
+        _toTime = TimeOfDay(
+          hour: (endMinutes ~/ 60).clamp(0, 23),
+          minute: endMinutes % 60,
+        );
+      }
       _isDeducted =
           existing['IsDeducted'] != false && existing['IsDeducted'] != 0;
       _deductedTouched = true;
@@ -152,6 +195,32 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
     });
   }
 
+  TimeOfDay? _parseTime(Object? raw) {
+    final match =
+        RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(raw?.toString() ?? '');
+    if (match == null) return null;
+    return TimeOfDay(
+      hour: int.parse(match.group(1)!).clamp(0, 23),
+      minute: int.parse(match.group(2)!).clamp(0, 59),
+    );
+  }
+
+  Future<void> _pickTime({required bool isFrom}) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: isFrom ? _fromTime : _toTime,
+      helpText: isFrom ? 'الساعات من' : 'الساعات إلى',
+    );
+    if (picked == null) return;
+    setState(() {
+      if (isFrom) {
+        _fromTime = picked;
+      } else {
+        _toTime = picked;
+      }
+    });
+  }
+
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -181,8 +250,9 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
           error: true);
       return;
     }
-    if (!_effectiveFullDay && (_hours < 0.5 || _hours > 12)) {
-      _snack('عدد الساعات يجب أن يكون بين 0.5 و12', error: true);
+    if (!_effectiveFullDay && !_rangeValid) {
+      _snack('اختر الساعات من وإلى: النهاية بعد البداية، والمدة بين نصف ساعة و12 ساعة',
+          error: true);
       return;
     }
     setState(() => _submitting = true);
@@ -202,6 +272,8 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
               description: _descriptionController.text,
               isFullDay: _effectiveFullDay,
               hours: _effectiveFullDay ? null : _hours,
+              fromTime: _effectiveFullDay ? null : _timeText(_fromTime),
+              toTime: _effectiveFullDay ? null : _timeText(_toTime),
               isDeducted: isDeducted,
               notes: notes,
             )
@@ -212,6 +284,8 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
               description: _descriptionController.text,
               isFullDay: _effectiveFullDay,
               hours: _effectiveFullDay ? null : _hours,
+              fromTime: _effectiveFullDay ? null : _timeText(_fromTime),
+              toTime: _effectiveFullDay ? null : _timeText(_toTime),
               isDeducted: isDeducted,
               notes: notes,
             );
@@ -713,53 +787,24 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
             ),
           if (!_effectiveFullDay) ...<Widget>[
             const SizedBox(height: AppSpacing.md),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.sm,
-              ),
-              decoration: BoxDecoration(
-                color: _isDark
-                    ? Colors.white.withValues(alpha: 0.03)
-                    : AppPalette.slate50,
-                borderRadius: AppRadius.all(AppRadius.md),
-                border: Border.all(color: AppColors.divider(_isDark)),
-              ),
-              child: Row(
-                children: <Widget>[
-                  const Expanded(
-                    child: Text(
-                      'عدد الساعات',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: _hours > 0.5
-                        ? () => setState(() => _hours -= 0.5)
-                        : null,
-                    icon: const Icon(Icons.remove_circle_outline_rounded),
-                    color: AppColors.goldDark,
-                  ),
-                  Text(
-                    _hours.toStringAsFixed(_hours % 1 == 0 ? 0 : 1),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 18,
-                      color: AppColors.goldDark,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: _hours < 12
-                        ? () => setState(() => _hours += 0.5)
-                        : null,
-                    icon: const Icon(Icons.add_circle_outline_rounded),
-                    color: AppColors.goldDark,
-                  ),
-                ],
-              ),
+            Row(
+              children: <Widget>[
+                Expanded(child: _timeField('الساعات من', _fromTime, true)),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(child: _timeField('الساعات إلى', _toTime, false)),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _alertRow(
+              _rangeValid
+                  ? Icons.schedule_rounded
+                  : Icons.error_outline_rounded,
+              _rangeValid
+                  ? '$_rangeLabel — المدة $_durationLabel'
+                  : 'ساعة النهاية يجب أن تكون بعد ساعة البداية، والمدة بين نصف ساعة و12 ساعة',
+              _rangeValid
+                  ? AppColors.goldDark
+                  : (_isDark ? AppColors.errorLight : AppColors.error),
             ),
           ],
           if (_managerMode) ...<Widget>[
@@ -798,6 +843,31 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _timeField(String label, TimeOfDay time, bool isFrom) {
+    return InkWell(
+      onTap: () => _pickTime(isFrom: isFrom),
+      borderRadius: AppRadius.all(AppRadius.md),
+      child: InputDecorator(
+        decoration: _modernInputDecoration(
+          label,
+          isFrom ? Icons.schedule_rounded : Icons.schedule_outlined,
+        ),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Text(
+            _timeText(time),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w900,
+              color: AppColors.goldDark,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -957,7 +1027,9 @@ class _AddExemptionScreenState extends State<AddExemptionScreen> {
         Text(
           _reason.isEmpty
               ? 'طلب إذن جديد'
-              : '$_reason • $_durationLabel',
+              : _effectiveFullDay
+                  ? '$_reason • $_durationLabel'
+                  : '$_reason • $_rangeLabel • $_durationLabel',
           style: TextStyle(
             fontSize: 11,
             color: AppColors.textSecondary(_isDark),
