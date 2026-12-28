@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:excel/excel.dart' as excel;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
@@ -22,6 +21,15 @@ import 'invoice/invoice_details_screen.dart';
 import 'job_order_details_screen.dart';
 
 import '../widgets/app_drawer.dart';
+/// «أوامر التشغيل» القديمة — قائمة تشغيل وتسليم فواتير البيع
+/// والتوريد (/api/job-orders): حالات التسليم ومواعيده وتعديلها
+/// وتصدير غير المسلّمة. ليست مكررة مع وحدة Job Order الجديدة
+/// (/api/job-order: اعتماد أمر التنفيذ والعينة ومهندسه، ومركز
+/// المراجعة، وورقة الطباعة) فبقيت بوظيفتها وأُعيد تصميمها بلغة
+/// «طلب إذن» المرجع المعتمد 2026-12-28: شريط نافي بأيقونة ذهبية
+/// وكبسولة، هيرو متدرج بقيمة ذهبية كبيرة وصندوق زجاجي وحبوب،
+/// كروت بيضاء بكل البيانات، بلاطات نافي بحد ذهبي، مدخلات slate،
+/// وخط الإعدادات بلا فرض أي عائلة خط.
 class JobOrdersScreen extends StatefulWidget {
   final int userId;
   final String username;
@@ -58,10 +66,44 @@ class _JobOrdersScreenState extends State<JobOrdersScreen> {
   Timer? _debounce;
 
   bool get _isDark => ThemeService().isDarkMode;
-  Color get _cardColor => AppColors.card(_isDark);
   Color get _textColor => AppColors.text(_isDark);
   Color get _secondaryTextColor => AppColors.textSecondary(_isDark);
   bool _can(String key) => _capabilities[key] == true;
+  bool get _largeFont => MediaQuery.textScalerOf(context).scale(10) > 12;
+  Color get _bgColor => _isDark ? AppPalette.navyInk : AppPalette.slate100;
+  Color get _whiteCard => _isDark ? AppPalette.slate800 : Colors.white;
+
+  String _arabicDate(dynamic value) {
+    final date = value is DateTime
+        ? value
+        : DateTime.tryParse('${value ?? ''}')?.toLocal();
+    if (date == null) return 'غير محدد';
+    return '${DateFormat('d MMMM yyyy', 'ar').format(date)}'
+        ' • ${DateFormat('EEEE', 'ar').format(date)}';
+  }
+
+  InputDecoration _slateInput(String label, IconData icon) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle: const TextStyle(fontSize: 12),
+      prefixIcon: Icon(icon, color: AppColors.goldDark, size: 19),
+      filled: true,
+      fillColor:
+          _isDark ? Colors.white.withValues(alpha: 0.03) : AppPalette.slate50,
+      border: OutlineInputBorder(
+        borderRadius: AppRadius.all(AppRadius.md),
+        borderSide: BorderSide(color: AppColors.divider(_isDark)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: AppRadius.all(AppRadius.md),
+        borderSide: BorderSide(color: AppColors.divider(_isDark)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: AppRadius.all(AppRadius.md),
+        borderSide: const BorderSide(color: AppColors.gold, width: 1.4),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -158,151 +200,134 @@ class _JobOrdersScreenState extends State<JobOrdersScreen> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         drawer: buildAppDrawer(currentRoute: 'frm_JobOrders'),
-        backgroundColor: AppColors.background(_isDark),
-        body: NestedScrollView(
-          headerSliverBuilder:
-              (BuildContext context, bool innerBoxIsScrolled) => <Widget>[
-            SliverAppBar( leading: const AppDrawerMenuButton(),
-              pinned: true,
-              expandedHeight: 242,
-              backgroundColor: AppColors.navy,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              title: Text(
-                'أوامر التشغيل',
-                style: GoogleFonts.cairo(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
+        backgroundColor: _bgColor,
+        appBar: AppBar(
+          backgroundColor: AppColors.navy,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          centerTitle: false,
+          leading: const AppDrawerMenuButton(),
+          title: Row(
+            children: <Widget>[
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: 0.2),
+                  borderRadius: AppRadius.all(AppRadius.xs),
+                ),
+                child: const Icon(
+                  Icons.factory_rounded,
+                  color: AppColors.gold,
+                  size: 20,
                 ),
               ),
-              actions: <Widget>[
-                PopupMenuButton<String>(
-                  tooltip: 'تصدير وطباعة',
-                  enabled: !_exporting,
-                  icon: _exporting
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.ios_share_rounded),
-                  onSelected: (String value) {
-                    if (value == 'excel') _exportExcel();
-                    if (value == 'pdf') _exportPdf();
-                  },
-                  itemBuilder: (_) => <PopupMenuEntry<String>>[
-                    PopupMenuItem<String>(
-                      value: 'excel',
-                      child: Text('تصدير Excel بدون مبالغ',
-                          style: GoogleFonts.cairo()),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'أوامر التشغيل',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
+                      ),
                     ),
-                    PopupMenuItem<String>(
-                      value: 'pdf',
-                      child: Text('طباعة PDF بدون مبالغ',
-                          style: GoogleFonts.cairo()),
+                    Text(
+                      'تشغيل وتسليم فواتير البيع والتوريد',
+                      style: TextStyle(fontSize: 11, color: Colors.white70),
                     ),
                   ],
                 ),
-                IconButton(
-                  tooltip: 'تحديث',
-                  onPressed: _loading ? null : _load,
-                  icon: const Icon(Icons.refresh_rounded),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: AppColors.gold,
+                borderRadius: AppRadius.all(AppRadius.pill),
+              ),
+              alignment: Alignment.center,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '${_int(_stats['UndeliveredCount'])} غير مسلّمة',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.navy,
+                  ),
                 ),
-              ],
-              flexibleSpace: FlexibleSpaceBar(
-                collapseMode: CollapseMode.pin,
-                background: _hero(),
               ),
             ),
-            SliverToBoxAdapter(child: _controls()),
+            PopupMenuButton<String>(
+              tooltip: 'تصدير وطباعة',
+              enabled: !_exporting,
+              icon: _exporting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.ios_share_rounded),
+              onSelected: (String value) {
+                if (value == 'excel') _exportExcel();
+                if (value == 'pdf') _exportPdf();
+              },
+              itemBuilder: (_) => <PopupMenuEntry<String>>[
+                const PopupMenuItem<String>(
+                  value: 'excel',
+                  child: Text(
+                    'تصدير Excel بدون مبالغ',
+                    style: TextStyle(fontSize: 12.5),
+                  ),
+                ),
+                const PopupMenuItem<String>(
+                  value: 'pdf',
+                  child: Text(
+                    'طباعة PDF بدون مبالغ',
+                    style: TextStyle(fontSize: 12.5),
+                  ),
+                ),
+              ],
+            ),
+            IconButton(
+              tooltip: 'تحديث',
+              onPressed: _loading ? null : _load,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
           ],
-          body: _body(),
         ),
-      ),
-    );
-  }
-
-  Widget _hero() {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: AppGradients.identityHeader,
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-        ),
-      ),
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 66, 16, 13),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Container(
-                    width: 49,
-                    height: 49,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.11),
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    child: const Icon(Icons.factory_rounded,
-                        color: AppColors.gold, size: 27),
+        body: RefreshIndicator(
+          color: AppColors.gold,
+          onRefresh: _load,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: <Widget>[
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.lg,
+                    AppSpacing.lg,
+                    0,
                   ),
-                  const SizedBox(width: 11),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          'Production Queue',
-                          style: GoogleFonts.cairo(
-                            color: AppColors.goldLight,
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        Text(
-                          'أوامر التشغيل',
-                          style: GoogleFonts.cairo(
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        Text(
-                          'الفواتير التي تحتاج تشغيل وتسليم مرتبة بأقرب موعد',
-                          style: GoogleFonts.cairo(
-                              color: Colors.white60, fontSize: 9.5),
-                        ),
-                      ],
-                    ),
+                  child: Column(
+                    children: <Widget>[
+                      _hero(),
+                      const SizedBox(height: AppSpacing.lg),
+                      _controls(),
+                    ],
                   ),
-                ],
-              ),
-              const Spacer(),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: <Widget>[
-                    _stat('النتائج', _stats['TotalCount'],
-                        Icons.list_alt_rounded, AppColors.gold),
-                    const SizedBox(width: 8),
-                    _stat('غير مسلّمة', _stats['UndeliveredCount'],
-                        Icons.pending_actions_rounded, AppColors.warning),
-                    const SizedBox(width: 8),
-                    _stat('متأخرة', _stats['OverdueCount'],
-                        Icons.warning_amber_rounded, AppColors.error),
-                    const SizedBox(width: 8),
-                    _stat('بها بدائل', _stats['WithAlternativesCount'],
-                        Icons.tune_rounded, AppColors.success),
-                  ],
                 ),
               ),
+              ..._bodySlivers(),
             ],
           ),
         ),
@@ -310,36 +335,164 @@ class _JobOrdersScreenState extends State<JobOrdersScreen> {
     );
   }
 
-  Widget _stat(String label, dynamic value, IconData icon, Color color) {
+  Widget _hero() {
     return Container(
-      width: 96,
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: Colors.white12),
+        gradient: const LinearGradient(
+          colors: AppGradients.identityCard,
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+        borderRadius: BorderRadius.circular(AppRadius.xxl),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: AppColors.navy.withValues(alpha: 0.25),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        children: <Widget>[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Text(
+                      'أوامر غير مسلّمة الآن',
+                      style: TextStyle(fontSize: 11.5, color: Colors.white70),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${_int(_stats['UndeliveredCount'])}',
+                      style: const TextStyle(
+                        fontSize: 32,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.gold,
+                        height: 1.15,
+                      ),
+                    ),
+                    const Text(
+                      'الفواتير التي تحتاج تشغيل وتسليم مرتبة بأقرب موعد',
+                      style: TextStyle(fontSize: 11.5, color: Colors.white70),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: AppRadius.all(AppRadius.lg),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                  ),
+                ),
+                child: Column(
+                  children: <Widget>[
+                    Text(
+                      '${_int(_stats['OverdueCount'])}',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        height: 1.1,
+                      ),
+                    ),
+                    const Text(
+                      'متأخرة',
+                      style: TextStyle(fontSize: 11, color: AppColors.gold),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final pillWidth = _largeFont
+                  ? constraints.maxWidth
+                  : (constraints.maxWidth - 10) / 2;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: <Widget>[
+                  SizedBox(
+                    width: pillWidth,
+                    child: _glassPill(
+                      icon: Icons.list_alt_rounded,
+                      label: 'النتائج المطابقة',
+                      value: '${_int(_stats['TotalCount'])} أمر',
+                    ),
+                  ),
+                  SizedBox(
+                    width: pillWidth,
+                    child: _glassPill(
+                      icon: Icons.tune_rounded,
+                      label: 'بها بدائل مختارة',
+                      value: '${_int(_stats['WithAlternativesCount'])} أمر',
+                      highlighted: true,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _glassPill({
+    required IconData icon,
+    required String label,
+    required String value,
+    bool highlighted = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm + 2,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: highlighted
+            ? AppColors.gold.withValues(alpha: 0.16)
+            : Colors.white.withValues(alpha: 0.07),
+        borderRadius: AppRadius.all(AppRadius.sm),
+        border: Border.all(
+          color: highlighted
+              ? AppColors.gold.withValues(alpha: 0.45)
+              : Colors.white.withValues(alpha: 0.1),
+        ),
       ),
       child: Row(
         children: <Widget>[
-          Icon(icon, color: color, size: 17),
-          const SizedBox(width: 6),
+          Icon(icon, size: 18, color: AppColors.gold),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  '${_int(value)}',
-                  style: GoogleFonts.cairo(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 13,
-                  ),
+                  label,
+                  style: const TextStyle(fontSize: 11, color: Colors.white70),
                 ),
                 Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.cairo(color: Colors.white60, fontSize: 8),
+                  value,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
                 ),
               ],
             ),
@@ -350,28 +503,32 @@ class _JobOrdersScreenState extends State<JobOrdersScreen> {
   }
 
   Widget _controls() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 7),
-      child: AppCard(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      radius: AppRadius.xl,
+    return AppCard(
+      color: _whiteCard,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      radius: AppRadius.xxl,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          const AppSectionHeader(
+            title: 'البحث والتصفية',
+            icon: Icons.search_rounded,
+          ),
+          const SizedBox(height: AppSpacing.md),
           Row(
             children: <Widget>[
               Expanded(
                 child: TextField(
                   controller: _searchController,
-                  onChanged: _onSearch,
-                  style: GoogleFonts.cairo(color: _textColor),
-                  decoration: InputDecoration(
-                    hintText: 'بحث بالعميل أو الفاتورة أو الهاتف',
-                    hintStyle: GoogleFonts.cairo(
-                      color: AppColors.textHint(_isDark),
-                      fontSize: 10.5,
-                    ),
-                    prefixIcon: const Icon(Icons.search_rounded,
-                        color: AppColors.goldDark),
+                  onChanged: (String value) {
+                    setState(() {});
+                    _onSearch(value);
+                  },
+                  style: TextStyle(color: _textColor, fontSize: 13),
+                  decoration: _slateInput(
+                    'بحث بالعميل أو الفاتورة أو الهاتف',
+                    Icons.search_rounded,
+                  ).copyWith(
                     suffixIcon: _searchController.text.isEmpty
                         ? null
                         : IconButton(
@@ -382,122 +539,221 @@ class _JobOrdersScreenState extends State<JobOrdersScreen> {
                             },
                             icon: const Icon(Icons.close_rounded, size: 18),
                           ),
-                    filled: true,
-                    fillColor: AppColors.inputFill(_isDark),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(13),
-                      borderSide: BorderSide.none,
-                    ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
-              IconButton.filledTonal(
-                onPressed: _openFilters,
-                icon: const Icon(Icons.tune_rounded),
+              InkWell(
+                onTap: _openFilters,
+                borderRadius: AppRadius.all(AppRadius.md),
+                child: Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: AppColors.navy,
+                    borderRadius: AppRadius.all(AppRadius.md),
+                    border: Border.all(color: AppColors.gold, width: 1.4),
+                  ),
+                  child: const Icon(
+                    Icons.tune_rounded,
+                    color: AppColors.gold,
+                    size: 22,
+                  ),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 9),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: <Widget>[
-                _filterChip(
-                    'undelivered', 'غير مسلّمة', Icons.pending_actions_rounded),
-                const SizedBox(width: 7),
-                _filterChip(
-                    'delivered', 'تم التسليم', Icons.check_circle_rounded),
-                const SizedBox(width: 7),
-                _filterChip('all', 'كل الحالات', Icons.apps_rounded),
-                const SizedBox(width: 10),
-                _dueChip('overdue', 'متأخرة'),
-                const SizedBox(width: 7),
-                _dueChip('today', 'اليوم'),
-                const SizedBox(width: 7),
-                _dueChip('week', '7 أيام'),
-              ],
-            ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _tile(
+                  label: 'غير مسلّمة',
+                  icon: Icons.pending_actions_rounded,
+                  selected: _delivery == 'undelivered',
+                  onTap: () {
+                    setState(() => _delivery = 'undelivered');
+                    _load();
+                  },
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: _tile(
+                  label: 'تم التسليم',
+                  icon: Icons.check_circle_rounded,
+                  selected: _delivery == 'delivered',
+                  onTap: () {
+                    setState(() => _delivery = 'delivered');
+                    _load();
+                  },
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: _tile(
+                  label: 'كل الحالات',
+                  icon: Icons.apps_rounded,
+                  selected: _delivery == 'all',
+                  onTap: () {
+                    setState(() => _delivery = 'all');
+                    _load();
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _tile(
+                  label: 'متأخرة',
+                  icon: Icons.warning_amber_rounded,
+                  selected: _due == 'overdue',
+                  onTap: () {
+                    setState(
+                      () => _due = _due == 'overdue' ? 'all' : 'overdue',
+                    );
+                    _load();
+                  },
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: _tile(
+                  label: 'اليوم',
+                  icon: Icons.today_rounded,
+                  selected: _due == 'today',
+                  onTap: () {
+                    setState(() => _due = _due == 'today' ? 'all' : 'today');
+                    _load();
+                  },
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: _tile(
+                  label: '7 أيام',
+                  icon: Icons.date_range_rounded,
+                  selected: _due == 'week',
+                  onTap: () {
+                    setState(() => _due = _due == 'week' ? 'all' : 'week');
+                    _load();
+                  },
+                ),
+              ),
+            ],
           ),
         ],
       ),
-      ),
     );
   }
 
-  Widget _filterChip(String value, String label, IconData icon) {
-    final active = _delivery == value;
-    return ChoiceChip(
-      selected: active,
-      avatar: Icon(icon,
-          size: 15, color: active ? Colors.white : AppColors.goldDark),
-      label: Text(label, style: GoogleFonts.cairo(fontSize: 9.5)),
-      selectedColor: AppColors.navy,
-      labelStyle: TextStyle(color: active ? Colors.white : _secondaryTextColor),
-      onSelected: (_) {
-        setState(() => _delivery = value);
-        _load();
-      },
-    );
-  }
-
-  Widget _dueChip(String value, String label) {
-    final active = _due == value;
-    return ChoiceChip(
-      selected: active,
-      label: Text(label, style: GoogleFonts.cairo(fontSize: 9.5)),
-      selectedColor: value == 'overdue' ? AppColors.error : AppColors.info,
-      labelStyle: TextStyle(color: active ? Colors.white : _secondaryTextColor),
-      onSelected: (_) {
-        setState(() => _due = active ? 'all' : value);
-        _load();
-      },
-    );
-  }
-
-  Widget _body() {
-    if (_loading) {
-      return const AppLoading();
-    }
-    if (_error != null) {
-      return AppError(message: _error!, onRetry: _load);
-    }
-    if (_rows.isEmpty) {
-      return AppEmpty(
-        message: 'لا توجد أوامر تشغيل مطابقة',
-        icon: Icons.factory_outlined,
-        onRefresh: _load,
-      );
-    }
-    return RefreshIndicator(
-      color: AppColors.gold,
-      onRefresh: _load,
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 88),
-        itemCount: _rows.length + (_hasMore ? 1 : 0),
-        itemBuilder: (BuildContext context, int index) {
-          if (index == _rows.length) {
-            return Center(
-              child: OutlinedButton.icon(
-                onPressed: _loadingMore ? null : () => _load(append: true),
-                icon: _loadingMore
-                    ? const SizedBox(
-                        width: 17,
-                        height: 17,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.expand_more_rounded),
-                label: Text(
-                  _loadingMore ? 'جاري التحميل...' : 'تحميل المزيد',
-                  style: GoogleFonts.cairo(),
+  /// بلاطة اختيار بلغة المرجع: المختارة نافي بحد ذهبي.
+  Widget _tile({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.all(AppRadius.md),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.md,
+        ),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.navy
+              : (_isDark
+                  ? Colors.white.withValues(alpha: 0.03)
+                  : AppPalette.slate50),
+          borderRadius: AppRadius.all(AppRadius.md),
+          border: Border.all(
+            color: selected ? AppColors.gold : AppColors.divider(_isDark),
+            width: selected ? 1.4 : 1,
+          ),
+        ),
+        child: Column(
+          children: <Widget>[
+            Icon(icon, size: 20, color: AppColors.gold),
+            const SizedBox(height: 5),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w900,
+                  color: selected ? Colors.white : _textColor,
                 ),
               ),
-            );
-          }
-          return _card(_rows[index]);
-        },
+            ),
+          ],
+        ),
       ),
     );
+  }
+
+  List<Widget> _bodySlivers() {
+    if (_loading) {
+      return const <Widget>[
+        SliverFillRemaining(child: AppLoading()),
+      ];
+    }
+    if (_error != null) {
+      return <Widget>[
+        SliverFillRemaining(child: AppError(message: _error!, onRetry: _load)),
+      ];
+    }
+    if (_rows.isEmpty) {
+      return <Widget>[
+        SliverFillRemaining(
+          child: AppEmpty(
+            message: 'لا توجد أوامر تشغيل مطابقة',
+            icon: Icons.factory_outlined,
+            onRefresh: _load,
+          ),
+        ),
+      ];
+    }
+    return <Widget>[
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.xxl,
+        ),
+        sliver: SliverList.builder(
+          itemCount: _rows.length + (_hasMore ? 1 : 0),
+          itemBuilder: (BuildContext context, int index) {
+            if (index == _rows.length) {
+              return Center(
+                child: OutlinedButton.icon(
+                  onPressed: _loadingMore ? null : () => _load(append: true),
+                  icon: _loadingMore
+                      ? const SizedBox(
+                          width: 17,
+                          height: 17,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.expand_more_rounded),
+                  label: Text(
+                    _loadingMore ? 'جاري التحميل...' : 'تحميل المزيد',
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                ),
+              );
+            }
+            return _card(_rows[index]);
+          },
+        ),
+      ),
+    ];
   }
 
   Widget _card(Map<String, dynamic> row) {
@@ -514,195 +770,282 @@ class _JobOrdersScreenState extends State<JobOrdersScreen> {
         : overdue
             ? AppColors.error
             : AppColors.warning;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: _cardColor,
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: color.withValues(alpha: 0.24)),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(17),
+    final responsible = '${row['EmpName'] ?? ''}'.trim();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: AppCard(
+        color: _whiteCard,
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        radius: AppRadius.xxl,
         onTap: () => _openDetails(id),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: (purchase ? AppStatus.editPending : AppColors.info)
-                          .withValues(alpha: 0.11),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      purchase
-                          ? Icons.local_shipping_rounded
-                          : Icons.factory_rounded,
-                      color: purchase ? AppStatus.editPending : AppColors.info,
-                    ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: AppColors.navy,
+                    borderRadius: AppRadius.all(AppRadius.md),
+                    border: Border.all(color: AppColors.gold, width: 1.4),
                   ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          '${row['ReferenceNumber'] ?? '#$id'}',
-                          style: GoogleFonts.cairo(
-                            color: _textColor,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 13,
+                  child: Icon(
+                    purchase
+                        ? Icons.local_shipping_rounded
+                        : Icons.factory_rounded,
+                    color: AppColors.gold,
+                    size: 23,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        '${row['ReferenceNumber'] ?? '#$id'}',
+                        style: TextStyle(
+                          color: _textColor,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 15,
+                        ),
+                      ),
+                      Text(
+                        purchase ? 'أمر توريد' : 'أمر بيع',
+                        style: TextStyle(
+                          color: _secondaryTextColor,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                StatusBadge(
+                  label: delivered
+                      ? 'تم التسليم'
+                      : overdue
+                          ? 'متأخر'
+                          : 'غير مسلّم',
+                  color: color,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: <Widget>[
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.gold.withValues(alpha: 0.16),
+                    borderRadius: AppRadius.all(AppRadius.sm),
+                  ),
+                  child: const Icon(
+                    Icons.person_rounded,
+                    color: AppColors.goldDark,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        '${row['PartyName'] ?? ''}',
+                        style: TextStyle(
+                          color: _textColor,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if ('${row['Phone'] ?? ''}'.trim().isNotEmpty)
+                        Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(
+                            '${row['Phone']}',
+                            style: TextStyle(
+                              color: _secondaryTextColor,
+                              fontSize: 11.5,
+                            ),
                           ),
                         ),
-                        Text(
-                          purchase ? 'أمر توريد' : 'أمر بيع',
-                          style: GoogleFonts.cairo(
-                            color: _secondaryTextColor,
-                            fontSize: 9,
-                          ),
-                        ),
-                      ],
-                    ),
+                    ],
                   ),
-                  _badge(
-                    delivered
-                        ? 'تم التسليم'
-                        : overdue
-                            ? 'متأخر'
-                            : 'غير مسلّم',
-                    color,
+                ),
+                if (_can('canSeeAmounts') && row['GrandTotal'] != null)
+                  AmountText(
+                    value: '${_money(row['GrandTotal'])} ج',
+                    color: AppColors.goldDark,
                   ),
-                ],
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _infoGrid(<(String, String)>[
+              ('موعد التسليم', _arabicDate(row['DueDate'])),
+              ('تاريخ الفاتورة', _arabicDate(row['TransactionDate'])),
+              ('عدد البنود', '${_int(row['ItemsCount'])} بند'),
+              ('بدائل مختارة', '${_int(row['AlternativeItemsCount'])} بديل'),
+              (
+                'أقصى مدة تنفيذ',
+                _int(row['MaxPeriodDays']) > 0
+                    ? '${_int(row['MaxPeriodDays'])} يوم'
+                    : 'غير محددة',
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: <Widget>[
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: AppColors.gold.withValues(alpha: 0.13),
-                    child: const Icon(Icons.person_rounded,
-                        color: AppColors.goldDark, size: 19),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          '${row['PartyName'] ?? ''}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.cairo(
-                            color: _textColor,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          '${row['Phone'] ?? ''}',
-                          style: GoogleFonts.cairo(
-                            color: _secondaryTextColor,
-                            fontSize: 9.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (_can('canSeeAmounts') && row['GrandTotal'] != null)
-                    AmountText(
-                      value: '${_money(row['GrandTotal'])} ج',
-                      color: AppColors.goldDark,
-                    ),
-                ],
+              (
+                purchase ? 'العميل المرتبط' : 'الموظف',
+                responsible.isEmpty ? '—' : responsible,
               ),
-              const SizedBox(height: 9),
-              Wrap(
-                spacing: 7,
-                runSpacing: 6,
-                children: <Widget>[
-                  _info(
-                      Icons.event_rounded,
-                      due == null
-                          ? 'موعد غير محدد'
-                          : DateFormat('yyyy/MM/dd').format(due.toLocal())),
-                  _info(Icons.inventory_2_rounded,
-                      '${_int(row['ItemsCount'])} بند'),
-                  _info(Icons.tune_rounded,
-                      '${_int(row['AlternativeItemsCount'])} بديل'),
-                  if (_int(row['MaxPeriodDays']) > 0)
-                    _info(Icons.schedule_rounded,
-                        '${_int(row['MaxPeriodDays'])} يوم'),
-                  if ('${row['EmpName'] ?? ''}'.isNotEmpty)
-                    _info(
-                      purchase
-                          ? Icons.person_outline_rounded
-                          : Icons.badge_rounded,
-                      purchase
-                          ? 'العميل المرتبط: ${row['EmpName']}'
-                          : '${row['EmpName']}',
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: <Widget>[
-                  TextButton.icon(
+            ]),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: FilledButton.icon(
                     onPressed: () => _openDetails(id),
-                    icon: const Icon(Icons.factory_rounded, size: 17),
-                    label: Text(
-                      purchase ? 'أمر التوريد' : 'أمر التشغيل',
-                      style: GoogleFonts.cairo(),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.navy,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: AppRadius.all(AppRadius.md),
+                        side: const BorderSide(
+                          color: AppColors.gold,
+                          width: 1.4,
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(
+                      Icons.factory_rounded,
+                      size: 18,
+                      color: AppColors.gold,
+                    ),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        purchase ? 'أمر التوريد' : 'أمر التشغيل',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
                     ),
                   ),
-                  if (_can('canEditDueDate') && !delivered)
-                    TextButton.icon(
+                ),
+                if (_can('canEditDueDate') && !delivered) ...<Widget>[
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: OutlinedButton.icon(
                       onPressed: () => _editDueDate(row),
-                      icon: const Icon(Icons.edit_calendar_rounded, size: 17),
-                      label: Text('الموعد', style: GoogleFonts.cairo()),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _textColor,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: AppRadius.all(AppRadius.md),
+                        ),
+                      ),
+                      icon: const Icon(Icons.edit_calendar_rounded, size: 18),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'الموعد',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
                     ),
-                  const Spacer(),
-                  if (_can('canOpenInvoices'))
-                    IconButton(
-                      tooltip: 'فتح الفاتورة',
-                      onPressed: () => _openInvoice(id, purchase),
-                      icon: const Icon(Icons.receipt_long_rounded,
-                          color: AppColors.success),
-                    ),
+                  ),
                 ],
-              ),
-            ],
-          ),
+                if (_can('canOpenInvoices')) ...<Widget>[
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _openInvoice(id, purchase),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _textColor,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: AppRadius.all(AppRadius.md),
+                        ),
+                      ),
+                      icon: const Icon(Icons.receipt_long_rounded, size: 18),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'الفاتورة',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _badge(String label, Color color) {
-    return StatusBadge(label: label, color: color, small: true);
-  }
-
-  Widget _info(IconData icon, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppColors.inputFill(_isDark),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Icon(icon, color: AppColors.goldDark, size: 13),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: GoogleFonts.cairo(color: _secondaryTextColor, fontSize: 8.8),
-          ),
-        ],
-      ),
+  /// شبكة بيانات معنونة عمودين (عمود واحد عند خط كبير) — كل
+  /// بيانات الصف ظاهرة ومنظمة بلا إخفاء.
+  Widget _infoGrid(List<(String, String)> cells) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final cellWidth = _largeFont
+            ? constraints.maxWidth
+            : (constraints.maxWidth - AppSpacing.sm) / 2;
+        return Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: <Widget>[
+            for (final cell in cells)
+              SizedBox(
+                width: cellWidth,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm + 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _isDark
+                        ? Colors.white.withValues(alpha: 0.03)
+                        : AppPalette.slate50,
+                    borderRadius: AppRadius.all(AppRadius.md),
+                    border: Border.all(color: AppColors.divider(_isDark)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        cell.$1,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: _secondaryTextColor,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        cell.$2,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: _textColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -722,7 +1065,7 @@ class _JobOrdersScreenState extends State<JobOrdersScreen> {
             child: Container(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
               decoration: BoxDecoration(
-                color: _cardColor,
+                color: _whiteCard,
                 borderRadius:
                     const BorderRadius.vertical(top: Radius.circular(24)),
               ),
@@ -731,7 +1074,7 @@ class _JobOrdersScreenState extends State<JobOrdersScreen> {
                 children: <Widget>[
                   Text(
                     'فلاتر أوامر التشغيل',
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                       color: _textColor,
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
@@ -740,14 +1083,18 @@ class _JobOrdersScreenState extends State<JobOrdersScreen> {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: type,
-                    decoration: const InputDecoration(labelText: 'نوع الأمر'),
+                    style: TextStyle(color: _textColor, fontSize: 13),
+                    decoration: _slateInput(
+                      'نوع الأمر',
+                      Icons.factory_rounded,
+                    ),
                     items: const <DropdownMenuItem<String>>[
                       DropdownMenuItem<String>(
-                          value: 'all', child: Text('كل الأنواع')),
+                          value: 'all', child: Text('كل الأنواع', style: TextStyle(fontSize: 12.5))),
                       DropdownMenuItem<String>(
-                          value: 'sale', child: Text('أوامر بيع')),
+                          value: 'sale', child: Text('أوامر بيع', style: TextStyle(fontSize: 12.5))),
                       DropdownMenuItem<String>(
-                          value: 'purchase', child: Text('أوامر توريد')),
+                          value: 'purchase', child: Text('أوامر توريد', style: TextStyle(fontSize: 12.5))),
                     ],
                     onChanged: (String? value) {
                       if (value != null) setSheetState(() => type = value);
@@ -755,11 +1102,28 @@ class _JobOrdersScreenState extends State<JobOrdersScreen> {
                   ),
                   const SizedBox(height: 10),
                   ListTile(
-                    leading: const Icon(Icons.calendar_month_rounded),
-                    title: Text('من تاريخ تسليم', style: GoogleFonts.cairo()),
-                    subtitle: Text(from == null
-                        ? 'غير محدد'
-                        : DateFormat('yyyy/MM/dd').format(from!)),
+                    tileColor: _isDark
+                        ? Colors.white.withValues(alpha: 0.03)
+                        : AppPalette.slate50,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: AppRadius.all(AppRadius.md),
+                      side: BorderSide(color: AppColors.divider(_isDark)),
+                    ),
+                    leading: const Icon(
+                      Icons.calendar_month_rounded,
+                      color: AppColors.goldDark,
+                    ),
+                    title: const Text(
+                      'من تاريخ تسليم',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    subtitle: Text(
+                      _arabicDate(from),
+                      style: const TextStyle(fontSize: 12),
+                    ),
                     trailing: from == null
                         ? null
                         : IconButton(
@@ -772,11 +1136,28 @@ class _JobOrdersScreenState extends State<JobOrdersScreen> {
                     },
                   ),
                   ListTile(
-                    leading: const Icon(Icons.event_available_rounded),
-                    title: Text('إلى تاريخ تسليم', style: GoogleFonts.cairo()),
-                    subtitle: Text(to == null
-                        ? 'غير محدد'
-                        : DateFormat('yyyy/MM/dd').format(to!)),
+                    tileColor: _isDark
+                        ? Colors.white.withValues(alpha: 0.03)
+                        : AppPalette.slate50,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: AppRadius.all(AppRadius.md),
+                      side: BorderSide(color: AppColors.divider(_isDark)),
+                    ),
+                    leading: const Icon(
+                      Icons.event_available_rounded,
+                      color: AppColors.goldDark,
+                    ),
+                    title: const Text(
+                      'إلى تاريخ تسليم',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    subtitle: Text(
+                      _arabicDate(to),
+                      style: const TextStyle(fontSize: 12),
+                    ),
                     trailing: to == null
                         ? null
                         : IconButton(
@@ -793,8 +1174,22 @@ class _JobOrdersScreenState extends State<JobOrdersScreen> {
                     width: double.infinity,
                     child: FilledButton.icon(
                       onPressed: () => Navigator.pop(sheetContext, true),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.gold,
+                        foregroundColor: AppColors.navy,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: AppRadius.all(AppRadius.lg),
+                        ),
+                      ),
                       icon: const Icon(Icons.check_rounded),
-                      label: Text('تطبيق', style: GoogleFonts.cairo()),
+                      label: const Text(
+                        'تطبيق الفلاتر',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -835,37 +1230,72 @@ class _JobOrdersScreenState extends State<JobOrdersScreen> {
       builder: (BuildContext dialogContext) => StatefulBuilder(
         builder: (BuildContext context, StateSetter setDialogState) =>
             AlertDialog(
-          title: Text('تعديل تاريخ التسليم',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
+          backgroundColor: _whiteCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppRadius.all(AppRadius.xxl),
+          ),
+          title: const Text(
+            'تعديل تاريخ التسليم',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               ListTile(
-                leading: const Icon(Icons.edit_calendar_rounded),
-                title: Text(due == null
-                    ? 'اختر التاريخ'
-                    : DateFormat('yyyy/MM/dd').format(due!)),
+                tileColor: _isDark
+                    ? Colors.white.withValues(alpha: 0.03)
+                    : AppPalette.slate50,
+                shape: RoundedRectangleBorder(
+                  borderRadius: AppRadius.all(AppRadius.md),
+                  side: BorderSide(color: AppColors.divider(_isDark)),
+                ),
+                leading: const Icon(
+                  Icons.edit_calendar_rounded,
+                  color: AppColors.goldDark,
+                ),
+                title: Text(
+                  due == null ? 'اختر التاريخ' : _arabicDate(due),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
                 onTap: () async {
                   final selected = await _pickDate(due);
                   if (selected != null) setDialogState(() => due = selected);
                 },
               ),
+              const SizedBox(height: AppSpacing.md),
               TextField(
                 controller: notes,
                 maxLines: 3,
-                decoration: const InputDecoration(labelText: 'ملاحظات التعديل'),
+                style: TextStyle(color: _textColor, fontSize: 13),
+                decoration: _slateInput(
+                  'ملاحظات التعديل',
+                  Icons.notes_rounded,
+                ),
               ),
             ],
           ),
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text('إلغاء', style: GoogleFonts.cairo()),
+              child: const Text('إلغاء', style: TextStyle(fontSize: 13)),
             ),
             FilledButton(
               onPressed:
                   due == null ? null : () => Navigator.pop(dialogContext, true),
-              child: Text('حفظ', style: GoogleFonts.cairo()),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.gold,
+                foregroundColor: AppColors.navy,
+                shape: RoundedRectangleBorder(
+                  borderRadius: AppRadius.all(AppRadius.lg),
+                ),
+              ),
+              child: const Text(
+                'حفظ',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
+              ),
             ),
           ],
         ),

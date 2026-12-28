@@ -3,7 +3,6 @@ import '../widgets/app_snackbar.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:path_provider/path_provider.dart';
@@ -22,6 +21,14 @@ import '../services/job_order_service.dart';
 import '../services/theme_service.dart';
 import 'invoice/invoice_details_screen.dart';
 
+/// «تفاصيل أمر التشغيل» القديمة — بنود فاتورة البيع/التوريد
+/// وصورها ومواصفاتها وبدائلها وطباعتها PDF (/api/job-orders/{id}).
+/// ليست مكررة مع تفاصيل أمر التنفيذ الجديدة (اعتماد وعينة
+/// وإسناد مهندس) ولا ورقة الجوب أوردر، فبقيت بوظيفتها وأُعيد
+/// تصميمها بلغة «طلب إذن» المرجع المعتمد 2026-12-28: شريط نافي
+/// بأيقونة ذهبية وكبسولة حالة، هيرو متدرج بقيمة ذهبية كبيرة
+/// وصندوق زجاجي وحبوب، كروت بيضاء بكل البيانات، بلاطات نافي
+/// بحد ذهبي، وشريط سفلي أبيض، وخط الإعدادات بلا فرض.
 class JobOrderDetailsScreen extends StatefulWidget {
   final int userId;
   final String username;
@@ -50,6 +57,19 @@ class _JobOrderDetailsScreenState extends State<JobOrderDetailsScreen> {
   Color get _secondaryTextColor => AppColors.textSecondary(_isDark);
   Map<String, dynamic> get _capabilities => _map(_order?['capabilities']);
   bool _can(String key) => _capabilities[key] == true;
+  bool get _largeFont => MediaQuery.textScalerOf(context).scale(10) > 12;
+  Color get _bgColor => _isDark ? AppPalette.navyInk : AppPalette.slate100;
+  Color get _whiteCard => _isDark ? AppPalette.slate800 : Colors.white;
+  bool get _delivered =>
+      _order?['IsDelivered'] == true || _order?['IsDelivered'] == 1;
+  bool get _purchase => '${_order?['TransactionType']}' == 'Purchase';
+
+  String _arabicDate(dynamic value) {
+    final date = DateTime.tryParse('${value ?? ''}')?.toLocal();
+    if (date == null) return 'غير محدد';
+    return '${DateFormat('d MMMM yyyy', 'ar').format(date)}'
+        ' • ${DateFormat('EEEE', 'ar').format(date)}';
+  }
   List<Map<String, dynamic>> get _items =>
       ((_order?['items'] as List?) ?? const <dynamic>[])
           .map<Map<String, dynamic>>(_map)
@@ -104,21 +124,73 @@ class _JobOrderDetailsScreenState extends State<JobOrderDetailsScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: AppColors.background(_isDark),
+        backgroundColor: _bgColor,
         appBar: AppBar(
           backgroundColor: AppColors.navy,
           foregroundColor: Colors.white,
           elevation: 0,
-          title: Text(
-            '${_order?['ReferenceNumber'] ?? 'أمر التشغيل'}',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.w800, fontSize: 16),
+          centerTitle: false,
+          title: Row(
+            children: <Widget>[
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: 0.2),
+                  borderRadius: AppRadius.all(AppRadius.xs),
+                ),
+                child: Icon(
+                  _purchase
+                      ? Icons.local_shipping_rounded
+                      : Icons.factory_rounded,
+                  color: AppColors.gold,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '${_order?['ReferenceNumber'] ?? 'أمر التشغيل'}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
+                      ),
+                    ),
+                    Text(
+                      _purchase ? 'تفاصيل أمر التوريد' : 'تفاصيل أمر التشغيل',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           actions: <Widget>[
             if (!_loading && _order != null)
-              IconButton(
-                tooltip: 'طباعة ومشاركة',
-                onPressed: _busy ? null : _sharePdf,
-                icon: const Icon(Icons.print_rounded),
+              Container(
+                margin: const EdgeInsets.symmetric(vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.gold,
+                  borderRadius: AppRadius.all(AppRadius.pill),
+                ),
+                alignment: Alignment.center,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _delivered ? 'تم التسليم' : 'غير مسلّم',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.navy,
+                    ),
+                  ),
+                ),
               ),
             IconButton(
               tooltip: 'تحديث',
@@ -127,6 +199,10 @@ class _JobOrderDetailsScreenState extends State<JobOrderDetailsScreen> {
             ),
           ],
         ),
+        bottomNavigationBar:
+            !_loading && _error == null && _order != null
+                ? _bottomBar()
+                : null,
         body: _loading
             ? const AppLoading()
             : _error != null
@@ -136,9 +212,113 @@ class _JobOrderDetailsScreenState extends State<JobOrderDetailsScreen> {
     );
   }
 
+  Widget _bottomBar() {
+    final printButton = FilledButton.icon(
+      onPressed: _busy ? null : _sharePdf,
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.gold,
+        foregroundColor: AppColors.navy,
+        disabledBackgroundColor: AppColors.gold,
+        disabledForegroundColor: AppColors.navy,
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.all(AppRadius.lg),
+        ),
+      ),
+      icon: _busy
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppColors.navy,
+              ),
+            )
+          : const Icon(Icons.print_rounded, size: 19),
+      label: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          _busy ? 'جاري الإنشاء...' : 'طباعة ومشاركة',
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
+        ),
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm + 2,
+        AppSpacing.lg,
+        AppSpacing.md + 2,
+      ),
+      decoration: BoxDecoration(
+        color: _whiteCard,
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: <Widget>[
+            Expanded(child: printButton),
+            if (_can('canOpenInvoices')) ...<Widget>[
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => InvoiceDetailsScreen(
+                                transactionId: widget.transactionId,
+                                username: widget.username,
+                                invoiceType: _purchase ? 'Purchase' : 'Sale',
+                              ),
+                            ),
+                          ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.navy,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: AppRadius.all(AppRadius.lg),
+                      side: const BorderSide(
+                        color: AppColors.gold,
+                        width: 1.4,
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(
+                    Icons.receipt_long_rounded,
+                    size: 19,
+                    color: AppColors.gold,
+                  ),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'فتح الفاتورة',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _body() {
     final order = _order!;
-    final purchase = '${order['TransactionType']}' == 'Purchase';
     final maxPeriod = _items.fold<int>(
       0,
       (int max, Map<String, dynamic> item) =>
@@ -148,203 +328,381 @@ class _JobOrderDetailsScreenState extends State<JobOrderDetailsScreen> {
         .where((Map<String, dynamic> item) =>
             item['SelectedAlternativeID'] != null)
         .length;
-    return Stack(
-      children: <Widget>[
-        RefreshIndicator(
-          color: AppColors.gold,
-          onRefresh: _load,
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              14,
-              14,
-              14,
-              80 + MediaQuery.paddingOf(context).bottom,
-            ),
+    return RefreshIndicator(
+      color: AppColors.gold,
+      onRefresh: _load,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.xxl,
+        ),
+        children: <Widget>[
+          _hero(order),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
             children: <Widget>[
-              _hero(order, purchase),
-              const SizedBox(height: 13),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                      child: _stat('عدد البنود', '${_items.length}',
-                          Icons.inventory_2_rounded)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                      child: _stat('أكبر مدة', '$maxPeriod يوم',
-                          Icons.schedule_rounded)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                      child:
-                          _stat('بدائل', '$alternatives', Icons.tune_rounded)),
-                ],
+              Expanded(
+                child: _statTile(
+                  'عدد البنود',
+                  '${_items.length}',
+                  Icons.inventory_2_rounded,
+                ),
               ),
-              const SizedBox(height: 13),
-              _summary(order),
-              const SizedBox(height: 13),
-              ..._items.asMap().entries.map<Widget>((entry) {
-                return _itemCard(entry.value, entry.key);
-              }),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: <Widget>[
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : _sharePdf,
-                    icon: const Icon(Icons.print_rounded),
-                    label: Text('طباعة ومشاركة', style: GoogleFonts.cairo()),
-                  ),
-                  if (_can('canOpenInvoices'))
-                    FilledButton.icon(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => InvoiceDetailsScreen(
-                            transactionId: widget.transactionId,
-                            username: widget.username,
-                            invoiceType: purchase ? 'Purchase' : 'Sale',
-                          ),
-                        ),
-                      ),
-                      icon: const Icon(Icons.receipt_long_rounded),
-                      label: Text('فتح الفاتورة', style: GoogleFonts.cairo()),
-                    ),
-                ],
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: _statTile(
+                  'أكبر مدة',
+                  '$maxPeriod يوم',
+                  Icons.schedule_rounded,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: _statTile(
+                  'بدائل مختارة',
+                  '$alternatives',
+                  Icons.tune_rounded,
+                ),
               ),
             ],
           ),
-        ),
-        if (_busy)
-          const Positioned.fill(
-            child: ColoredBox(
-              color: Colors.black45,
-              child: Center(
-                  child: CircularProgressIndicator(color: AppColors.gold)),
-            ),
+          const SizedBox(height: AppSpacing.lg),
+          _summary(order),
+          const SizedBox(height: AppSpacing.lg),
+          const AppSectionHeader(
+            title: 'بنود الأمر',
+            icon: Icons.inventory_2_rounded,
           ),
-      ],
+          const SizedBox(height: AppSpacing.md),
+          if (_items.isEmpty)
+            AppCard(
+              color: _whiteCard,
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              radius: AppRadius.xxl,
+              child: Text(
+                'لا توجد بنود في هذا الأمر',
+                style: TextStyle(fontSize: 12.5, color: _secondaryTextColor),
+              ),
+            )
+          else
+            ..._items.asMap().entries.map<Widget>((entry) {
+              return _itemCard(entry.value, entry.key);
+            }),
+        ],
+      ),
     );
   }
 
-  Widget _hero(Map<String, dynamic> order, bool purchase) {
+  Widget _hero(Map<String, dynamic> order) {
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: AppGradients.identityHeader,
+          colors: AppGradients.identityCard,
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
         ),
-        borderRadius: AppRadius.all(AppRadius.xxl),
+        borderRadius: BorderRadius.circular(AppRadius.xxl),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: AppColors.navy.withValues(alpha: 0.25),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
-      child: Row(
+      child: Column(
         children: <Widget>[
-          Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.11),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(
-              purchase ? Icons.local_shipping_rounded : Icons.factory_rounded,
-              color: AppColors.gold,
-              size: 27,
-            ),
-          ),
-          const SizedBox(width: 11),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  purchase ? 'أمر توريد' : 'أمر تشغيل فاتورة',
-                  style: GoogleFonts.cairo(
-                    color: AppColors.goldLight,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      _purchase ? 'أمر توريد' : 'أمر تشغيل فاتورة',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Colors.white70,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        '${order['ReferenceNumber'] ?? '#${widget.transactionId}'}',
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.gold,
+                          height: 1.15,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${order['PartyName'] ?? ''}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: AppRadius.all(AppRadius.lg),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
                   ),
                 ),
-                Text(
-                  '${order['ReferenceNumber'] ?? '#${widget.transactionId}'}',
-                  style: GoogleFonts.cairo(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                  ),
+                child: Column(
+                  children: <Widget>[
+                    Text(
+                      '${_items.length}',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        height: 1.1,
+                      ),
+                    ),
+                    const Text(
+                      'بند',
+                      style: TextStyle(fontSize: 11, color: AppColors.gold),
+                    ),
+                  ],
                 ),
-                Text(
-                  '${order['PartyName'] ?? ''}',
-                  style: GoogleFonts.cairo(color: Colors.white60, fontSize: 10),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          StatusBadge(
-            label: order['IsDelivered'] == true || order['IsDelivered'] == 1
-                ? 'تم التسليم'
-                : 'غير مسلّم',
-            color: order['IsDelivered'] == true || order['IsDelivered'] == 1
-                ? AppColors.success
-                : AppColors.warning,
-            filled: true,
+          const SizedBox(height: AppSpacing.lg),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final pillWidth = _largeFont
+                  ? constraints.maxWidth
+                  : (constraints.maxWidth - 10) / 2;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: <Widget>[
+                  SizedBox(
+                    width: pillWidth,
+                    child: _glassPill(
+                      icon: Icons.event_available_rounded,
+                      label: 'موعد التسليم',
+                      value: _arabicDate(order['DueDate']),
+                    ),
+                  ),
+                  SizedBox(
+                    width: pillWidth,
+                    child: _glassPill(
+                      icon: _delivered
+                          ? Icons.check_circle_rounded
+                          : Icons.pending_actions_rounded,
+                      label: 'حالة التسليم',
+                      value: _delivered ? 'تم التسليم' : 'غير مسلّم',
+                      highlighted: true,
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ],
       ),
     );
   }
 
-  Widget _stat(String label, String value, IconData icon) {
-    return AppCard(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      radius: AppRadius.md,
-      child: Column(
+  Widget _glassPill({
+    required IconData icon,
+    required String label,
+    required String value,
+    bool highlighted = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm + 2,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: highlighted
+            ? AppColors.gold.withValues(alpha: 0.16)
+            : Colors.white.withValues(alpha: 0.07),
+        borderRadius: AppRadius.all(AppRadius.sm),
+        border: Border.all(
+          color: highlighted
+              ? AppColors.gold.withValues(alpha: 0.45)
+              : Colors.white.withValues(alpha: 0.1),
+        ),
+      ),
+      child: Row(
         children: <Widget>[
-          Icon(icon, color: AppColors.goldDark, size: 19),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: GoogleFonts.cairo(
-              color: _textColor,
-              fontSize: 12,
-              fontWeight: FontWeight.w900,
+          Icon(icon, size: 18, color: AppColors.gold),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  label,
+                  style: const TextStyle(fontSize: 11, color: Colors.white70),
+                ),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
             ),
           ),
-          Text(label,
-              style:
-                  GoogleFonts.cairo(color: _secondaryTextColor, fontSize: 8.5)),
+        ],
+      ),
+    );
+  }
+
+  /// بلاطة إحصاء نافي بحد ذهبي بلغة المرجع.
+  Widget _statTile(String label, String value, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.md,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.navy,
+        borderRadius: AppRadius.all(AppRadius.md),
+        border: Border.all(color: AppColors.gold, width: 1.4),
+      ),
+      child: Column(
+        children: <Widget>[
+          Icon(icon, color: AppColors.gold, size: 20),
+          const SizedBox(height: 5),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+                color: AppColors.gold,
+              ),
+            ),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 11, color: Colors.white70),
+            ),
+          ),
         ],
       ),
     );
   }
 
   Widget _summary(Map<String, dynamic> order) {
-    final purchase = '${order['TransactionType']}' == 'Purchase';
+    final linked = '${order['LinkedCustomerName'] ?? ''}'.trim();
+    final employee = '${order['EmpName'] ?? ''}'.trim();
     return AppCard(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      radius: AppRadius.lg,
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      color: _whiteCard,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      radius: AppRadius.xxl,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          _info(
-            purchase ? Icons.factory_rounded : Icons.person_rounded,
-            purchase
-                ? 'المورد: ${order['PartyName'] ?? ''}'
-                : '${order['PartyName'] ?? ''}',
+          const AppSectionHeader(
+            title: 'بيانات الأمر',
+            icon: Icons.assignment_rounded,
           ),
-          _info(Icons.phone_rounded, '${order['Phone'] ?? '—'}'),
-          if (purchase &&
-              '${order['LinkedCustomerName'] ?? ''}'.trim().isNotEmpty)
-            _info(
-              Icons.person_outline_rounded,
-              'العميل المرتبط: ${order['LinkedCustomerName']}',
-            )
-          else if (!purchase)
-            _info(Icons.badge_rounded, '${order['EmpName'] ?? '—'}'),
-          _info(Icons.calendar_today_rounded, _date(order['TransactionDate'])),
-          _info(Icons.event_available_rounded, _date(order['DueDate'])),
-          _info(Icons.warehouse_rounded, '${order['WarehouseName'] ?? '—'}'),
+          const SizedBox(height: AppSpacing.md),
+          _infoGrid(<(String, String)>[
+            (
+              _purchase ? 'المورد' : 'العميل',
+              '${order['PartyName'] ?? '—'}',
+            ),
+            ('الهاتف', '${order['Phone'] ?? '—'}'),
+            (
+              _purchase ? 'العميل المرتبط' : 'الموظف',
+              _purchase
+                  ? (linked.isNotEmpty
+                      ? linked
+                      : (employee.isEmpty ? '—' : employee))
+                  : (employee.isEmpty ? '—' : employee),
+            ),
+            ('المخزن', '${order['WarehouseName'] ?? '—'}'),
+            ('تاريخ الفاتورة', _arabicDate(order['TransactionDate'])),
+            ('موعد التسليم', _arabicDate(order['DueDate'])),
+          ]),
         ],
       ),
+    );
+  }
+
+  Widget _infoGrid(List<(String, String)> cells) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final cellWidth = _largeFont
+            ? constraints.maxWidth
+            : (constraints.maxWidth - AppSpacing.sm) / 2;
+        return Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: <Widget>[
+            for (final cell in cells)
+              SizedBox(
+                width: cellWidth,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm + 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _isDark
+                        ? Colors.white.withValues(alpha: 0.03)
+                        : AppPalette.slate50,
+                    borderRadius: AppRadius.all(AppRadius.md),
+                    border: Border.all(color: AppColors.divider(_isDark)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        cell.$1,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: _secondaryTextColor,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        cell.$2,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: _textColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -352,10 +710,11 @@ class _JobOrderDetailsScreenState extends State<JobOrderDetailsScreen> {
     final imageUrl = _imageUrl(item);
     final hasAlternative = item['SelectedAlternativeID'] != null;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: AppCard(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      radius: AppRadius.xl,
+      color: _whiteCard,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      radius: AppRadius.xxl,
       child: Column(
         children: <Widget>[
           Row(
@@ -370,8 +729,11 @@ class _JobOrderDetailsScreenState extends State<JobOrderDetailsScreen> {
                   height: 82,
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
-                    color: AppColors.inputFill(_isDark),
-                    borderRadius: BorderRadius.circular(13),
+                    color: _isDark
+                        ? Colors.white.withValues(alpha: 0.03)
+                        : AppPalette.slate50,
+                    borderRadius: AppRadius.all(AppRadius.md),
+                    border: Border.all(color: AppColors.divider(_isDark)),
                   ),
                   child: imageUrl == null
                       ? const Icon(Icons.inventory_2_outlined)
@@ -394,18 +756,30 @@ class _JobOrderDetailsScreenState extends State<JobOrderDetailsScreen> {
                         Expanded(
                           child: Text(
                             '${item['ProductName'] ?? ''}',
-                            style: GoogleFonts.cairo(
+                            style: TextStyle(
                               color: _textColor,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w900,
                             ),
                           ),
                         ),
-                        Text(
-                          '#${item['ProductID']}',
-                          style: GoogleFonts.cairo(
-                            color: _secondaryTextColor,
-                            fontSize: 9,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.navy,
+                            borderRadius: AppRadius.all(AppRadius.pill),
+                            border: Border.all(color: AppColors.gold),
+                          ),
+                          child: Text(
+                            '#${item['ProductID']}',
+                            style: const TextStyle(
+                              color: AppColors.gold,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w900,
+                            ),
                           ),
                         ),
                       ],
@@ -431,10 +805,10 @@ class _JobOrderDetailsScreenState extends State<JobOrderDetailsScreen> {
                       const SizedBox(height: 6),
                       Text(
                         'المواصفة: ${item['AlternativeName']}',
-                        style: GoogleFonts.cairo(
+                        style: const TextStyle(
                           color: AppColors.success,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ],
@@ -457,13 +831,28 @@ class _JobOrderDetailsScreenState extends State<JobOrderDetailsScreen> {
           ],
           if (item['PdfPath'] != null || item['HasOldPdf'] == true) ...<Widget>[
             const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
+            SizedBox(
+              width: double.infinity,
               child: OutlinedButton.icon(
                 onPressed: () => _openProductPdf(item),
-                icon:
-                    const Icon(Icons.picture_as_pdf_rounded, color: AppColors.error),
-                label: Text('فتح PDF المنتج', style: GoogleFonts.cairo()),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _textColor,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: AppRadius.all(AppRadius.md),
+                  ),
+                ),
+                icon: const Icon(
+                  Icons.picture_as_pdf_rounded,
+                  color: AppColors.error,
+                ),
+                label: const Text(
+                  'فتح PDF المنتج',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
             ),
           ],
@@ -492,28 +881,31 @@ class _JobOrderDetailsScreenState extends State<JobOrderDetailsScreen> {
   Widget _noteBox(String title, String text) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.inputFill(_isDark),
-        borderRadius: BorderRadius.circular(11),
+        color: _isDark
+            ? Colors.white.withValues(alpha: 0.03)
+            : AppPalette.slate50,
+        borderRadius: AppRadius.all(AppRadius.md),
+        border: Border.all(color: AppColors.divider(_isDark)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
             title,
-            style: GoogleFonts.cairo(
+            style: const TextStyle(
               color: AppColors.goldDark,
-              fontSize: 9,
-              fontWeight: FontWeight.w800,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w900,
             ),
           ),
           const SizedBox(height: 3),
           Text(
             text,
-            style: GoogleFonts.cairo(
-              color: _secondaryTextColor,
-              fontSize: 10.5,
+            style: TextStyle(
+              color: _textColor,
+              fontSize: 12.5,
               height: 1.55,
             ),
           ),
@@ -523,27 +915,7 @@ class _JobOrderDetailsScreenState extends State<JobOrderDetailsScreen> {
   }
 
   Widget _badge(String label, Color color) {
-    return StatusBadge(label: label, color: color, small: true);
-  }
-
-  Widget _info(IconData icon, String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      decoration: BoxDecoration(
-        color: AppColors.inputFill(_isDark),
-        borderRadius: BorderRadius.circular(9),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Icon(icon, color: AppColors.goldDark, size: 13),
-          const SizedBox(width: 4),
-          Text(text,
-              style:
-                  GoogleFonts.cairo(color: _secondaryTextColor, fontSize: 9)),
-        ],
-      ),
-    );
+    return StatusBadge(label: label, color: color);
   }
 
   String _tier(String value) {
@@ -575,7 +947,7 @@ class _JobOrderDetailsScreenState extends State<JobOrderDetailsScreen> {
                       padding: const EdgeInsets.all(12),
                       child: Text(
                         title,
-                        style: GoogleFonts.cairo(color: Colors.white),
+                        style: const TextStyle(color: Colors.white, fontSize: 14),
                       ),
                     ),
                   ),

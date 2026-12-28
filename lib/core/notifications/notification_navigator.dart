@@ -221,12 +221,15 @@ class NotificationNavigator {
         return p.userId != null;
       case MobileNotifTarget.quotationDetail:
         return p.canViewQuotations;
-      case MobileNotifTarget.jobOrders:
       case MobileNotifTarget.executionOrders:
       case MobileNotifTarget.executionOrderDetail:
         return p.canViewExecutionOrders;
       case MobileNotifTarget.jobOrderReview:
         return p.canViewJobOrderReview;
+      // «أوامر التشغيل» القديمة (قائمة وتفاصيل) بوابتها واحدة
+      // كبوابة مدخلها في القائمة، لا بوابة أوامر التنفيذ الجديدة:
+      // وظيفتان مختلفتان وصلاحيتاهما مختلفتان.
+      case MobileNotifTarget.jobOrders:
       case MobileNotifTarget.jobOrderDetail:
         return p.canViewJobOrders;
       case MobileNotifTarget.factoryPurchases:
