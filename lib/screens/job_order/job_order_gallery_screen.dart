@@ -251,12 +251,22 @@ class _JobOrderGalleryScreenState extends State<JobOrderGalleryScreen> {
       ),
     );
     if (choice == null || !mounted) return;
+    // ضغط أطول ضلع إلى 2560 بكسل كحد أقصى قبل الرفع،
+    // ورفض ما بقي فوق 5 ميغابايت بعد الضغط برسالة عربية.
     final picked = await ImagePicker().pickImage(
       source: choice.source,
-      maxWidth: 2400,
+      maxWidth: 2560,
+      maxHeight: 2560,
       imageQuality: 88,
     );
     if (picked == null || !mounted) return;
+    if (await picked.length() > 5 * 1024 * 1024) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('الصورة أكبر من 5 ميغابايت بعد الضغط. اختر صورة أصغر أو قلّل جودتها ثم حاول مرة أخرى.')),
+      );
+      return;
+    }
     await _run(
       () => _service.addGalleryImage(
         widget.invoiceId,

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:http/http.dart' as http;
 
 import '../constants.dart';
@@ -545,6 +547,11 @@ class JobOrderModuleService {
   }) {
     return _galleryGuard(
       () async {
+    // حد الصورة 5 ميغابايت بعد الضغط (أطول ضلع 2560 عند
+    // الاختيار): ما زاد يُرفض عربيًا قبل أي إرسال.
+    if (await File(filePath).length() > 5 * 1024 * 1024) {
+      throw ApiException(statusCode: 400, message: 'الصورة أكبر من 5 ميغابايت بعد الضغط. اختر صورة أصغر أو قلّل جودتها ثم حاول مرة أخرى.');
+    }
         final canonicalKind = _requireGalleryKind(kind);
         final request = http.MultipartRequest(
           'POST',

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'dart:ui' as ui;
 
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:url_launcher/url_launcher.dart';
 
@@ -18,8 +17,15 @@ import 'lost_recovery_report_screen.dart';
 
 import '../widgets/app_drawer.dart';
 
-/// استرداد الفرص الخاسرة - مطابق 100% لبلازور LostRecovery.razor (1521 سطر)
-/// Workflow: الفرص اللي وصلت خسارة/غير مهتم (4,5) تروح لخدمة العملاء يحاولوا يرجعوها
+/// استرداد الفرص الخاسرة — نفس الحقول والأزرار والمسارات والصلاحيات
+/// الحالية، بلغة شاشة «طلب إذن» المرجع المعتمد من أحمد 2026-12-28:
+/// شريط نافي بأيقونة ذهبية في مربع شفاف وعنوان/وصف وكبسولة ذهبية،
+/// هيرو متدرج نافي بقيمة ذهبية كبيرة وصندوق زجاجي وحبوب زجاجية،
+/// كروت بيضاء بأقسام وشبكة بيانات معنونة بكل الحقول، بلاطات مختارها
+/// نافي بحد ذهبي وعلامة ذهبية، مدخلات slate بأيقونة ذهبية داكنة
+/// وتركيز ذهبي، وشريط سفلي أبيض بزر ذهبي في نوافذ الإجراءات.
+/// خط إعدادات أحمد بلا فرض عائلة، ونص لا يقل عن 11، وتواريخ عربية،
+/// وهاتف معزول الاتجاه مع أيقونته وواتساب بأيقونته الأصلية.
 class LostRecoveryScreen extends StatefulWidget {
   final int userId;
   final String username;
@@ -477,13 +483,192 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
     }
   }
 
+  /// مدخلات slate بأيقونة ذهبية داكنة وتركيز ذهبي — لغة طلب إذن.
+  InputDecoration _inputDecoration(
+    IconData icon, {
+    String? label,
+    String? hint,
+    Widget? suffixIcon,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      labelStyle: TextStyle(
+        color: AppColors.textSecondary(_isDark),
+        fontSize: 11.5,
+      ),
+      hintStyle: TextStyle(
+        color: AppColors.textSecondary(_isDark),
+        fontSize: 12,
+      ),
+      prefixIcon: Icon(icon, color: AppColors.goldDark, size: 19),
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor:
+          _isDark ? Colors.white.withValues(alpha: 0.03) : AppPalette.slate50,
+      border: OutlineInputBorder(
+        borderRadius: AppRadius.all(AppRadius.md),
+        borderSide: BorderSide(color: AppColors.divider(_isDark)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: AppRadius.all(AppRadius.md),
+        borderSide: BorderSide(color: AppColors.divider(_isDark)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: AppRadius.all(AppRadius.md),
+        borderSide: const BorderSide(color: AppColors.gold, width: 1.4),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+    );
+  }
+
+  /// حبة زجاجية داخل الهيرو — لغة طلب إذن.
+  Widget _glassPill(IconData icon, String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.07),
+        borderRadius: AppRadius.all(AppRadius.sm),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: AppColors.gold),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(fontSize: 11, color: Colors.white70),
+                ),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// بلاطة اختيار: مختارها نافي بحد ذهبي وعلامة ذهبية.
+  Widget _choiceTile(
+    String label,
+    IconData icon,
+    bool selected,
+    VoidCallback onTap,
+  ) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.all(AppRadius.md),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.navy
+              : (_isDark
+                    ? Colors.white.withValues(alpha: 0.03)
+                    : AppPalette.slate50),
+          borderRadius: AppRadius.all(AppRadius.md),
+          border: Border.all(
+            color: selected ? AppColors.gold : AppColors.divider(_isDark),
+            width: selected ? 1.4 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: AppColors.gold),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w900,
+                  color: selected ? Colors.white : AppColors.text(_isDark),
+                ),
+              ),
+            ),
+            if (selected)
+              const Icon(
+                Icons.check_circle_rounded,
+                size: 18,
+                color: AppColors.gold,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// رأس نافذة إجراء: شريط نافي بأيقونة ذهبية وعنوان/وصف.
+  Widget _modalHeader(
+    IconData icon,
+    String title,
+    String subtitle,
+    VoidCallback onClose,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: const BoxDecoration(
+        color: AppColors.navy,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: AppColors.gold.withValues(alpha: 0.2),
+              borderRadius: AppRadius.all(AppRadius.xs),
+            ),
+            child: Icon(icon, color: AppColors.gold, size: 20),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 15,
+                    color: Colors.white,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: const TextStyle(fontSize: 11, color: Colors.white70),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close_rounded, color: Colors.white),
+            onPressed: onClose,
+          ),
+        ],
+      ),
+    );
+  }
+
+
   @override
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: ui.TextDirection.rtl,
       child: Scaffold(
         drawer: buildAppDrawer(currentRoute: 'frm_LostRecovery'),
-        backgroundColor: AppColors.background(_isDark),
+        backgroundColor: _isDark ? AppPalette.navyInk : AppPalette.slate100,
         body: Stack(
           children: [
             NestedScrollView(
@@ -491,15 +676,46 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                 SliverAppBar(
                   leading: const AppDrawerMenuButton(),
                   pinned: true,
-                  expandedHeight: 235,
+                  expandedHeight: 320,
                   backgroundColor: AppColors.navy,
                   foregroundColor: Colors.white,
-                  title: Text(
-                    'استرداد الفرص الخاسرة',
-                    style: GoogleFonts.cairo(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 16,
-                    ),
+                  title: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: AppColors.gold.withValues(alpha: 0.2),
+                          borderRadius: AppRadius.all(AppRadius.xs),
+                        ),
+                        child: const Icon(
+                          Icons.restart_alt_rounded,
+                          color: AppColors.gold,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'استرداد الفرص الخاسرة',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 15,
+                              ),
+                            ),
+                            Text(
+                              'وحدة متابعة العملاء',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.white70,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                   actions: [
                     IconButton(
@@ -524,6 +740,29 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                         );
                       },
                     ),
+                    Container(
+                      margin: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 8,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.gold,
+                        borderRadius: AppRadius.all(AppRadius.pill),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        '$_total فرصة',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                    ),
                   ],
                   flexibleSpace: FlexibleSpaceBar(background: _buildHero()),
                 ),
@@ -543,7 +782,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                               Expanded(
                                 child: Text(
                                   _successMsg!,
-                                  style: GoogleFonts.cairo(
+                                  style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 12,
@@ -588,7 +827,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                                 Expanded(
                                   child: Text(
                                     _errorMsg!,
-                                    style: GoogleFonts.cairo(
+                                    style: TextStyle(
                                       color: AppColors.error,
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold,
@@ -621,7 +860,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                               Expanded(
                                 child: Text(
                                   'يوجد $_pendingNew فرصة خاسرة جديدة بانتظار الاستقبال',
-                                  style: GoogleFonts.cairo(
+                                  style: TextStyle(
                                     color: AppColors.info,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 12,
@@ -631,8 +870,8 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                               const SizedBox(width: 8),
                               ElevatedButton(
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppStatus.profit,
-                                  foregroundColor: Colors.white,
+                                  backgroundColor: AppColors.gold,
+                                  foregroundColor: AppColors.navy,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(10),
                                   ),
@@ -643,7 +882,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                                 },
                                 child: Text(
                                   'استقبال الآن',
-                                  style: GoogleFonts.cairo(
+                                  style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -688,7 +927,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                               const SizedBox(width: 8),
                               Text(
                                 'جارٍ البحث وتحديث القائمة...',
-                                style: GoogleFonts.cairo(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                   color: AppColors.neutral,
@@ -722,7 +961,8 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                                       )
                                     : ElevatedButton(
                                         style: ElevatedButton.styleFrom(
-                                          backgroundColor: AppColors.navy,
+                                          backgroundColor: AppColors.gold,
+                                          foregroundColor: AppColors.navy,
                                           shape: RoundedRectangleBorder(
                                             borderRadius: BorderRadius.circular(
                                               12,
@@ -732,8 +972,8 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                                         onPressed: _loadMore,
                                         child: Text(
                                           'تحميل المزيد',
-                                          style: GoogleFonts.cairo(
-                                            color: Colors.white,
+                                          style: TextStyle(
+                                            color: AppColors.navy,
                                             fontWeight: FontWeight.bold,
                                           ),
                                         ),
@@ -785,7 +1025,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                         const SizedBox(height: 12),
                         Text(
                           'جاري التنفيذ...',
-                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                          style: TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ],
                     ),
@@ -804,206 +1044,145 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
 
   Widget _buildHero() {
     return Container(
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [
-            AppColors.navy,
-            AppColors.navyLight,
-            AppColors.info,
-            AppColors.navy.withValues(alpha: 0.85),
-          ],
+          colors: AppGradients.identityCard,
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
         ),
       ),
-      child: Stack(
-        children: [
-          // Decorative circles - هوية فلاتر navy+gold
-          Positioned(
-            top: -30,
-            right: -20,
-            child: Container(
-              width: 100,
-              height: 100,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.06),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -30,
-            left: 10,
-            child: Container(
-              width: 140,
-              height: 140,
-              decoration: BoxDecoration(
-                color: AppColors.gold.withValues(alpha: 0.08),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          Positioned(
-            top: 20,
-            left: 80,
-            child: Container(
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(
-                color: AppColors.gold.withValues(alpha: 0.05),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 56, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 64, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.18),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'إجمالي قيمة الفرص الخاسرة',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: Colors.white70,
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.gold.withValues(alpha: 0.15),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
                         ),
-                        child: Center(
-                          child: Icon(
-                            Icons.restart_alt_rounded,
+                        const SizedBox(height: 2),
+                        Text(
+                          _money(_stats['LostValue']),
+                          style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w900,
                             color: AppColors.gold,
-                            size: 28,
+                            height: 1.15,
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.successLight,
-                                    shape: BoxShape.circle,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: AppColors.successLight
-                                            .withValues(alpha: 0.5),
-                                        blurRadius: 6,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'وحدة متابعة العملاء',
-                                  style: GoogleFonts.cairo(
-                                    color: Colors.white70,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'استرداد الفرص الخاسرة',
-                              style: GoogleFonts.cairo(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 16,
-                                height: 1.2,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'متابعة العملاء اللي وصلوا خسارة/غير مهتم وإعادتهم لدورة البيع',
-                              style: GoogleFonts.cairo(
-                                color: Colors.white70,
-                                fontSize: 11,
-                                height: 1.3,
-                              ),
-                            ),
-                          ],
+                        const Text(
+                          'متابعة العملاء اللي وصلوا خسارة/غير مهتم وإعادتهم لدورة البيع',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.white70,
+                            height: 1.3,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      _heroChip(
-                        Icons.trending_down_rounded,
-                        '${_stats['LostCount']} خاسرة',
-                        Colors.white,
-                        Colors.white,
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.08),
+                      borderRadius: AppRadius.all(AppRadius.lg),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.12),
                       ),
-                      const SizedBox(width: 8),
-                      _heroChip(
-                        Icons.payments_outlined,
-                        _money(_stats['LostValue']),
-                        AppColors.gold,
-                        AppColors.gold,
-                      ),
-                    ],
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          '${_stats['LostCount']}',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                            height: 1.1,
+                          ),
+                        ),
+                        const Text(
+                          'خاسرة بانتظار المتابعة',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppColors.gold,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
-            ),
+              const SizedBox(height: AppSpacing.lg),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final pillWidth = (constraints.maxWidth - 10) / 2;
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      SizedBox(
+                        width: pillWidth,
+                        child: _glassPill(
+                          Icons.pending_actions_rounded,
+                          'بانتظار التوزيع',
+                          '${_stats['UnassignedCount']}',
+                        ),
+                      ),
+                      SizedBox(
+                        width: pillWidth,
+                        child: _glassPill(
+                          Icons.restart_alt_rounded,
+                          'استُرد هذا الشهر',
+                          '${_stats['RevivedThisMonth']}',
+                        ),
+                      ),
+                      SizedBox(
+                        width: pillWidth,
+                        child: _glassPill(
+                          Icons.phone_outlined,
+                          'لم يُتواصل بعد',
+                          '${_stats['UncontactedCount']}',
+                        ),
+                      ),
+                      SizedBox(
+                        width: pillWidth,
+                        child: _glassPill(
+                          Icons.schedule_rounded,
+                          'متابعة متأخرة',
+                          '$_lateCount',
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _heroChip(IconData icon, String text, Color fg, Color bg) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-      decoration: BoxDecoration(
-        color: bg == Colors.white
-            ? Colors.white.withValues(alpha: 0.12)
-            : bg.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: fg.withValues(alpha: 0.20)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 15, color: fg),
-          const SizedBox(width: 5),
-          Text(
-            text,
-            style: GoogleFonts.cairo(
-              color: fg,
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 
   Widget _buildKpis() {
     return Container(
-      color: AppColors.background(_isDark),
+      color: _isDark ? AppPalette.navyInk : AppPalette.slate100,
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -1106,7 +1285,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
     return Padding(
       padding: const EdgeInsets.only(left: 10),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppRadius.all(AppRadius.md),
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
@@ -1114,22 +1293,13 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: selected
-                ? c.withValues(alpha: _isDark ? 0.22 : 0.14)
-                : AppColors.card(_isDark),
-            borderRadius: BorderRadius.circular(16),
+                ? AppColors.navy
+                : (_isDark ? AppPalette.slate800 : Colors.white),
+            borderRadius: AppRadius.all(AppRadius.md),
             border: Border.all(
-              color: selected ? c : AppColors.divider(_isDark),
-              width: selected ? 1.6 : 1,
+              color: selected ? AppColors.gold : AppColors.divider(_isDark),
+              width: selected ? 1.4 : 1,
             ),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                      color: c.withValues(alpha: 0.22),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ]
-                : null,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1140,27 +1310,41 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                     width: 36,
                     height: 36,
                     decoration: BoxDecoration(
-                      color: c.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
+                      color: AppColors.gold.withValues(alpha: 0.16),
+                      borderRadius: AppRadius.all(AppRadius.sm),
                     ),
-                    child: Icon(icon, color: c, size: 19),
+                    child: Icon(
+                      icon,
+                      color: selected ? AppColors.gold : AppColors.goldDark,
+                      size: 19,
+                    ),
                   ),
                   const Spacer(),
                   if (selected)
-                    Icon(Icons.check_circle_rounded, size: 16, color: c),
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      size: 18,
+                      color: AppColors.gold,
+                    ),
                 ],
               ),
               const SizedBox(height: 10),
-              AmountText(value: val, size: 15, color: AppColors.text(_isDark)),
+              AmountText(
+                value: val,
+                size: 15,
+                color: selected ? Colors.white : AppColors.text(_isDark),
+              ),
               const SizedBox(height: 2),
               Text(
                 label,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.cairo(
-                  fontSize: 10,
+                style: TextStyle(
+                  fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: c,
+                  color: selected
+                      ? Colors.white70
+                      : AppColors.textSecondary(_isDark),
                 ),
               ),
             ],
@@ -1173,21 +1357,20 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
   Widget _buildFilters() {
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: AppColors.card(_isDark),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        color: _isDark ? AppPalette.slate800 : Colors.white,
+        borderRadius: AppRadius.all(AppRadius.xxl),
+        border: Border.all(color: AppColors.divider(_isDark)),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const AppSectionHeader(
+            title: 'البحث والفلاتر',
+            icon: Icons.search_rounded,
+          ),
+          const SizedBox(height: AppSpacing.md),
           Row(
             children: [
               Expanded(
@@ -1200,11 +1383,10 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                     });
                   },
                   onSubmitted: (_) => _applyFilters(),
-                  style: GoogleFonts.cairo(fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: 'ابحث بالعميل أو الهاتف...',
-                    hintStyle: GoogleFonts.cairo(fontSize: 12),
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  style: const TextStyle(fontSize: 13),
+                  decoration: _inputDecoration(
+                    Icons.search_rounded,
+                    hint: 'ابحث بالعميل أو الهاتف...',
                     suffixIcon: _q.isNotEmpty
                         ? IconButton(
                             icon: const Icon(Icons.close, size: 18),
@@ -1215,17 +1397,6 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                             },
                           )
                         : null,
-                    isDense: true,
-                    filled: true,
-                    fillColor: AppColors.inputFill(_isDark),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 12,
-                    ),
                   ),
                 ),
               ),
@@ -1233,13 +1404,16 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
-                  color: AppColors.inputFill(_isDark),
-                  borderRadius: BorderRadius.circular(12),
+                  color: _isDark
+                      ? Colors.white.withValues(alpha: 0.03)
+                      : AppPalette.slate50,
+                  borderRadius: AppRadius.all(AppRadius.md),
+                  border: Border.all(color: AppColors.divider(_isDark)),
                 ),
                 child: DropdownButton<String>(
                   value: _sortBy,
                   underline: const SizedBox.shrink(),
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                     color: AppColors.text(_isDark),
@@ -1249,28 +1423,28 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                       value: 'value',
                       child: Text(
                         'الأعلى قيمة',
-                        style: GoogleFonts.cairo(fontSize: 12),
+                        style: TextStyle(fontSize: 12),
                       ),
                     ),
                     DropdownMenuItem(
                       value: 'recent',
                       child: Text(
                         'الأحدث خسارة',
-                        style: GoogleFonts.cairo(fontSize: 12),
+                        style: TextStyle(fontSize: 12),
                       ),
                     ),
                     DropdownMenuItem(
                       value: 'days',
                       child: Text(
                         'الأقدم خسارة',
-                        style: GoogleFonts.cairo(fontSize: 12),
+                        style: TextStyle(fontSize: 12),
                       ),
                     ),
                     DropdownMenuItem(
                       value: 'followup',
                       child: Text(
                         'الأقرب متابعة',
-                        style: GoogleFonts.cairo(fontSize: 12),
+                        style: TextStyle(fontSize: 12),
                       ),
                     ),
                   ],
@@ -1343,7 +1517,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                 color: AppColors.inputFill(_isDark),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: AppStatus.editPending.withValues(alpha: 0.3),
+                  color: AppColors.gold.withValues(alpha: 0.45),
                   style: BorderStyle.solid,
                 ),
               ),
@@ -1351,14 +1525,14 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                 children: [
                   Text(
                     'تاريخ الإغلاق',
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: AppStatus.editPending,
+                      color: AppColors.goldDark,
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text('من', style: GoogleFonts.cairo(fontSize: 11)),
+                  Text('من', style: TextStyle(fontSize: 11)),
                   const SizedBox(width: 6),
                   InkWell(
                     onTap: () async {
@@ -1386,13 +1560,13 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                       child: Text(
                         _closedFrom == null
                             ? 'اختر'
-                            : DateFormat('yyyy/MM/dd').format(_closedFrom!),
-                        style: GoogleFonts.cairo(fontSize: 11),
+                            : DateFormat('d MMMM yyyy', 'ar').format(_closedFrom!),
+                        style: TextStyle(fontSize: 11),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text('إلى', style: GoogleFonts.cairo(fontSize: 11)),
+                  Text('إلى', style: TextStyle(fontSize: 11)),
                   const SizedBox(width: 6),
                   InkWell(
                     onTap: () async {
@@ -1420,8 +1594,8 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                       child: Text(
                         _closedTo == null
                             ? 'اختر'
-                            : DateFormat('yyyy/MM/dd').format(_closedTo!),
-                        style: GoogleFonts.cairo(fontSize: 11),
+                            : DateFormat('d MMMM yyyy', 'ar').format(_closedTo!),
+                        style: TextStyle(fontSize: 11),
                       ),
                     ),
                   ),
@@ -1437,7 +1611,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                       },
                       child: Text(
                         'مسح التواريخ',
-                        style: GoogleFonts.cairo(
+                        style: TextStyle(
                           fontSize: 11,
                           color: AppColors.error,
                         ),
@@ -1464,48 +1638,59 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
     bool isLate = false,
     bool isClear = false,
   }) {
-    Color bg, fg, border;
+    final Color bg;
+    final Color fg;
+    final Color border;
     if (isClear) {
-      bg = AppColors.error.withValues(alpha: 0.15);
+      bg = AppColors.error.withValues(alpha: 0.10);
       fg = AppColors.error;
-      border = AppColors.errorLight;
-    } else if (isLate && selected) {
-      bg = AppColors.warning;
-      fg = Colors.white;
-      border = Colors.transparent;
+      border = AppColors.error.withValues(alpha: 0.35);
     } else if (selected) {
-      bg = AppStatus.editPending;
+      bg = AppColors.navy;
       fg = Colors.white;
-      border = Colors.transparent;
+      border = AppColors.gold;
     } else if (isSpecial) {
-      bg = AppStatus.profit.withValues(alpha: 0.15);
-      fg = AppStatus.profit;
-      border = AppStatus.profit.withValues(alpha: 0.3);
+      bg = AppColors.gold.withValues(alpha: 0.14);
+      fg = AppColors.goldDark;
+      border = AppColors.gold.withValues(alpha: 0.45);
     } else {
-      bg = AppColors.card(_isDark);
-      fg = AppColors.neutral;
-      border = AppColors.lightDivider;
+      bg = _isDark ? Colors.white.withValues(alpha: 0.03) : AppPalette.slate50;
+      fg = AppColors.text(_isDark);
+      border = AppColors.divider(_isDark);
     }
 
     return Padding(
       padding: const EdgeInsets.only(left: 8),
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: AppRadius.all(AppRadius.pill),
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: border),
+            borderRadius: AppRadius.all(AppRadius.pill),
+            border: Border.all(color: border, width: selected ? 1.4 : 1),
           ),
-          child: Text(
-            label,
-            style: GoogleFonts.cairo(
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              color: fg,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (selected) ...[
+                const Icon(
+                  Icons.check_circle_rounded,
+                  size: 16,
+                  color: AppColors.gold,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                  color: fg,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1536,7 +1721,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
               const SizedBox(height: 16),
               Text(
                 'لا توجد نتائج مطابقة للبحث أو الفلاتر الحالية',
-                style: GoogleFonts.cairo(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
                 ),
@@ -1545,7 +1730,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
               const SizedBox(height: 6),
               Text(
                 'جرّب تعديل كلمات البحث أو إلغاء بعض الفلاتر',
-                style: GoogleFonts.cairo(
+                style: TextStyle(
                   fontSize: 12,
                   color: AppColors.neutral,
                 ),
@@ -1562,7 +1747,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                 onPressed: _clearAllFilters,
                 child: Text(
                   'مسح الفلاتر والبحث',
-                  style: GoogleFonts.cairo(
+                  style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
                   ),
@@ -1595,7 +1780,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
             const SizedBox(height: 16),
             Text(
               'لا توجد فرص خاسرة مطابقة',
-              style: GoogleFonts.cairo(
+              style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
               ),
@@ -1603,7 +1788,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
             const SizedBox(height: 6),
             Text(
               'لو فيه فرصة اتقفلت بخسارة هتظهر هنا تلقائياً وبيتواصل معاها فريق خدمة العملاء',
-              style: GoogleFonts.cairo(fontSize: 12, color: AppColors.neutral),
+              style: TextStyle(fontSize: 12, color: AppColors.neutral),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
@@ -1614,8 +1799,8 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                 ),
               ),
               onPressed: _bootstrap,
-              icon: const Icon(Icons.refresh_rounded),
-              label: Text('فحص الخسائر الجديدة', style: GoogleFonts.cairo()),
+              icon: const Icon(Icons.refresh_rounded, color: AppColors.goldDark),
+              label: Text('فحص الخسائر الجديدة', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
             ),
           ],
         ),
@@ -1632,56 +1817,21 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
           width: double.infinity,
           constraints: const BoxConstraints(maxWidth: 520),
           decoration: BoxDecoration(
-            color: AppColors.card(_isDark),
-            borderRadius: BorderRadius.circular(20),
+            color: _isDark ? AppPalette.slate800 : Colors.white,
+            borderRadius: AppRadius.all(AppRadius.xxl),
           ),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.warning.withValues(
-                      alpha: _isDark ? 0.15 : 1,
-                    ),
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(20),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: AppColors.warning.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(
-                          Icons.phone_in_talk_rounded,
-                          color: AppColors.warning,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'تسجيل محاولة تواصل',
-                          style: GoogleFonts.cairo(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => setState(() {
-                          _showContact = false;
-                          _sel = null;
-                        }),
-                      ),
-                    ],
-                  ),
+                _modalHeader(
+                  Icons.phone_in_talk_rounded,
+                  'تسجيل محاولة تواصل',
+                  'استرداد الفرص الخاسرة',
+                  () => setState(() {
+                    _showContact = false;
+                    _sel = null;
+                  }),
                 ),
                 Padding(
                   padding: const EdgeInsets.all(16),
@@ -1691,10 +1841,12 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: AppColors.inputFill(_isDark),
-                          borderRadius: BorderRadius.circular(12),
+                          color: _isDark
+                              ? Colors.white.withValues(alpha: 0.03)
+                              : AppPalette.slate50,
+                          borderRadius: AppRadius.all(AppRadius.md),
                           border: Border.all(
-                            color: Colors.black.withValues(alpha: 0.06),
+                            color: AppColors.divider(_isDark),
                           ),
                         ),
                         child: Row(
@@ -1702,7 +1854,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                             Expanded(
                               child: Text(
                                 '${_sel!['ClientName']} • #OP-${_sel!['OpportunityId']} • مغلق منذ ${_sel!['DaysSinceClosed']} يوم',
-                                style: GoogleFonts.cairo(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -1714,41 +1866,59 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                       const SizedBox(height: 14),
                       Text(
                         'قناة التواصل',
-                        style: GoogleFonts.cairo(
+                        style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
                         ),
                       ),
                       const SizedBox(height: 6),
-                      DropdownButtonFormField<String>(
-                        value: _channel,
-                        decoration: InputDecoration(
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _choiceTile(
+                              'اتصال',
+                              Icons.call_rounded,
+                              _channel == 'اتصال',
+                              () => setState(() => _channel = 'اتصال'),
+                            ),
                           ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _choiceTile(
+                              'واتساب',
+                              Icons.chat_rounded,
+                              _channel == 'واتساب',
+                              () => setState(() => _channel = 'واتساب'),
+                            ),
                           ),
-                        ),
-                        items: ['اتصال', 'واتساب', 'زيارة', 'بريد']
-                            .map(
-                              (e) => DropdownMenuItem(
-                                value: e,
-                                child: Text(
-                                  e,
-                                  style: GoogleFonts.cairo(fontSize: 13),
-                                ),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (v) =>
-                            setState(() => _channel = v ?? 'اتصال'),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _choiceTile(
+                              'زيارة',
+                              Icons.person_rounded,
+                              _channel == 'زيارة',
+                              () => setState(() => _channel = 'زيارة'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _choiceTile(
+                              'بريد',
+                              Icons.notes_rounded,
+                              _channel == 'بريد',
+                              () => setState(() => _channel = 'بريد'),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 12),
                       Text(
                         'ملخص التواصل / نتيجة المكالمة',
-                        style: GoogleFonts.cairo(
+                        style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
                         ),
@@ -1757,48 +1927,64 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                       TextField(
                         controller: _summaryCtrl,
                         maxLines: 3,
-                        style: GoogleFonts.cairo(fontSize: 13),
-                        decoration: InputDecoration(
-                          hintText: 'مثال: تحدثت مع المدير المالي، طلب عرضًا جديدًا بخصم 10%...',
-                          hintStyle: GoogleFonts.cairo(fontSize: 11),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
+                        style: const TextStyle(fontSize: 13),
+                        decoration: _inputDecoration(
+                          Icons.edit_note_rounded,
+                          hint:
+                              'مثال: تحدثت مع المدير المالي، طلب عرضًا جديدًا بخصم 10%...',
                         ),
                       ),
                       const SizedBox(height: 12),
                       Text(
                         'نتيجة التواصل *',
-                        style: GoogleFonts.cairo(
+                        style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
                         ),
                       ),
                       const SizedBox(height: 6),
-                      DropdownButtonFormField<String>(
-                        value: _outcome,
-                        decoration: InputDecoration(
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _choiceTile(
+                              'تم التواصل',
+                              Icons.check_circle_rounded,
+                              _outcome == 'تم التواصل',
+                              () => setState(() => _outcome = 'تم التواصل'),
+                            ),
                           ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _choiceTile(
+                              'لم يرد',
+                              Icons.phone_outlined,
+                              _outcome == 'لم يرد',
+                              () => setState(() => _outcome = 'لم يرد'),
+                            ),
                           ),
-                        ),
-                        items: ['تم التواصل', 'لم يرد', 'طلب مهلة', 'رفض نهائي']
-                            .map(
-                              (e) => DropdownMenuItem(
-                                value: e,
-                                child: Text(
-                                  e,
-                                  style: GoogleFonts.cairo(fontSize: 13),
-                                ),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (v) =>
-                            setState(() => _outcome = v ?? 'تم التواصل'),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _choiceTile(
+                              'طلب مهلة',
+                              Icons.schedule_rounded,
+                              _outcome == 'طلب مهلة',
+                              () => setState(() => _outcome = 'طلب مهلة'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _choiceTile(
+                              'رفض نهائي',
+                              Icons.cancel_rounded,
+                              _outcome == 'رفض نهائي',
+                              () => setState(() => _outcome = 'رفض نهائي'),
+                            ),
+                          ),
+                        ],
                       ),
                       if (_outcome == 'رفض نهائي') ...[
                         const SizedBox(height: 10),
@@ -1822,7 +2008,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                               Expanded(
                                 child: Text(
                                   'تنبيه: باختيار \"رفض نهائي\" تُغلق فرصة الاسترداد نهائياً ولا تظهر في القائمة مرة أخرى',
-                                  style: GoogleFonts.cairo(
+                                  style: TextStyle(
                                     fontSize: 11,
                                     color: AppColors.error,
                                     fontWeight: FontWeight.bold,
@@ -1836,7 +2022,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                       const SizedBox(height: 12),
                       Text(
                         'موعد المتابعة القادمة (اختياري)',
-                        style: GoogleFonts.cairo(
+                        style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
                         ),
@@ -1859,23 +2045,28 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                         child: Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            border: Border.all(color: Colors.black12),
-                            borderRadius: BorderRadius.circular(12),
+                            color: _isDark
+                                ? Colors.white.withValues(alpha: 0.03)
+                                : AppPalette.slate50,
+                            border: Border.all(
+                              color: AppColors.divider(_isDark),
+                            ),
+                            borderRadius: AppRadius.all(AppRadius.md),
                           ),
                           child: Row(
                             children: [
                               Icon(
                                 Icons.event_rounded,
                                 size: 18,
-                                color: AppColors.gold,
+                                color: AppColors.goldDark,
                               ),
                               const SizedBox(width: 8),
                               Text(
                                 _followUp == null
                                     ? 'اختر تاريخ المتابعة'
-                                    : DateFormat('yyyy/MM/dd')
+                                    : DateFormat('d MMMM yyyy', 'ar')
                                           .format(_followUp!),
-                                style: GoogleFonts.cairo(fontSize: 13),
+                                style: TextStyle(fontSize: 13),
                               ),
                             ],
                           ),
@@ -1891,7 +2082,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                           ),
                           child: Text(
                             _errorMsg!,
-                            style: GoogleFonts.cairo(
+                            style: TextStyle(
                               color: AppColors.error,
                               fontSize: 12,
                             ),
@@ -1915,7 +2106,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                                   vertical: 14,
                                 ),
                               ),
-                              child: Text('إلغاء', style: GoogleFonts.cairo()),
+                              child: Text('إلغاء', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -1923,8 +2114,8 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                             child: ElevatedButton(
                               onPressed: _busy ? null : _submitContact,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppStatus.overdue,
-                                foregroundColor: Colors.white,
+                                backgroundColor: AppColors.gold,
+                                foregroundColor: AppColors.navy,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -1938,12 +2129,12 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                                       height: 18,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
-                                        color: Colors.white,
+                                        color: AppColors.navy,
                                       ),
                                     )
                                   : Text(
                                       'حفظ المحاولة',
-                                      style: GoogleFonts.cairo(
+                                      style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
@@ -1971,59 +2162,21 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
           width: double.infinity,
           constraints: const BoxConstraints(maxWidth: 560),
           decoration: BoxDecoration(
-            color: AppColors.card(_isDark),
-            borderRadius: BorderRadius.circular(20),
+            color: _isDark ? AppPalette.slate800 : Colors.white,
+            borderRadius: AppRadius.all(AppRadius.xxl),
           ),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        AppStatus.profit.withValues(alpha: 0.12),
-                        AppColors.successLight.withValues(alpha: 0.08),
-                      ],
-                    ),
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(20),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: AppStatus.profit.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(
-                          Icons.restart_alt_rounded,
-                          color: AppStatus.profit,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'العميل راجع — إعادة تفعيل',
-                          style: GoogleFonts.cairo(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => setState(() {
-                          _showRevive = false;
-                          _sel = null;
-                        }),
-                      ),
-                    ],
-                  ),
+                _modalHeader(
+                  Icons.restart_alt_rounded,
+                  'العميل راجع — إعادة تفعيل',
+                  'استرداد الفرص الخاسرة',
+                  () => setState(() {
+                    _showRevive = false;
+                    _sel = null;
+                  }),
                 ),
                 Padding(
                   padding: const EdgeInsets.all(16),
@@ -2033,18 +2186,18 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: AppStatus.profit.withValues(alpha: 0.08),
+                          color: AppColors.gold.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: AppStatus.profit.withValues(alpha: 0.3),
+                            color: AppColors.gold.withValues(alpha: 0.45),
                           ),
                         ),
                         child: Text(
                           '${_sel!['ClientName']} عاد بعد خسارة #OP-${_sel!['OpportunityId']} بقيمة ${_money(_sel!['ExpectedValue'])}',
-                          style: GoogleFonts.cairo(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: AppStatus.profit,
+                            color: AppColors.goldDark,
                           ),
                         ),
                       ),
@@ -2052,96 +2205,20 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                       Row(
                         children: [
                           Expanded(
-                            child: InkWell(
-                              onTap: () => setState(() => _same = true),
-                              borderRadius: BorderRadius.circular(12),
-                              child: Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: _same
-                                      ? AppStatus.profit.withValues(alpha: 0.12)
-                                      : AppColors.inputFill(_isDark),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: _same
-                                        ? AppStatus.profit
-                                        : Colors.black12,
-                                  ),
-                                ),
-                                child: Column(
-                                  children: [
-                                    Icon(
-                                      Icons.refresh_rounded,
-                                      color: _same
-                                          ? AppStatus.profit
-                                          : AppColors.neutral,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      'نفس الفرصة',
-                                      style: GoogleFonts.cairo(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    Text(
-                                      'نفس الاحتياج والمنتج',
-                                      style: GoogleFonts.cairo(
-                                        fontSize: 10,
-                                        color: AppColors.neutral,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                            child: _choiceTile(
+                              'نفس الفرصة — نفس الاحتياج والمنتج',
+                              Icons.refresh_rounded,
+                              _same,
+                              () => setState(() => _same = true),
                             ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: InkWell(
-                              onTap: () => setState(() => _same = false),
-                              borderRadius: BorderRadius.circular(12),
-                              child: Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: !_same
-                                      ? AppStatus.editPending.withValues(
-                                          alpha: 0.12,
-                                        )
-                                      : AppColors.inputFill(_isDark),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: !_same
-                                        ? AppStatus.editPending
-                                        : Colors.black12,
-                                  ),
-                                ),
-                                child: Column(
-                                  children: [
-                                    Icon(
-                                      Icons.add_circle_outline_rounded,
-                                      color: !_same
-                                          ? AppStatus.editPending
-                                          : AppColors.neutral,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      'فرصة جديدة',
-                                      style: GoogleFonts.cairo(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    Text(
-                                      'احتياج مختلف',
-                                      style: GoogleFonts.cairo(
-                                        fontSize: 10,
-                                        color: AppColors.neutral,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                            child: _choiceTile(
+                              'فرصة جديدة — احتياج مختلف',
+                              Icons.add_circle_outline_rounded,
+                              !_same,
+                              () => setState(() => _same = false),
                             ),
                           ),
                         ],
@@ -2155,7 +2232,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                               children: [
                                 Text(
                                   'المرحلة الجديدة *',
-                                  style: GoogleFonts.cairo(
+                                  style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -2163,14 +2240,8 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                                 const SizedBox(height: 6),
                                 DropdownButtonFormField<int>(
                                   value: _revStageId == 0 ? null : _revStageId,
-                                  decoration: InputDecoration(
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 12,
-                                    ),
+                                  decoration: _inputDecoration(
+                                    Icons.restart_alt_rounded,
                                   ),
                                   items: _stages
                                       .map(
@@ -2180,7 +2251,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                                             s['StageNameAr'] ??
                                                 s['StageName'] ??
                                                 '',
-                                            style: GoogleFonts.cairo(
+                                            style: TextStyle(
                                               fontSize: 12,
                                             ),
                                           ),
@@ -2200,7 +2271,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                               children: [
                                 Text(
                                   'القيمة المتوقعة',
-                                  style: GoogleFonts.cairo(
+                                  style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -2209,16 +2280,10 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                                 TextField(
                                   controller: _revValueCtrl,
                                   keyboardType: TextInputType.number,
-                                  style: GoogleFonts.cairo(fontSize: 13),
-                                  decoration: InputDecoration(
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    hintText: 'ج.م',
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 12,
-                                    ),
+                                  style: TextStyle(fontSize: 13),
+                                  decoration: _inputDecoration(
+                                    Icons.payments_outlined,
+                                    hint: 'ج.م',
                                   ),
                                 ),
                               ],
@@ -2230,7 +2295,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                         const SizedBox(height: 12),
                         Text(
                           'المنتج / الخدمة المطلوبة',
-                          style: GoogleFonts.cairo(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                           ),
@@ -2238,20 +2303,14 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                         const SizedBox(height: 6),
                         TextField(
                           controller: _revProductCtrl,
-                          style: GoogleFonts.cairo(fontSize: 13),
-                          decoration: InputDecoration(
-                            hintText: 'مثال: نظام محاسبة لفرع جديد...',
-                            hintStyle: GoogleFonts.cairo(fontSize: 11),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
+                          style: TextStyle(fontSize: 13),
+                          decoration: _inputDecoration(Icons.notes_rounded, hint: 'مثال: نظام محاسبة لفرع جديد...'),
                         ),
                       ],
                       const SizedBox(height: 12),
                       Text(
                         'ملاحظات (اختياري)',
-                        style: GoogleFonts.cairo(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                         ),
@@ -2260,14 +2319,8 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                       TextField(
                         controller: _revNotesCtrl,
                         maxLines: 2,
-                        style: GoogleFonts.cairo(fontSize: 13),
-                        decoration: InputDecoration(
-                          hintText: 'أي تفاصيل عن اتفاق العودة...',
-                          hintStyle: GoogleFonts.cairo(fontSize: 11),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
+                        style: TextStyle(fontSize: 13),
+                        decoration: _inputDecoration(Icons.edit_note_rounded, hint: 'أي تفاصيل عن اتفاق العودة...'),
                       ),
                       if (_errorMsg != null) ...[
                         const SizedBox(height: 12),
@@ -2279,7 +2332,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                           ),
                           child: Text(
                             _errorMsg!,
-                            style: GoogleFonts.cairo(
+                            style: TextStyle(
                               color: AppColors.error,
                               fontSize: 12,
                             ),
@@ -2303,7 +2356,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                                   vertical: 14,
                                 ),
                               ),
-                              child: Text('إلغاء', style: GoogleFonts.cairo()),
+                              child: Text('إلغاء', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -2311,8 +2364,8 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                             child: ElevatedButton(
                               onPressed: _busy ? null : _submitRevive,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppStatus.profit,
-                                foregroundColor: Colors.white,
+                                backgroundColor: AppColors.gold,
+                                foregroundColor: AppColors.navy,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -2333,7 +2386,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                                       _same
                                           ? 'تفعيل الفرصة'
                                           : 'إنشاء فرصة جديدة',
-                                      style: GoogleFonts.cairo(
+                                      style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
@@ -2361,64 +2414,34 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
           width: double.infinity,
           constraints: const BoxConstraints(maxWidth: 560, maxHeight: 600),
           decoration: BoxDecoration(
-            color: AppColors.card(_isDark),
-            borderRadius: BorderRadius.circular(20),
+            color: _isDark ? AppPalette.slate800 : Colors.white,
+            borderRadius: AppRadius.all(AppRadius.xxl),
           ),
           child: Column(
             children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.navy.withValues(alpha: 0.08),
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(20),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppColors.navy.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(
-                        Icons.history_rounded,
-                        color: AppColors.navy,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'سجل التواصل بعد الخسارة',
-                        style: GoogleFonts.cairo(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded),
-                      onPressed: () => setState(() {
-                        _showHistory = false;
-                        _sel = null;
-                      }),
-                    ),
-                  ],
-                ),
+              _modalHeader(
+                Icons.history_rounded,
+                'سجل التواصل بعد الخسارة',
+                'استرداد الفرص الخاسرة',
+                () => setState(() {
+                  _showHistory = false;
+                  _sel = null;
+                }),
               ),
               Padding(
                 padding: const EdgeInsets.all(12),
                 child: Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppColors.inputFill(_isDark),
-                    borderRadius: BorderRadius.circular(12),
+                    color: _isDark
+                        ? Colors.white.withValues(alpha: 0.03)
+                        : AppPalette.slate50,
+                    borderRadius: AppRadius.all(AppRadius.md),
+                    border: Border.all(color: AppColors.divider(_isDark)),
                   ),
                   child: Text(
                     '${_sel!['ClientName']} • #OP-${_sel!['OpportunityId']} • مغلق منذ ${_sel!['DaysSinceClosed']} يوم${_sel!['RecoveryEmployeeName'] != null ? ' • المتابعة: ${_sel!['RecoveryEmployeeName']}' : ''}',
-                    style: GoogleFonts.cairo(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
                     ),
@@ -2434,7 +2457,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                     ? Center(
                         child: Text(
                           'لا توجد محاولات تواصل مسجلة بعد الخسارة حتى الآن',
-                          style: GoogleFonts.cairo(
+                          style: TextStyle(
                             color: AppColors.neutral,
                             fontSize: 12,
                           ),
@@ -2451,10 +2474,12 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                             margin: const EdgeInsets.only(bottom: 10),
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: AppColors.inputFill(_isDark),
-                              borderRadius: BorderRadius.circular(12),
+                              color: _isDark
+                                  ? Colors.white.withValues(alpha: 0.03)
+                                  : AppPalette.slate50,
+                              borderRadius: AppRadius.all(AppRadius.md),
                               border: Border.all(
-                                color: Colors.black.withValues(alpha: 0.06),
+                                color: AppColors.divider(_isDark),
                               ),
                             ),
                             child: Column(
@@ -2464,7 +2489,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                                   children: [
                                     Text(
                                       h['Date'] != null
-                                          ? DateFormat('yyyy/MM/dd HH:mm')
+                                          ? DateFormat('d MMMM yyyy • h:mm a', 'ar')
                                                 .format(
                                                   DateTime.tryParse(
                                                         h['Date'].toString(),
@@ -2472,7 +2497,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                                                       DateTime.now(),
                                                 )
                                           : '—',
-                                      style: GoogleFonts.cairo(
+                                      style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,
                                         color: AppColors.textSecondary(_isDark),
@@ -2482,13 +2507,13 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                                     if (h['Channel'] != null)
                                       StatusBadge(
                                         label: '${h['Channel']}',
-                                        color: AppStatus.editPending,
+                                        color: AppColors.goldDark,
                                         small: true,
                                       ),
                                     const Spacer(),
                                     Text(
                                       '${h['EmployeeName'] ?? ''}',
-                                      style: GoogleFonts.cairo(
+                                      style: TextStyle(
                                         fontSize: 11,
                                         color: AppColors.neutral,
                                       ),
@@ -2498,7 +2523,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                                 const SizedBox(height: 6),
                                 Text(
                                   '${h['Summary'] ?? ''}',
-                                  style: GoogleFonts.cairo(
+                                  style: TextStyle(
                                     fontSize: 13,
                                     height: 1.4,
                                   ),
@@ -2524,7 +2549,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
                       ),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    child: Text('إغلاق', style: GoogleFonts.cairo()),
+                    child: Text('إغلاق', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
                   ),
                 ),
               ),
@@ -2536,9 +2561,7 @@ class _LostRecoveryScreenState extends State<LostRecoveryScreen> {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
 // Card
-// ═══════════════════════════════════════════════════════════
 class _RecoveryCard extends StatelessWidget {
   final Map<String, dynamic> item;
   final bool isDark;
@@ -2566,6 +2589,49 @@ class _RecoveryCard extends StatelessWidget {
     required this.onHistory,
   });
 
+  String _dateAr(dynamic v, {bool withTime = false}) {
+    if (v == null) return '';
+    final dt = DateTime.tryParse(v.toString());
+    if (dt == null) return '';
+    return withTime
+        ? DateFormat('d MMMM yyyy • h:mm a', 'ar').format(dt.toLocal())
+        : DateFormat('d MMMM yyyy', 'ar').format(dt);
+  }
+
+  /// خلية بيانات معنونة في شبكة الكارت.
+  Widget _cell(String label, Widget value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textSecondary(isDark),
+          ),
+        ),
+        const SizedBox(height: 2),
+        value,
+      ],
+    );
+  }
+
+  Widget _cellText(String label, String value, {Color? color}) {
+    return _cell(
+      label,
+      Text(
+        value,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w800,
+          color: color ?? AppColors.text(isDark),
+          height: 1.35,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final clientName = '${item['ClientName'] ?? '—'}';
@@ -2577,60 +2643,119 @@ class _RecoveryCard extends StatelessWidget {
     final isNotInterested = item['IsNotInterested'] == true;
     final value = item['ExpectedValue'];
     final days = item['DaysSinceClosed'] ?? 0;
-    final closedAt = item['ClosedAt'];
+    final closedAt = _dateAr(item['ClosedAt']);
     final prevEmp = '${item['PreviousEmployeeName'] ?? ''}';
     final recEmp = '${item['RecoveryEmployeeName'] ?? ''}';
     final lostReason = '${item['LostReasonNameAr'] ?? ''}';
     final lostNotes = '${item['LostNotes'] ?? ''}';
     final lastCsSummary = '${item['LastCsSummary'] ?? ''}';
-    final lastCsDate = item['LastCsDate'];
+    final lastCsDate = _dateAr(item['LastCsDate'], withTime: true);
     final lastCsBy = '${item['LastCsBy'] ?? ''}';
-    final nextFollow = item['NextFollowUpDate'];
+    final nextFollow = _dateAr(item['NextFollowUpDate']);
     final isOverdue = item['IsFollowUpOverdue'] == true;
     final initials = clientName.trim().isEmpty
         ? '؟'
         : clientName.trim().substring(0, 1).toUpperCase();
 
+    final cells = <Widget>[
+      if (phone.isNotEmpty)
+        _cell(
+          'الهاتف',
+          InkWell(
+            onTap: onCall,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.phone_rounded,
+                  size: 16,
+                  color: AppColors.goldDark,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Directionality(
+                    textDirection: ui.TextDirection.ltr,
+                    child: Text(
+                      phone,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.text(isDark),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      _cell(
+        'رقم الفرصة',
+        InkWell(
+          onTap: onOpenOpp,
+          child: Text(
+            '#OP-${item['OpportunityId']}',
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w900,
+              color: AppColors.goldDark,
+              decoration: TextDecoration.underline,
+              decorationStyle: TextDecorationStyle.dashed,
+            ),
+          ),
+        ),
+      ),
+      _cellText('مغلق منذ', '$days يوم'),
+      if (closedAt.isNotEmpty) _cellText('تاريخ الإغلاق', closedAt),
+      if (prevEmp.isNotEmpty) _cellText('المندوب السابق', prevEmp),
+      _cellText(
+        'مسؤول الاسترداد',
+        recEmp.isNotEmpty ? recEmp : 'سيُتابع تلقائياً',
+      ),
+      if (lostReason.isNotEmpty) _cellText('سبب الخسارة', lostReason),
+      if (nextFollow.isNotEmpty)
+        _cellText(
+          'موعد المتابعة القادمة',
+          isOverdue ? '$nextFollow • متأخرة' : nextFollow,
+          color: isOverdue ? AppColors.error : null,
+        ),
+    ];
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: AppColors.card(isDark),
-        borderRadius: BorderRadius.circular(16),
+        color: isDark ? AppPalette.slate800 : Colors.white,
+        borderRadius: AppRadius.all(AppRadius.xxl),
         border: Border.all(
           color: isCandidate
-              ? AppStatus.profit.withValues(alpha: 0.3)
-              : Colors.black.withValues(alpha: 0.06),
-          width: isCandidate ? 1.5 : 1,
+              ? AppColors.gold.withValues(alpha: 0.55)
+              : AppColors.divider(isDark),
+          width: isCandidate ? 1.4 : 1,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.20 : 0.05),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  width: 54,
-                  height: 54,
+                  width: 52,
+                  height: 52,
                   decoration: BoxDecoration(
-                    color: stageColor.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(14),
+                    color: AppColors.navy,
+                    borderRadius: AppRadius.all(AppRadius.md),
+                    border: Border.all(color: stageColor, width: 1.4),
                   ),
                   child: Center(
                     child: Text(
                       initials,
-                      style: GoogleFonts.cairo(
+                      style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w900,
-                        color: stageColor,
+                        color: AppColors.gold,
                       ),
                     ),
                   ),
@@ -2640,23 +2765,23 @@ class _RecoveryCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Text(
+                        clientName,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.text(isDark),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                       Wrap(
                         spacing: 6,
                         runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text(
-                            clientName,
-                            style: GoogleFonts.cairo(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.text(isDark),
-                            ),
-                          ),
                           if (isCandidate)
-                            StatusBadge(
-                              label: '⭐ قابل للاسترداد',
-                              color: AppStatus.profit,
+                            const StatusBadge(
+                              label: 'قابل للاسترداد',
+                              color: AppColors.goldDark,
                               small: true,
                             ),
                           StatusBadge(
@@ -2666,218 +2791,8 @@ class _RecoveryCard extends StatelessWidget {
                                 : AppColors.error,
                             small: true,
                           ),
-                          if (phone.isNotEmpty)
-                            InkWell(
-                              onTap: onCall,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppStatus.editPending.withValues(
-                                    alpha: 0.08,
-                                  ),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Text(
-                                  phone,
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppStatus.editPending,
-                                  ),
-                                ),
-                              ),
-                            ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: [
-                          InkWell(
-                            onTap: onOpenOpp,
-                            child: Text(
-                              '#OP-${item['OpportunityId']} ↗',
-                              style: GoogleFonts.cairo(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: AppStatus.editPending,
-                                decoration: TextDecoration.underline,
-                                decorationStyle: TextDecorationStyle.dashed,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '•',
-                            style: GoogleFonts.cairo(
-                              fontSize: 11,
-                              color: AppColors.neutral,
-                            ),
-                          ),
-                          Text(
-                            'مغلق منذ $days يوم',
-                            style: GoogleFonts.cairo(
-                              fontSize: 11,
-                              color: AppColors.neutral,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          if (closedAt != null) ...[
-                            Text(
-                              '•',
-                              style: GoogleFonts.cairo(
-                                fontSize: 11,
-                                color: AppColors.neutral,
-                              ),
-                            ),
-                            Text(
-                              () {
-                                try {
-                                  final dt = DateTime.tryParse(
-                                    closedAt.toString(),
-                                  );
-                                  return dt == null
-                                      ? ''
-                                      : DateFormat('yyyy/MM/dd').format(dt);
-                                } catch (_) {
-                                  return '';
-                                }
-                              }(),
-                              style: GoogleFonts.cairo(
-                                fontSize: 11,
-                                color: AppColors.neutral,
-                              ),
-                            ),
-                          ],
-                          if (prevEmp.isNotEmpty) ...[
-                            Text(
-                              '•',
-                              style: GoogleFonts.cairo(
-                                fontSize: 11,
-                                color: AppColors.neutral,
-                              ),
-                            ),
-                            Text(
-                              'المندوب: $prevEmp',
-                              style: GoogleFonts.cairo(
-                                fontSize: 11,
-                                color: AppColors.neutral,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: [
-                          if (lostReason.isNotEmpty)
-                            StatusBadge(
-                              label: 'السبب: $lostReason',
-                              color: AppStatus.overdue,
-                              small: true,
-                            ),
-                          if (lostNotes.isNotEmpty)
-                            Container(
-                              constraints: const BoxConstraints(maxWidth: 260),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.lightBackground,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: AppColors.lightDivider,
-                                  style: BorderStyle.solid,
-                                ),
-                              ),
-                              child: Text(
-                                lostNotes,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.cairo(
-                                  fontSize: 10,
-                                  color: AppColors.neutral,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                      if (lastCsSummary.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: AppColors.inputFill(isDark),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: Colors.black.withValues(alpha: 0.06),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Text(
-                                'آخر تواصل بعد الخسارة:',
-                                style: GoogleFonts.cairo(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.neutral,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  lastCsSummary.length > 60
-                                      ? '${lastCsSummary.substring(0, 60)}...'
-                                      : lastCsSummary,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              if (lastCsDate != null) ...[
-                                const SizedBox(width: 6),
-                                Text(
-                                  () {
-                                    try {
-                                      final dt = DateTime.tryParse(
-                                        lastCsDate.toString(),
-                                      );
-                                      return dt == null
-                                          ? ''
-                                          : DateFormat('yyyy/MM/dd HH:mm')
-                                                .format(dt.toLocal());
-                                    } catch (_) {
-                                      return '';
-                                    }
-                                  }(),
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 10,
-                                    color: AppColors.neutral,
-                                  ),
-                                ),
-                              ],
-                              if (lastCsBy.isNotEmpty) ...[
-                                Text(
-                                  ' • $lastCsBy',
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 10,
-                                    color: AppColors.neutral,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -2887,122 +2802,173 @@ class _RecoveryCard extends StatelessWidget {
                   children: [
                     AmountText(
                       value: money(value),
-                      size: 13,
-                      color: AppColors.text(isDark),
+                      size: 15,
+                      color: isDark ? AppColors.gold : AppColors.navy,
                     ),
                     Text(
                       'قيمة متوقعة',
-                      style: GoogleFonts.cairo(
-                        fontSize: 10,
-                        color: AppColors.neutral,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textSecondary(isDark),
                       ),
-                    ),
-                    if (nextFollow != null) ...[
-                      const SizedBox(height: 6),
-                      StatusBadge(
-                        label:
-                            '${() {
-                              try {
-                                final dt = DateTime.tryParse(nextFollow.toString());
-                                return dt == null ? '' : DateFormat('yyyy/MM/dd').format(dt);
-                              } catch (_) {
-                                return '';
-                              }
-                            }()}${isOverdue ? ' • متأخرة' : ''}',
-                        color: isOverdue
-                            ? AppColors.error
-                            : AppStatus.editPending,
-                        small: true,
-                      ),
-                    ],
-                    const SizedBox(height: 6),
-                    StatusBadge(
-                      label: recEmp.isNotEmpty ? recEmp : 'سيُتابع تلقائياً',
-                      color: recEmp.isNotEmpty
-                          ? AppStatus.profit
-                          : AppStatus.overdue,
-                      small: true,
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        AppIconChip(
-                          icon: Icons.call_rounded,
-                          color: AppStatus.editPending,
-                          onTap: onCall,
-                        ),
-                        const SizedBox(width: 4),
-                        WhatsAppChip(onTap: onWa),
-                        const SizedBox(width: 4),
-                        AppIconChip(
-                          icon: Icons.person_rounded,
-                          color: AppStatus.overdue,
-                          onTap: onOpenClient,
-                        ),
-                        const SizedBox(width: 4),
-                        AppIconChip(
-                          icon: Icons.history_rounded,
-                          color: AppStatus.editPending,
-                          onTap: onHistory,
-                        ),
-                      ],
                     ),
                   ],
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
+            const AppSectionHeader(
+              title: 'بيانات الفرصة',
+              icon: Icons.notes_rounded,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final cellWidth = (constraints.maxWidth - 12) / 2;
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  children: [
+                    for (final cell in cells)
+                      SizedBox(width: cellWidth, child: cell),
+                  ],
+                );
+              },
+            ),
+            if (lostNotes.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              _cellText('ملاحظات الخسارة', lostNotes),
+            ],
+            if (lastCsSummary.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.03)
+                      : AppPalette.slate50,
+                  borderRadius: AppRadius.all(AppRadius.md),
+                  border: Border.all(color: AppColors.divider(isDark)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const AppSectionHeader(
+                      title: 'آخر تواصل بعد الخسارة',
+                      icon: Icons.phone_in_talk_rounded,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      lastCsSummary,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.text(isDark),
+                        height: 1.4,
+                      ),
+                    ),
+                    if (lastCsDate.isNotEmpty || lastCsBy.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        [
+                          if (lastCsDate.isNotEmpty) lastCsDate,
+                          if (lastCsBy.isNotEmpty) lastCsBy,
+                        ].join(' • '),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSecondary(isDark),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.md),
             Row(
               children: [
-                if (onContact != null)
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppStatus.overdue,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                      onPressed: onContact,
-                      icon: const Icon(Icons.edit_note_rounded, size: 18),
-                      label: Text(
-                        'سجّل محاولة تواصل',
-                        style: GoogleFonts.cairo(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                if (onContact != null && onRevive != null)
-                  const SizedBox(width: 10),
-                if (onRevive != null)
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppStatus.profit,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                      onPressed: onRevive,
-                      icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                      label: Text(
-                        'العميل راجع — استرداد',
-                        style: GoogleFonts.cairo(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
+                AppIconChip(
+                  icon: Icons.call_rounded,
+                  color: AppColors.goldDark,
+                  onTap: onCall,
+                ),
+                const SizedBox(width: 6),
+                WhatsAppChip(onTap: onWa),
+                const SizedBox(width: 6),
+                AppIconChip(
+                  icon: Icons.person_rounded,
+                  color: AppColors.goldDark,
+                  onTap: onOpenClient,
+                ),
+                const SizedBox(width: 6),
+                AppIconChip(
+                  icon: Icons.history_rounded,
+                  color: AppColors.goldDark,
+                  onTap: onHistory,
+                ),
               ],
             ),
+            if (onContact != null || onRevive != null) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  if (onContact != null)
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.navy,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: AppRadius.all(AppRadius.md),
+                            side: const BorderSide(color: AppColors.gold),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        onPressed: onContact,
+                        icon: const Icon(Icons.edit_note_rounded, size: 18),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'سجّل محاولة تواصل',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (onContact != null && onRevive != null)
+                    const SizedBox(width: 10),
+                  if (onRevive != null)
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.gold,
+                          foregroundColor: AppColors.navy,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: AppRadius.all(AppRadius.md),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        onPressed: onRevive,
+                        icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'العميل راجع — استرداد',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
